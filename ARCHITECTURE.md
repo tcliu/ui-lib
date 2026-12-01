@@ -181,9 +181,15 @@ byte-identically by the consuming apps through the parity gate's server list.
   breakpoint class and no stacked docked state; one `AppShellPane` per pane keeps the
   pane mounted across the docked/floating switch — the opaque surface and the
   explicit `w-[var(--pane-w)]` (capped at `max-w-[calc(100%-3rem)]`) live on the
-  wrapper, the aside yields (`min-w-0`, no `shrink-0`) so it can never overflow
-  it, and the content row keeps a `min-width` floor from `min` so a narrow
-  container squeezes the pane instead of clipping or overlapping it. The pane's
+  wrapper, while the aside holds one settled width (`--pane-fit`, from
+  `resolvePaneBodyWidth`: the configured size capped by that wrapper's room) and
+  refuses to shrink (`shrink-0`). The wrapper's width animates on a slide, so
+  freezing the body makes the clip, not a reflow, reveal and hide the pane:
+  line boxes and container queries stay put mid-slide, the body anchors to the
+  seam (the left pane overflows left, the right pane right), and at rest
+  `--pane-fit` equals the wrapper's width so nothing overflows it. The content
+  row keeps a `min-width` floor from `min` so a narrow container squeezes the
+  pane instead of clipping or overlapping it. The pane's
   aside clips its own content (`overflow-hidden`) and is a query container
   (`@container`), so nothing paints across the splitter and pane content can
   adapt to the pane's own width (the demo drops its left-pane label in the rail).

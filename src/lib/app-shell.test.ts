@@ -3,6 +3,7 @@ import {
   APP_SHELL_DEFAULT_WIDTH,
   APP_SHELL_MAX_WIDTH,
   APP_SHELL_MIN_WIDTH,
+  APP_SHELL_PANE_GUTTER,
   APP_SHELL_RAIL_WIDTH,
   APP_SHELL_SIZE_RATIOS,
   clampPaneWidth,
@@ -10,6 +11,7 @@ import {
   combineNestingOverlay,
   loadPaneSize,
   resolveDrawerFloating,
+  resolvePaneBodyWidth,
   savePaneSize,
   shouldSuppressFloatingPane,
 } from './app-shell'
@@ -69,6 +71,23 @@ describe('resolveDrawerFloating', () => {
   it('floats below the desktop breakpoint in auto mode', () => {
     expect(resolveDrawerFloating('auto', false)).toBe(true)
     expect(resolveDrawerFloating('auto', true)).toBe(false)
+  })
+})
+
+describe('resolvePaneBodyWidth', () => {
+  it('keeps the configured size while the container has room', () => {
+    expect(resolvePaneBodyWidth(APP_SHELL_DEFAULT_WIDTH, false, 1280)).toBe(APP_SHELL_DEFAULT_WIDTH)
+    expect(resolvePaneBodyWidth(APP_SHELL_DEFAULT_WIDTH, true, 1280)).toBe(APP_SHELL_DEFAULT_WIDTH)
+  })
+
+  it('caps a docked pane at the container minus its gutter', () => {
+    expect(resolvePaneBodyWidth(APP_SHELL_MAX_WIDTH, false, 500)).toBe(500 - APP_SHELL_PANE_GUTTER)
+    expect(resolvePaneBodyWidth(APP_SHELL_MAX_WIDTH, true, 500)).toBe(APP_SHELL_MAX_WIDTH)
+  })
+
+  it('never returns a negative width from a collapsed container', () => {
+    expect(resolvePaneBodyWidth(APP_SHELL_DEFAULT_WIDTH, false, 0)).toBe(0)
+    expect(resolvePaneBodyWidth(APP_SHELL_DEFAULT_WIDTH, true, 0)).toBe(0)
   })
 })
 

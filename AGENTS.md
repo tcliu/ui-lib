@@ -197,6 +197,9 @@ Project-specific development conventions for the UI Library web app.
 - `AppShell` pane presentation derives from one container-measured `floating`
   boolean, never viewport breakpoint classes; docked and floating are the only
   presentations. Mechanics are in `ARCHITECTURE.md`.
+- An `AppShell` slide reveals the pane by clipping it, never by reflowing it:
+  the pane body keeps one settled width (`--pane-fit`) while the wrapper's width
+  animates, so its line boxes and container queries never move mid-slide.
 - Labels resolve as `$derived(prop ?? i18n.t('key'))` per
   `~/.agents/references/svelte-i18n.md` (Label resolution); a consuming app's locale
   dictionaries must define the shared keys. Keys, dictionaries, and the exact

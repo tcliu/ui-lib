@@ -94,6 +94,19 @@ export function resolveDrawerFloating(mode: AppShellDrawerMode, desktopLayout: b
   return !desktopLayout
 }
 
+// Room a docked pane leaves beside the content, matching the wrapper's
+// `max-w-[calc(100%-3rem)]` at the 16px root size.
+export const APP_SHELL_PANE_GUTTER = 48
+
+// The pane body keeps one settled width through a slide: the configured size,
+// capped by the room its wrapper can occupy (a docked pane leaves the gutter
+// above). Because the body never follows the wrapper's animated width, the
+// slide clips the pane instead of squeezing its content.
+export function resolvePaneBodyWidth(size: number, floating: boolean, containerWidth: number): number {
+  const room = Math.max(0, containerWidth - (floating ? 0 : APP_SHELL_PANE_GUTTER))
+  return Math.min(size, room)
+}
+
 export function clampPaneWidth(value: number, min: number, max: number, fallback: number): number {
   if (!Number.isFinite(value)) {
     return fallback

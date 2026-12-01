@@ -39,6 +39,63 @@ test('showcase: AppShell hosts its code toggle in the title row beside a Value c
   await expect(page.getByRole('textbox', { name: 'className value', exact: true })).toHaveValue('')
 })
 
+// The slide animates the pane wrapper's width. The body must keep one width
+// throughout, so the clip reveals the pane instead of squeezing it: a body
+// that followed the wrapper would rewrap its text and flip its container
+// queries mid-slide, then snap back when the slide ends.
+test('showcase: the AppShell slide clips the pane body instead of squeezing it', async ({ page }) => {
+  await page.goto('/components/app-shell')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+  const toggle = demo.getByRole('button', { name: /^(Hide|Show) pane$/ })
+
+  interface Sample {
+    body: number
+    wrapper: number
+  }
+
+  // Arm a frame sampler first, then toggle, so the run covers the whole 200ms
+  // slide; each frame records the wrapper (the animated box) and the pane body.
+  const sampleToggle = async (): Promise<Sample[]> => {
+    await page.evaluate(() => {
+      const samples: { body: number; wrapper: number }[] = []
+      ;(window as unknown as { __slideSamples?: typeof samples }).__slideSamples = samples
+      const started = performance.now()
+      const tick = () => {
+        const wrapper = document.querySelector('[data-showcase-demo] [data-drawer-presentation]')
+        const body = wrapper instanceof HTMLElement ? wrapper.querySelector('aside') : null
+        if (wrapper instanceof HTMLElement && body instanceof HTMLElement) {
+          samples.push({
+            body: Math.round(body.getBoundingClientRect().width),
+            wrapper: Math.round(wrapper.getBoundingClientRect().width),
+          })
+        }
+        if (performance.now() - started < 400) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await toggle.click()
+    await page.waitForTimeout(450)
+    return page.evaluate(
+      () =>
+        (window as unknown as { __slideSamples?: { body: number; wrapper: number }[] }).__slideSamples ?? [],
+    )
+  }
+
+  const sliding = (samples: Sample[]) => {
+    // The wrapper genuinely changed width, so the slide ran rather than
+    // snapping (a snapped slide would make the body check vacuous).
+    const wrappers = samples.map(sample => sample.wrapper)
+    expect(samples.length).toBeGreaterThan(1)
+    expect(Math.min(...wrappers)).toBeLessThan(Math.max(...wrappers) - 8)
+    // Every frame kept the body at one width.
+    expect(new Set(samples.map(sample => sample.body)).size).toBe(1)
+  }
+
+  sliding(await sampleToggle())
+  sliding(await sampleToggle())
+})
+
 test('showcase: the AppShell demo opens a floating right drawer', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/components/app-shell')

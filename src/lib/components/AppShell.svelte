@@ -187,7 +187,8 @@
   // paint: until the first interaction the duration is zero, so a pane that
   // mounts while the page settles (the docked pane once the container measures
   // desktop) appears in place instead of sweeping across on load. `motion`
-  // opts an app out of the slide entirely.
+  // opts an app out of the slide entirely. The pane body holds its settled
+  // width while the wrapper animates, so the slide never reflows its content.
   const slideParams = $derived({
     axis: 'x',
     duration: motion && userInteracted && !reduceMotion ? 200 : 0,
@@ -353,6 +354,7 @@
     {paneClass}
     {floating}
     {suppressed}
+    {containerWidth}
     max={side === 'right' ? rightMax : leftMax}
     splitterClassName={splitterClass}
     {slideParams} />

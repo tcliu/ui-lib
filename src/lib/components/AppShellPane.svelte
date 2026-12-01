@@ -1,5 +1,6 @@
 <script lang="ts">
   import { slide } from 'svelte/transition'
+  import { resolvePaneBodyWidth } from '#lib/app-shell.js'
   import Splitter from './Splitter.svelte'
   import type { AppShellDrawer } from './use-app-shell-drawer.svelte'
   import type { Snippet } from 'svelte'
@@ -14,6 +15,7 @@
     floating: boolean
     suppressed: boolean
     max: number
+    containerWidth: number
     splitterClassName: string
     slideParams: { axis: 'x'; duration: number }
   }
@@ -28,16 +30,28 @@
     floating,
     suppressed,
     max,
+    containerWidth,
     splitterClassName,
     slideParams,
   }: Props = $props()
+
+  // The body's settled width, capped by the wrapper's own room. The slide
+  // animates the wrapper's width; holding the body on this one value keeps its
+  // line boxes and container queries fixed, so the shrinking wrapper clips the
+  // pane instead of reflowing its content.
+  const paneFit = $derived(resolvePaneBodyWidth(drawer.effectiveSize, floating, containerWidth))
 </script>
 
 <!-- One wrapper for both presentations: switching docked <-> floating only
   changes classes, so the pane never remounts (which would leave a stale
   outro copy alongside the new pane during the transition). The opaque
   surface lives on the wrapper, not only the aside, so content never shows
-  through the pane body. -->
+  through the pane body. The body keeps its settled width while the wrapper's
+  width animates, and the wrapper is clipped by the slide — so a pane is
+  revealed and hidden by a moving seam rather than reflowed. The body anchors
+  to the seam, not the outer edge: the left pane overflows to the left of its
+  box (justify-end), the right pane to the right (default), so both slide in
+  from their own side. -->
 <div
   in:slide={slideParams}
   out:slide={slideParams}
@@ -45,9 +59,9 @@
   data-suppressed={suppressed ? '' : null}
   aria-hidden={suppressed ? 'true' : undefined}
   class={floating
-    ? `app-shell-pane absolute inset-y-0 z-40 flex min-h-0 w-[var(--pane-w)] max-w-full min-w-0 bg-slate-950 ${side === 'right' ? 'right-0' : 'left-0'}`
-    : 'app-shell-pane flex min-h-0 w-[var(--pane-w)] max-w-[calc(100%-3rem)] min-w-0 shrink-0 flex-row'}
-  style={`--pane-w: ${drawer.effectiveSize}px;${suppressed ? 'visibility:hidden;' : ''}`}>
+    ? `app-shell-pane absolute inset-y-0 z-40 flex min-h-0 w-[var(--pane-w)] max-w-full min-w-0 bg-slate-950 ${side === 'right' ? 'right-0' : 'left-0'} ${side === 'left' ? 'justify-end' : ''}`
+    : `app-shell-pane flex min-h-0 w-[var(--pane-w)] max-w-[calc(100%-3rem)] min-w-0 shrink-0 flex-row ${side === 'left' ? 'justify-end' : ''}`}
+  style={`--pane-w: ${drawer.effectiveSize}px;--pane-fit: ${paneFit}px;${suppressed ? 'visibility:hidden;' : ''}`}>
   {#if !floating && side === 'right'}
     <Splitter
       orientation="vertical"
@@ -63,9 +77,9 @@
   <aside
     bind:this={drawer.asideEl}
     class={floating
-      ? `@container flex min-h-0 w-full min-w-0 flex-col gap-2 overflow-hidden border-slate-800 bg-slate-950 ${side === 'right' ? 'border-l' : 'border-r'} ${paneClass}`
-      : `@container flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden border-slate-800 ${side === 'right' ? 'border-l' : 'border-r'} ${paneClass}`}
-    style="flex-basis: var(--pane-w)"
+      ? `@container flex min-h-0 min-w-0 shrink-0 flex-col gap-2 overflow-hidden border-slate-800 bg-slate-950 ${side === 'right' ? 'border-l' : 'border-r'} ${paneClass}`
+      : `@container flex min-h-0 min-w-0 shrink-0 flex-col gap-2 overflow-hidden border-slate-800 ${side === 'right' ? 'border-l' : 'border-r'} ${paneClass}`}
+    style="flex-basis: var(--pane-fit)"
     aria-label={paneLabel}
     tabindex="-1">
     {@render pane?.()}
