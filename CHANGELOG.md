@@ -5,6 +5,19 @@ version has one section, newest first; the format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.3] - 2026-12-02
+
+### Fixed
+
+- `AppShell` reveals and hides a pane by clipping it instead of squeezing it:
+  the pane body keeps one settled width (`--pane-fit`, from the new
+  `resolvePaneBodyWidth` and `APP_SHELL_PANE_GUTTER`) while the slide animates
+  the wrapper's width, so the pane's text no longer rewraps and its
+  `@container` queries no longer flip mid-slide. The body anchors to the moving
+  seam, so the left pane slides in from the left and the right pane from the
+  right. At rest the body still matches the wrapper exactly, including
+  `mode="docked"` in a narrow container.
+
 ## [0.4.2] - 2026-11-23
 
 ### Added
