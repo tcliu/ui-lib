@@ -5,6 +5,15 @@ version has one section, newest first; the format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.5] - 2026-12-02
+
+### Fixed
+
+- `SelectDropdown` keeps the arrow keys on its listbox after a mouse click on
+  the trigger in a browser that does not focus a button (WebKit): the open
+  panel takes focus, so the page behind it no longer scrolls instead. The
+  published `0.4.4` tarball predates this fix, so it ships here.
+
 ## [0.4.4] - 2026-12-02
 
 ### Added
@@ -30,9 +39,6 @@ version has one section, newest first; the format follows
   that no longer fits drops to its own row instead of squeezing the tabs, and a
   toolbar on the row clears the baseline by the tabs' own vertical padding, so
   the gap scales with `size`.
-- `SelectDropdown` keeps the arrow keys on its listbox after a mouse click on
-  the trigger in a browser that does not focus a button (WebKit): the open
-  panel takes focus, so the page behind it no longer scrolls instead.
 
 ## [0.4.3] - 2026-12-02
 
