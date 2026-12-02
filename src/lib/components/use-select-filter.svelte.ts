@@ -24,13 +24,9 @@ interface SelectFilterOptions<T extends FilterableOption> {
 }
 
 export interface SelectFilter<T extends FilterableOption> {
-  /** The lowercased needle, empty when filtering is off or the text is echoed. */
-  readonly filterQuery: string
   /** Matching options, or every option when the query is empty or (with
    *  `fallbackToAll`) matches none. */
   readonly filteredOptions: T[]
-  /** Whether a label's matched span should be emphasized. */
-  readonly highlightMatches: boolean
   /** Split a label around its matched span, or null when nothing is highlighted. */
   labelParts: (label: string) => MatchedLabelParts | null
 }
@@ -86,14 +82,8 @@ export function useSelectFilter<T extends FilterableOption>(options: SelectFilte
   }
 
   return {
-    get filterQuery() {
-      return filterQuery
-    },
     get filteredOptions() {
       return filteredOptions
-    },
-    get highlightMatches() {
-      return highlightMatches
     },
     labelParts,
   }

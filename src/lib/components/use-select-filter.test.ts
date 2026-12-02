@@ -65,11 +65,11 @@ describe('useSelectFilter', () => {
   it('emphasizes matches only while the query is ambiguous', () => {
     const multi = filter({ query: 'o' })
     expect(multi.filteredOptions).toHaveLength(2)
-    expect(multi.highlightMatches).toBe(true)
+    expect(multi.labelParts('Two')).toEqual({ before: 'Tw', match: 'o', after: '' })
 
     const single = filter({ query: 'one' })
     expect(single.filteredOptions).toHaveLength(1)
-    expect(single.highlightMatches).toBe(false)
+    expect(single.labelParts('One')).toBeNull()
   })
 
   it('splits a label around its matched span', () => {
