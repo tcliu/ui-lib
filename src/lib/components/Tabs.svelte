@@ -17,6 +17,11 @@
     tabs: Tab<TState>[]
     state: TState
     pathname?: string
+    // Controlled active path. When set, the caller owns the selection and
+    // clicks report through `onSelect` instead of moving internal state, so a
+    // switch can be refused or paired with side effects.
+    activePath?: string
+    onSelect?: (path: string) => void
     ariaLabel?: string
     className?: string
     // Presentation variant. `underline` (default) is the bordered baseline
@@ -30,6 +35,8 @@
     tabs,
     state: tabState,
     pathname,
+    activePath: controlledPath,
+    onSelect,
     ariaLabel,
     className = '',
     variant = 'underline',
@@ -56,14 +63,21 @@
   const isUnderline = $derived(variant === 'underline')
 
   // Built-in header row classes; `className` appends to these. The underline
-  // strip owns the baseline, so it sits flush with it instead of reserving the
-  // segmented row's bottom padding.
+  // strip paints its baseline across the row's *content* box (a background
+  // clipped to `content-box`), so a caller's horizontal padding keeps its
+  // insets and the toolbar sits above the line instead of clipping it.
   const HEADER_ROW_CLASS = 'sticky top-0 z-10 flex w-full flex-wrap items-center justify-between gap-2 bg-transparent'
-  const headerRowClass = $derived(`${HEADER_ROW_CLASS} ${isUnderline ? 'items-end border-b border-slate-800 mb-3' : 'pb-3'} ${className}`)
+  const BASELINE_CLASS =
+    'bg-[linear-gradient(var(--color-slate-800),var(--color-slate-800))] [background-size:100%_1px] bg-bottom bg-no-repeat bg-clip-content bg-origin-content'
+  const headerRowClass = $derived(
+    `${HEADER_ROW_CLASS} ${isUnderline ? `items-end ${BASELINE_CLASS} mb-3` : 'pb-3'} ${className}`,
+  )
 
   const NAV_CLASS =
     'inline-flex rounded-[var(--tabs-nav-radius)] border border-slate-700 bg-slate-950 p-[var(--tabs-nav-pad)]'
-  const UNDERLINE_NAV_CLASS = 'flex min-w-0 flex-1 flex-wrap items-end gap-[var(--tabs-nav-pad)]'
+  // The underline nav keeps its single-line content basis, so a toolbar that no
+  // longer fits drops to its own row instead of squeezing the tabs into a stack.
+  const UNDERLINE_NAV_CLASS = 'flex min-w-0 grow basis-[max-content] flex-wrap items-end gap-[var(--tabs-nav-pad)]'
 
   function tabClass(active: boolean): string {
     const base =
@@ -76,22 +90,28 @@
       }`
     }
     return `${base} rounded-[var(--tabs-radius)] px-[var(--tabs-pad-x)] py-[var(--tabs-pad-y)] focus-visible:ring-cyan-500 ${
-      active
-        ? 'bg-cyan-500 text-onaccent'
-        : 'text-slate-300 hover:text-cyan-300 focus-visible:text-cyan-300'
+      active ? 'bg-cyan-500 text-onaccent' : 'text-slate-300 hover:text-cyan-300 focus-visible:text-cyan-300'
     }`
   }
 
   // Derived (not a plain const) so locale switches re-resolve the label.
   const resolvedAriaLabel = $derived(ariaLabel ?? i18n.t('tabs.label'))
 
-  let activePath = $state('')
+  let localPath = $state('')
 
-  const activeTab = $derived(tabs.find(tab => tab.path === (pathname ?? activePath)) ?? tabs[0])
+  // Link mode keys off `pathname`; otherwise a controlled `activePath` wins over
+  // internal state, so the caller's selection (and its refusal) is the truth.
+  const selectedPath = $derived(pathname ?? controlledPath ?? localPath)
+  const activeTab = $derived(tabs.find(tab => tab.path === selectedPath) ?? tabs[0])
+
+  function selectPath(path: string): void {
+    if (controlledPath !== undefined) onSelect?.(path)
+    else localPath = path
+  }
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col" style={tabsStyle}>
-  <div class={headerRowClass}>
+  <div class={headerRowClass} data-tabs-header>
     <nav aria-label={resolvedAriaLabel} class={isUnderline ? UNDERLINE_NAV_CLASS : NAV_CLASS}>
       {#each tabs as tab}
         {#if pathname !== undefined}
@@ -110,7 +130,7 @@
           <button
             type="button"
             aria-pressed={tab.path === activeTab?.path}
-            onclick={() => (activePath = tab.path)}
+            onclick={() => selectPath(tab.path)}
             class={tabClass(tab.path === activeTab?.path)}>
             {tab.label}
           </button>
@@ -118,7 +138,7 @@
       {/each}
     </nav>
     {#if activeTab?.toolbar}
-      <div class="flex items-center gap-2">
+      <div class={isUnderline ? 'flex items-center gap-2 pb-[var(--tabs-pad-y)]' : 'flex items-center gap-2'}>
         {@render activeTab.toolbar(tabState)}
       </div>
     {/if}

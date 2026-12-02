@@ -100,6 +100,10 @@ export const ALLOWED = {
       tokens: ['gap-2', 'pb-3'],
       reason: 'nav-to-toolbar row spacing, layout rather than tab chrome',
     },
+    {
+      tokens: ['basis-[max-content]'],
+      reason: 'strip keeps its single-line width so the toolbar wraps; layout, not a control metric',
+    },
   ],
   'TagInput.svelte': [{ tokens: ['h-11', 'min-h-11', 'w-11'], reason: 'phone touch target' }],
   'TextArea.svelte': [{ tokens: ['h-11', 'w-11'], reason: 'phone touch target' }],

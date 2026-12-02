@@ -5,6 +5,7 @@ import { STYLED_HEADER, buildTabsSnippet, type TabsSnippetState } from './demo-s
 function state(overrides: Partial<TabsSnippetState> = {}): TabsSnippetState {
   return {
     routeMode: '',
+    activePath: staged(''),
     className: staged(''),
     ariaLabel: staged('', true),
     pathname: staged(''),
@@ -50,6 +51,16 @@ describe('buildTabsSnippet', () => {
     const source = buildTabsSnippet(state({ pathname: staged('details', true) }))
     expect(source).toContain('pathname="details"')
     expect(source).not.toContain('pathname={routePath}')
+  })
+
+  it('emits a controlled activePath with its click handler when set', () => {
+    const source = buildTabsSnippet(state({ activePath: staged('details', true) }))
+    expect(source).toContain('activePath="details"')
+    expect(source).toContain('onSelect={setActivePath}')
+  })
+
+  it('omits the controlled path while unset', () => {
+    expect(buildTabsSnippet(state({ activePath: staged('details') }))).not.toContain('activePath=')
   })
 
   it('prefers the literal pathname over the route scope ref in route mode', () => {

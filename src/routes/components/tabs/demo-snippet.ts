@@ -7,6 +7,7 @@ import type { Staged } from '#showcase/playground/staged.js'
 
 export interface TabsSnippetState {
   routeMode: string
+  activePath: Staged<string>
   className: Staged<string>
   ariaLabel: Staged<string>
   pathname: Staged<string>
@@ -16,10 +17,11 @@ export interface TabsSnippetState {
 
 export const STYLED_HEADER = 'flex w-full items-center gap-2 rounded-lg border border-cyan-500/40 p-2'
 
-export function buildTabsSnippet({ routeMode, className, ariaLabel, pathname, size, variant }: TabsSnippetState): string {
+export function buildTabsSnippet({ routeMode, activePath, className, ariaLabel, pathname, size, variant }: TabsSnippetState): string {
   const overviewPath = routeMode ? '#overview' : 'overview'
   const detailsPath = routeMode ? '#details' : 'details'
   const pathnameAttr = textAttrLine('pathname', pathname)
+  const activePathAttr = textAttrLine('activePath', activePath)
   const ariaLabelAttr = textAttrLine('ariaLabel', ariaLabel)
   const lines = [
     ...(routeMode
@@ -35,6 +37,8 @@ export function buildTabsSnippet({ routeMode, className, ariaLabel, pathname, si
     `    { label: customizedLabel, path: '${detailsPath}', content: detailsContent },`,
     '  ]}',
     '  state={demoState}',
+    // A controlled path carries its click handler from scope.
+    ...(activePathAttr.length ? [...activePathAttr, '  onSelect={setActivePath}'] : []),
     // A literal pathname wins; unset, route mode reads the path from scope.
     ...(pathnameAttr.length ? pathnameAttr : routeMode ? ['  pathname={routePath}'] : []),
     ...textAttrLine('className', className),

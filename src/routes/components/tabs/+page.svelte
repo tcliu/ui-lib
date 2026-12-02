@@ -28,6 +28,7 @@
   const INITIAL = {
     routePath: '#overview',
     routeMode: '',
+    activePath: staged(''),
     className: staged(''),
     ariaLabel: staged('Components', true),
     pathname: staged(''),
@@ -63,7 +64,7 @@
   }
 
   const code = $derived.by(() =>
-    buildTabsSnippet({ routeMode: pg.routeMode, className: pg.className, ariaLabel: pg.ariaLabel, pathname: pg.pathname, size: pg.size, variant: pg.variant }),
+    buildTabsSnippet({ routeMode: pg.routeMode, activePath: pg.activePath, className: pg.className, ariaLabel: pg.ariaLabel, pathname: pg.pathname, size: pg.size, variant: pg.variant }),
   )
 
   // The page owns the preview so the shell can host the code toggle (and the
@@ -77,6 +78,25 @@
   // regenerated seed back so the editor keeps the user's text. The tab list
   // and its snippets are demo data with no prop row.
   const fields: SyncableFieldConfig[] = $derived([
+    textField({
+      name: 'activePath',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Controlled active path; clicks report through onSelect. pathname still wins.',
+      editorDefaultValue: '',
+      clearable: true,
+      ...eye(pg.activePath),
+      // An absent attribute skips the write, so opening Show-code never stages
+      // an empty path and re-applies the eye; a present attribute still commits.
+      sync: {
+        kind: 'custom',
+        read: attrs => {
+          if (!attrs?.has('activePath')) return undefined
+          const attr = attrs.get('activePath')!
+          return attr.kind === 'string' ? attr.value : undefined
+        },
+      },
+    }),
     { name: 'ariaLabel', type: 'string?', defaultValue: "'Tabs'", editorDefaultValue: 'Tabs', note: 'Accessible name for the nav.', editor: 'text', clearable: true, ...eye(pg.ariaLabel), onChange: value => stage(pg.ariaLabel, value), placeholder: 'Tabs', toggle: eyeToggle(pg.ariaLabel), sync: { kind: 'scopeText', scopeRef: 'componentsLabel' } },
     textField({ name: 'className', type: 'string?', defaultValue: "''", note: 'Extra classes appended to the header row.', editorDefaultValue: '', clearable: true, ...eye(pg.className) }),
     textField({ name: 'pathname', type: 'string?', defaultValue: '—', note: 'Route mode: active path drives link rendering.', clearable: true, ...eye(pg.pathname) }),
@@ -85,6 +105,7 @@
     // Read-only: the generic demo state object has no literal editor.
     { name: 'state', type: 'TState', defaultValue: '—', note: 'Passed to the toolbar/content snippets.' },
     { name: 'tabs', type: 'Tab<TState>[]', defaultValue: '—', note: 'Label, path, optional toolbar snippet, content snippet.' },
+    { name: 'onSelect', type: '(path: string) => void', defaultValue: '—', note: 'Called with the clicked path while activePath is controlled.' },
   ])
 
   // The seed covers every override except the route interaction state (the
@@ -151,6 +172,7 @@
       defaultLabel: i18n.t('showcase.default'),
       customizedLabel: i18n.t('showcase.customized'),
       componentsLabel: i18n.t('showcase.components'),
+      setActivePath: (path: string) => stage(pg.activePath, path),
     }}
 
     sync={{ tag: 'Tabs' }}
@@ -172,6 +194,8 @@
         { label: i18n.t('showcase.customized'), path: detailsPath, content: detailsContent },
       ]}
       state={demoState}
+      activePath={applied(pg.activePath) || undefined}
+      onSelect={path => stage(pg.activePath, path)}
       pathname={applied(pg.pathname) || (pg.routeMode ? pg.routePath : undefined)}
       className={applied(pg.className) || undefined}
       ariaLabel={applied(pg.ariaLabel) || i18n.t('showcase.components')}
