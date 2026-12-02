@@ -300,7 +300,10 @@
           tooltip={showDemo ? i18n.t('showcase.hideDemo') : i18n.t('showcase.showDemo')}
           onClick={() => (showDemo = !showDemo)} />
         {#if code || onReset}
-          <Buttons>
+          <!-- The titlebar actions sit in a content-sized flex group; the
+            default `w-full` row would resolve against that content width and
+            overflow the pane at narrow viewports. Keep the row content-sized. -->
+          <Buttons className="flex shrink-0 items-center gap-[var(--buttons-gap)]">
             {#if code}
               <Button
                 variant="ghost"

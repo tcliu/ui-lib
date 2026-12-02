@@ -4,6 +4,7 @@ import {
   normalizeDemoText,
   replaceSnippet,
   showCodeToggle,
+  showcaseBlock,
   showcaseDemo,
   showcaseTitlebar,
   snippetEditor,
@@ -140,4 +141,23 @@ test('showcase: the header demo toggle hides and restores the demo', async ({ pa
   await titlebar.getByRole('button', { name: 'Show demo' }).click()
   await expect(demo).toBeVisible()
   await expect(page.getByRole('button', { name: 'Apply (0)' })).toBeVisible()
+})
+
+// The titlebar actions are a content-sized group, so the page chrome never
+// overflows its container at a phone width (the default `w-full` row used to
+// resolve against the group's content width and spill past the pane).
+test('showcase: the titlebar actions stay inside the page at narrow widths', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 })
+  await page.goto('/components/tabs')
+  await page.waitForLoadState('networkidle')
+  const block = showcaseBlock(page)
+  const titlebar = showcaseTitlebar(page)
+  const blockBox = (await block.boundingBox())!
+  const buttons = titlebar.getByRole('button')
+  const count = await buttons.count()
+  expect(count).toBeGreaterThan(1)
+  for (let index = 0; index < count; index++) {
+    const box = (await buttons.nth(index).boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(blockBox.x + blockBox.width + 1)
+  }
 })
