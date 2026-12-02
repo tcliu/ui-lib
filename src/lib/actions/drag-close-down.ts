@@ -47,10 +47,10 @@ export function dragCloseDown(element: HTMLElement, options: DragCloseDownOption
   }
 
   function releaseCapture(pointerId: number) {
-    try {
+    // `hasPointerCapture` is absent in a stubbed environment; skip the call
+    // there instead of catching a throw for a capture that was never held.
+    if (typeof element.hasPointerCapture === 'function' && element.hasPointerCapture(pointerId)) {
       element.releasePointerCapture(pointerId)
-    } catch {
-      // capture was never held (e.g. stubbed environments)
     }
   }
 
@@ -80,8 +80,10 @@ export function dragCloseDown(element: HTMLElement, options: DragCloseDownOption
     dragging = false
     try {
       element.setPointerCapture(event.pointerId)
-    } catch {
-      // pointer already released or unsupported
+    } catch (error) {
+      // A pointer released before capture, or a browser without the API, is
+      // expected; keep the drag alive and leave a debug trail.
+      console.debug('drag-close-down: pointer capture unavailable', { error })
     }
   }
 

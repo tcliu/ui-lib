@@ -45,11 +45,8 @@ export function createStructureObjectEditor(opts: StructureObjectEditorOptions) 
   }
 
   function format() {
-    try {
-      draft = JSON.stringify(JSON.parse(draft), null, 2)
-    } catch {
-      // Unreachable while the Format button is enabled; never half-applies.
-    }
+    if (!valid) return
+    draft = JSON.stringify(JSON.parse(draft), null, 2)
   }
 
   function reset() {

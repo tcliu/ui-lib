@@ -79,8 +79,8 @@ function readStoredLocale<TLocale extends string>(
     if (saved !== null && Object.prototype.hasOwnProperty.call(dictionaries, saved)) {
       return saved as TLocale
     }
-  } catch {
-    // ignore storage errors
+  } catch (error) {
+    console.error('Failed to read the persisted locale', { error })
   }
   return defaultLocale
 }
