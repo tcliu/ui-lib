@@ -88,7 +88,7 @@ Project-specific development conventions for the UI Library web app.
 - A module whose only per-app part is such a value becomes package-owned (its marker drops); a marker survives only for app content — dictionary bodies, project config data, a package entry — where no call site can supply it.
 - Shared components never traverse or manipulate the DOM; sanctioned exceptions and the permitted `svelte-ignore` suppressions are in `ARCHITECTURE.md`. Never suppress another `a11y_*` warning or `state_referenced_locally`.
 - Plain-text hints use the `tooltip` prop with the shared `Tooltip` component; a disabled `Button`'s tooltip rides its non-disabled wrapper (disabled triggers fire no events). The hint box rides the shared size axis, a component that owns a `size` forwards it to every hint it renders, and `.st-tooltip` keeps today's values as variable fallbacks for a consumer using the class alone.
-- `npm run check` enforces shared parity; a change is complete only once siblings are re-ported or the app declares the fork and its reason in its own `shared-parity.json`. The gate also resolves each sibling's package imports back to canonical source, so renaming a shared module fails it until every consumer stops asking for the old path. Mechanism in `ARCHITECTURE.md`.
+- `npm run check` enforces shared parity; a change is complete only once siblings are re-ported or the app declares the fork and its reason in its own `shared-parity.json`. The gate also resolves each sibling's package imports back to canonical source, so renaming a shared module fails it until every consumer stops asking for the old path. `check` is the dev gate (`check:local` plus `check:siblings`); `publish:check` runs only `check:local`, because a publish proves the tarball while the change proves the ports. Mechanism in `ARCHITECTURE.md`.
 - A module only the server runtime and the scripts use lives under `src/lib/server/`, which SvelteKit keeps out of the client bundle; the scripts import the same file, so the two runtimes cannot drift. Mechanism in `ARCHITECTURE.md`.
 - Keep shared scripts byte-identical: read per-app values from ungated app files, never hardcode an app name or path; project-owned data stays out of gated directories.
 - Tag editing stays one shared control (`TagInput`); map an app's richer tag
@@ -395,6 +395,7 @@ npm run build
 npm test
 ```
 
+- `npm run check` is the dev completeness gate: `check:local` (typecheck plus the repo tool gates) then `check:siblings` (the shared-parity proof). `publish:check` runs `check:local` only — the sibling proof is a change-time rule, never a release precondition, so a publish never depends on another checkout or the machine-local project registry.
 - Measure unit coverage with `npm run test:coverage` (vitest v8 provider); use the summary as evidence for test-coverage findings, never as a percentage target.
 - A sized component takes radii, gaps, padding, and its own geometry from its `--*` vars, never a literal left at `md`; `npm run check` enforces it (`tools/check-size-literals.mjs`) and intentional statics need a reasoned allowlist entry. Mechanism in `ARCHITECTURE.md`.
 - Browser (e2e) specs live one-per-component/concern under `tests/`, with shared helpers not one growing spec; anchor locators on roles, accessible names, or `data-*` hooks, never DOM nesting.

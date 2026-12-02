@@ -192,8 +192,11 @@ npm run dev        # dev server (Vite, host-exposed)
 ```
 
 `npm run check`, `npm run build` and `npm test` are the verification gates (see
-`AGENTS.md`). `npm run e2e` runs the Playwright specs against a running or
-freshly started server; `npm run test:coverage` measures unit coverage.
+`AGENTS.md`). `check` runs the local gates and then the sibling-parity proof;
+`npm run publish:check` runs the local gates only, because a release verifies
+the tarball rather than the state of another checkout. `npm run e2e` runs the
+Playwright specs against a running or freshly started server;
+`npm run test:coverage` measures unit coverage.
 
 ```bash
 npm run package         # compile + prune + publint

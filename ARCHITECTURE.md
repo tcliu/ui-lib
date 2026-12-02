@@ -219,7 +219,8 @@ deletes the now-unguarded targets; a non-interactive run needs both `--kill` and
 
 ## Shared parity gate
 
-`npm run check` runs `tools/check-shared-parity.mjs` with `--strict`: it derives
+`npm run check` runs the local gates (`check:local`) and then the sibling proof
+(`check:siblings`, `tools/check-shared-parity.mjs --strict`). The proof derives
 the gated surface (everything under `src/lib` and `scripts/`, minus the
 app-owned files and tests) and byte-compares it against each
 registered sibling, resolving each sibling's own module references so a
@@ -233,7 +234,12 @@ consumer still asking for the old path instead of breaking that app's build afte
 the publish. The gate carries no path list: a file that owns a per-app value marks its own
 header `// parity: app-owned — reason`, and an app that must diverge declares the
 fork and its reason in its own `shared-parity.json`. A declaration that matches
-canonical again is reported as stale.
+canonical again is reported as stale. The proof belongs to the change, not the
+release: `publish:check` runs `check:local` only, so publishing never depends on
+another checkout or on the machine-local project registry. A rename or removal
+still fails the dev gate until every consumer stops asking for the old path.
+`check:siblings` fails closed when no registry exists, because it cannot verify
+parity it has no data for; that failure now blocks only the dev gate.
 
 ## The publishable package
 
@@ -300,7 +306,8 @@ src/lib/**                       canonical shared source
   showcase's setup and deployment below those sections, because the npm page
   renders the root file. All three are tracked, because a publish from a clean
   checkout packs only files the repository carries.
-- **`npm run publish:check`** — runs the app gates, builds the package, asserts
+- **`npm run publish:check`** — runs the local app gates (`check:local`, not the
+  sibling parity proof), builds the package, asserts
   that no test and no app-only alias ships, that every import, export target and
   TypeScript type declaration resolves, that the README and changelog ship, that
   the newest version section in `CHANGELOG.md` names the manifest version, and
