@@ -270,10 +270,10 @@
         kind: 'custom',
         read: attrs => {
           if (!attrs) return undefined
-          // An absent attribute leaves the playground alone (resolving to the
-          // current state): unapplying the eye omits the prop from the seed
-          // without resetting the committed JSON behind it.
-          if (!attrs.has('classNames')) return classNamesJsonText(pgClassNames.value)
+          // An absent attribute skips the write, so unapplying the eye omits
+          // the prop from the seed without resetting the committed JSON or
+          // re-applying the eye.
+          if (!attrs.has('classNames')) return undefined
           const attr = attrs.get('classNames')!
           if (attr.kind !== 'expression') return undefined
           const parsed = parseClassNamesExpression(attr.value)
@@ -322,10 +322,10 @@
         kind: 'custom',
         read: attrs => {
           if (!attrs) return undefined
-          // An absent attribute leaves the playground alone (resolving to the
-          // current state): unapplying the eye omits the prop from the seed
-          // without resetting the committed JSON behind it.
-          if (!attrs.has('left')) return paneJsonText(pgLeft.value)
+          // An absent attribute skips the write, so unapplying the eye omits
+          // the prop from the seed without resetting the committed JSON or
+          // re-applying the eye.
+          if (!attrs.has('left')) return undefined
           const attr = attrs.get('left')!
           if (attr.kind !== 'expression') return undefined
           const parsed = parsePaneExpression(attr.value)
@@ -368,10 +368,10 @@
         kind: 'custom',
         read: attrs => {
           if (!attrs) return undefined
-          // An absent attribute leaves the playground alone (resolving to the
-          // current state): unapplying the eye omits the prop from the seed
-          // without resetting the committed JSON behind it.
-          if (!attrs.has('right')) return paneJsonText(pgRight.value)
+          // An absent attribute skips the write, so unapplying the eye omits
+          // the prop from the seed without resetting the committed JSON or
+          // re-applying the eye.
+          if (!attrs.has('right')) return undefined
           const attr = attrs.get('right')!
           if (attr.kind !== 'expression') return undefined
           const parsed = parsePaneExpression(attr.value)
