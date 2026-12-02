@@ -131,6 +131,30 @@ test('showcase: the Pagination pageSize Value cell resizes the demo pages', asyn
   await expect(demo.getByRole('button', { name: '8', exact: true })).toBeVisible()
 })
 
+// A WebKit click does not focus a button, so the panel must take the arrow keys
+// itself: a click that leaves focus on the document still moves the highlight
+// instead of scrolling the page behind the open list.
+test('showcase: a mouse-opened page-size panel owns the arrow keys', async ({ page }) => {
+  await page.goto('/components/pagination')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+  const pageSize = demo.getByRole('combobox', { name: 'Page size' })
+
+  // Dispatch a click without the browser's focus side effect (the WebKit
+  // behavior), then assert the control took focus and the arrow moved the row.
+  await pageSize.dispatchEvent('click')
+  await expect(pageSize).toHaveAttribute('aria-expanded', 'true')
+  await expect(pageSize).toBeFocused()
+  const before = await pageSize.getAttribute('aria-activedescendant')
+  expect(before).not.toBeNull()
+
+  await page.keyboard.press('ArrowDown')
+  await expect
+    .poll(() => pageSize.getAttribute('aria-activedescendant'))
+    .not.toBe(before)
+  await expect(pageSize).toHaveAttribute('aria-expanded', 'true')
+})
+
 // The labels JSON dialog round-trips every facet it presents: committing an
 // override shows it in the demo and the snippet, and malformed JSON rejects
 // the commit instead of applying it.

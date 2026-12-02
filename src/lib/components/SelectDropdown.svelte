@@ -334,7 +334,15 @@
     // nothing else brings it into view, and a native select always shows the
     // selected row. Reveal after the flush, once `positionPanel` has portaled
     // and shown the panel — an effect here runs too early to scroll it.
-    void tick().then(() => listbox.revealActive())
+    //
+    // WebKit does not move focus to a button on click, so a mouse-opened panel
+    // would leave the document owning the arrow keys (scrolling the page)
+    // instead of the listbox; take focus after the click's default action
+    // (focusing the control that already has it is a no-op).
+    void tick().then(() => {
+      ;(inputRef ?? controlRef)?.focus()
+      listbox.revealActive()
+    })
   }
 
   // Tabbing (or clicking) into the prefilled combobox lands the caret after
