@@ -220,8 +220,10 @@ npm run dev        # dev server (Vite, host-exposed)
 
 `npm run check`, `npm run build` and `npm test` are the verification gates (see
 `AGENTS.md`). `check` runs the local gates and then the sibling-parity proof;
-`npm run publish:check` runs the local gates only, because a release verifies
-the tarball rather than the state of another checkout. `npm run e2e` runs the
+the proof needs the machine-local project registry (`register-project`), so
+`check:siblings --strict` fails on a checkout without one while `check:local`
+still passes. `npm run publish:check` runs the local gates only, because a
+release verifies the tarball rather than the state of another checkout. `npm run e2e` runs the
 Playwright specs against a running or freshly started server;
 `npm run test:coverage` measures unit coverage.
 
@@ -312,9 +314,9 @@ npm run deploy -- --target cloudflare
 
 Cloudflare-only values live in the git-ignored `.env.cloudflare`
 (`CLOUDFLARE_PROJECT`, `CLOUDFLARE_ACCOUNT_ID`), overlaid on `.env.prod`; sync
-with `npm run env:sync:cloudflare`. The live URL is the Pages production
-hostname derived from `CLOUDFLARE_PROJECT` — no `APP_BASE_URL` exists on this
-target. See `.env.example` for all knobs.
+with `npm run env:sync:cloudflare`. The live URL is the Workers.dev hostname
+derived from `CLOUDFLARE_PROJECT` — no `APP_BASE_URL` exists on this target.
+See `.env.example` for all knobs.
 
 ## License
 

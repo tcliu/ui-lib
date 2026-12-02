@@ -45,7 +45,7 @@ export default defineConfig(async ({ command, mode }) => {
 
   // Second deploy target: `CF_WORKERS=1` selects the Cloudflare Workers adapter,
   // otherwise the Vercel adapter stays the default. Deploys run through
-  // `scripts/deploy.mjs --target cloudflare` on the existing Neon backend.
+  // `scripts/deploy.mjs --target cloudflare`.
   // Read after `loadDevEnv` so a dotenv-provided flag is honored too.
   const useCloudflare = process.env.CF_WORKERS === '1'
 
