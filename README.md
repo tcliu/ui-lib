@@ -102,6 +102,33 @@ Who filters depends on the shape of the data:
 | no `pagination` | the table, over the full `rows` it renders |
 | `pagination` without `onFilter` | the caller, upstream, like `searchValue` |
 
+#### Sticky columns
+
+Mark a column `sticky: 'left'` or `sticky: 'right'` to pin it to that edge while
+the table scrolls horizontally. Pinned columns keep their column order and stack
+against their edge; the selectable checkbox column pins with the left run. Give
+the table a minimum width so its columns actually overflow:
+
+```svelte
+<script lang="ts">
+  const columns = [
+    { key: 'id', header: 'ID', sticky: 'left' },
+    { key: 'name', header: 'Name' },
+    { key: 'notes', header: 'Notes', sticky: 'right' },
+  ]
+</script>
+
+<DataTable
+  {rows}
+  {columns}
+  rowId={row => row.id}
+  tableClassName="min-w-[48rem]"
+/>
+```
+
+Pinned cells keep an opaque surface, so a column scrolling underneath never
+shows through.
+
 #### Server-side paging
 
 Pass the current page's rows and the server's total; the footer derives its page

@@ -162,6 +162,9 @@ byte-identically by the consuming apps through the parity gate's server list.
   panel, keep the text — so `Enter` alone differs (an autocomplete accepts the
   active row, a tag field commits its draft). The aria-activedescendant surfaces
   render `use-active-highlight` flags; `Menu` focuses the active item instead.
+  An open `SelectDropdown` keeps focus on its trigger (a mouse click in WebKit
+  does not focus a button), so the arrow keys always drive the listbox instead
+  of scrolling the page behind it.
   `SelectDropdown`, `TagInput`, and `AutoComplete` share the panel chrome through
   `ListboxPanel.svelte` (positioning, option rows, empty row, the `leading`
   element rendered before the default label, and the `option` snippet for row
@@ -582,7 +585,17 @@ of building a parallel control.
   inline label column; `Tabs` scales the nav and tab text, padding, and radius in
   both presentations and exposes `variant` for the default underline baseline
   strip or the segmented pill row (each tab carrying the active bottom accent,
-  its top-corner radius on its own ratio).
+  its top-corner radius on its own ratio). The underline header row paints the
+  baseline across its content box (a background line clipped to `content-box`),
+  so a padded row keeps its horizontal insets and a toolbar above cannot clip
+  it; the nav keeps its single-line content basis so a toolbar that no longer
+  fits drops to its own row, and a toolbar on the row clears the line by the
+  tabs' own vertical padding, so the gap scales with the size axis. A controlled
+  `activePath` plus
+  `onSelect` makes the caller own the selection, so a click can be refused or
+  paired with side effects; `pathname` still wins for link mode. The baseline
+  is a background clipped to the content box, so a caller's own background
+  class is clipped with it; put a surface on a wrapper instead.
   `Buttons` scales the gap between the buttons from the dimension.
   The date input shares one `PICKER_RATIOS` set (`date-input-metrics.ts`) covering
   the field's calendar gutter and the panel (width/padding, nav buttons, day
@@ -836,6 +849,23 @@ of building a parallel control.
   total that shrinks below the current page reports one
   `onPageChange(totalPages)` clamp instead of rendering a page with no active
   cell.
+  `DataTable` pins columns per column: `sticky: 'left' | 'right'` marks the
+  edge. Sticky columns keep their column order and stack in order against their
+  edge; the selection checkbox column pins with the left run. A sticky cell's
+  `left`/`right` is a pixel offset, so `use-table-sticky-columns.svelte.ts`
+  measures the rendered header cells (fluid percentage or managed pixel widths)
+  and re-measures through a `ResizeObserver` on the scrollport and every pinned
+  cell; the scrollport also pads its scroll area by each pinned run
+  (`scroll-padding-inline`), so focus scrolling lands clear of the pinned
+  columns. Pinned body cells carry an opaque surface at `z-[1]`, below the sticky
+  header's `z-10` so the header keeps painting over them; pinned headers carry
+  `z-20` (the selection header does too when pinned), so the later DOM columns
+  of the sticky header band can never slide over them. The data variant's row
+  hover rides a `group` marker on the row and reaches a pinned cell as a tint
+  gradient layered over its opaque base, so the hover tint shows without letting
+  the covered column's content show through. The docs variant's collapsed
+  borders are not painted on a sticky cell, so its pinned cells draw the row
+  rule as an inset shadow.
   `variant="docs"` swaps the viewer chrome for the static docs chrome.
   `bordered={false}` drops the viewer/split container chrome for borderless
   embedding. Its `size` also scales the cells: the root emits `--table-*`
@@ -1008,7 +1038,8 @@ exceptions, and the pattern must not be copied into feature code:
 `focus-within.ts`, `drag-close-down.ts`, `caret-at-end-on-keyboard-focus.ts`,
 `Tooltip.svelte`, `AppShell.svelte`,
 `use-grid-autoscroll.svelte.ts`, `grid-cell-refs.ts`,
-`use-table-scroll-sync.svelte.ts`, `src/app/state/theme.svelte.ts`, and `i18n/store.svelte.ts`.
+`use-table-scroll-sync.svelte.ts`, `use-table-sticky-columns.svelte.ts`,
+`src/app/state/theme.svelte.ts`, and `i18n/store.svelte.ts`.
 
 One component carries a single, named exception rather than a general licence:
 `StructureNode.svelte`'s inline-edit text measurement writes and clears a hidden

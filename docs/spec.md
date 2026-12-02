@@ -71,8 +71,8 @@ No POST routes exist. The only API route is `GET /api/info` above.
 
 - Theme palettes live only in `src/lib/styles.css` (`[data-theme]` overrides of the
   Tailwind palette variables; `dark` is the default with no attribute)
-- Z-index ladder: sticky `z-10`, drawer backdrop `z-30`, floating drawer and
-  overlays `z-40`, dev tag `z-50`
+- Z-index ladder: sticky `z-10`, pinned table headers `z-20`, drawer backdrop
+  `z-30`, floating drawer and overlays `z-40`, dev tag `z-50`
 - AppShell presentation follows one ruler: the shell container width against
   the 768px breakpoint (`auto` docks at/above, overlays below;
   `docked`/`floating` pin one behavior; rail always docks). No viewport

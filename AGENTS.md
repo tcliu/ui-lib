@@ -124,6 +124,10 @@ Project-specific development conventions for the UI Library web app.
   Its `size` scales cell text, padding, the selection count, and the table's own
   column floors; `dense` is its own ratio set, not a multiplier of the normal
   cell.
+- Sticky columns are `DataTable`'s per-column `sticky: 'left' | 'right'`; the
+  selection column pins with the left run, never a second table. Pinned headers
+  outrank the sticky header band and pinned body cells keep an opaque base under
+  the hover tint, so a covered column never paints over them.
 - Per-column filtering stays `DataTable`'s header filter (`columnFilters` plus a
   `filterable` column; a funnel trigger opens a small panel whose `AutoComplete`
   suggests the column's values and accepts typed text). The trigger rides beside
@@ -224,7 +228,7 @@ Project-specific development conventions for the UI Library web app.
 - `Chip` owns its size-scaled spacing (padding, font, line, gap) on the shared axis; `chipClass` supplies color and the static pill's shape (radius), so a caller passes `size` instead of baking padding/font into the class.
 - A chip color is a named `variant` (`cyan` default, sky/violet/amber/fuchsia/emerald/rose/neutral) with `appearance` (`soft` default, `solid`, `outline`) from `chip-variants.ts`; `chipClass` stays the full override for a custom pill, and `TagInput`'s default palette cycles the same tokens instead of keeping a second palette.
 - `FormField` and `Tabs` scale their own chrome on the shared axis — `FormField`: label, gaps, and inline label column; `Tabs`: nav/tab text, padding, and radius; the controls slotted into a `FormField` stay the caller's to size.
-- `Tabs` takes `variant` (`underline` default baseline strip, `segmented` pill row) instead of a second tab component; both presentations ride the shared size axis.
+- `Tabs` takes `variant` (`underline` default baseline strip, `segmented` pill row) instead of a second tab component; both presentations ride the shared size axis. `activePath` + `onSelect` make the caller own the selection, so a switch can be refused or paired with side effects.
 - `Toast` takes a presentation `variant` (`soft` default, `solid`, `outline`) beside its severity `type`; soft tints, solid fills with the type's `--toast-*` bg/fg tokens (never a remapped slate grade), and outline keeps the page surface with a type-colored frame.
 - The date input is one control: a single `DateField` owns the shared `TextInput` field and the calendar, and `DateInput` composes one field or a `range` pair with a separator — each field behaving as the single field, so a range and a time coexist — so the calendar, the `size` axis, the dayjs `format` pattern, and the `theme` live in the one field.
 - A range pair hands the focus to the empty end when the other one is filled and keeps its two instants in order (a commit on the wrong side exchanges the ends); mechanism in `ARCHITECTURE.md`.
@@ -263,10 +267,10 @@ Project-specific development conventions for the UI Library web app.
 - Ask the user whether to apply code changes in the default worktree or a new branch/worktree under `.worktrees/` per `~/.agents/references/git.md`; never pick the location on their behalf.
 - Worktree deletion refuses targets with running processes; the explicit
   terminate-and-delete step (`--kill`) is in `ARCHITECTURE.md`.
-- Z ladder: sticky content `z-10`, drawer backdrop `z-30`, floating drawer and
-  other overlays (dialogs, menus) `z-40`, dev tag `z-50` — a floating pane must
-  paint above its own backdrop, and overlays stay at or below `z-40` so the tag
-  is never covered.
+- Z ladder: sticky content `z-10`, pinned table headers `z-20`, drawer backdrop
+  `z-30`, floating drawer and other overlays (dialogs, menus) `z-40`, dev tag
+  `z-50` — a floating pane must paint above its own backdrop, and overlays stay
+  at or below `z-40` so the tag is never covered.
 - Portal dialogs to `document.body` through `positionPanel` sheet mode so no
   ancestor stacking context can clip or trap them.
 - Temporary scratch (plans in `.tmp/plans/`, requirements in `.tmp/features/`)
