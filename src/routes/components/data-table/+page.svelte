@@ -131,8 +131,23 @@
   }
 
   function matches(row: DemoRow, text: string): boolean {
-    const needle = text.toLowerCase()
-    return row.name.toLowerCase().includes(needle) || row.status.toLowerCase().includes(needle)
+    const needle = text.trim().toLowerCase()
+    if (needle === '') {
+      return true
+    }
+    // A caller-set `searchKeys` overrides the derived searchable set, so the
+    // Value cell drives the demo; hidden columns stay searchable because the
+    // chooser only hides their display.
+    const keys = applied(pg.searchKeys)
+    const searchColumns = keys
+      ? columns.filter(column => keys.includes(column.key))
+      : columns.filter(column => column.searchable)
+    return searchColumns.some(column => {
+      const value = column.searchValue
+        ? column.searchValue(row)
+        : (row as Record<string, unknown>)[column.key]
+      return String(value ?? '').toLowerCase().includes(needle)
+    })
   }
 
   function visibleRows(
@@ -194,10 +209,53 @@
     return new Set<string>()
   }
 
+  // The column min-widths total more than the stage, so the demo scrolls
+  // horizontally out of the box — the condition the pinned columns hold against.
   const columns: DataTableColumn<DemoRow>[] = [
-    { key: 'id', header: 'ID', cell: idCell },
-    { key: 'name', header: 'Name', sortable: true, searchable: true, filterable: true, cell: nameCell },
-    { key: 'status', header: 'Status', searchable: true, filterable: true, cell: statusCell },
+    { key: 'id', header: 'ID', minWidth: '5rem', sticky: 'left', cell: idCell },
+    {
+      key: 'name',
+      header: 'Name',
+      sortable: true,
+      searchable: true,
+      filterable: true,
+      minWidth: '10rem',
+      cell: nameCell,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      searchable: true,
+      filterable: true,
+      minWidth: '8rem',
+      cell: statusCell,
+    },
+    {
+      key: 'owner',
+      header: 'Owner',
+      searchable: true,
+      filterable: true,
+      minWidth: '10rem',
+      cell: ownerCell,
+    },
+    {
+      key: 'region',
+      header: 'Region',
+      searchable: true,
+      filterable: true,
+      minWidth: '8rem',
+      cell: regionCell,
+    },
+    { key: 'updated', header: 'Updated', minWidth: '11rem', cell: updatedCell },
+    {
+      key: 'amount',
+      header: 'Amount',
+      num: true,
+      cellClass: 'text-right',
+      minWidth: '9rem',
+      cell: amountCell,
+    },
+    { key: 'notes', header: 'Notes', minWidth: '18rem', sticky: 'right', cell: notesCell },
   ]
 
   // Snippet-facing scope helpers. The generated Show-code source destructures
@@ -232,7 +290,6 @@
     const parsed = Number.parseInt(value, 10)
     return Number.isInteger(parsed) && parsed >= 0 ? parsed : 0
   })
-
   function handleSearchInput() {
     pg.page = 1
   }
@@ -383,7 +440,7 @@
       },
       dialog: {
         valid: (draft: string) => parseRowsJson(draft) != null,
-        invalidMessage: 'Invalid rows JSON. Use an array of { id, name, status } objects.',
+        invalidMessage: 'Invalid rows JSON. Use an array of demo-row objects with eight string fields.',
         title: 'Edit rows',
       },
       toggle: eyeResetToggle(pg.rows, () => (pg.rows.value = freshRows())),
@@ -393,7 +450,7 @@
       name: 'searchKeys',
       type: 'string[]?',
       note: 'Bindable searchable column keys; derived from searchable columns when unset. The eye applies the list.',
-      value: JSON.stringify(pg.searchKeys.value ?? ['name', 'status'], null, 2),
+      value: JSON.stringify(pg.searchKeys.value ?? ['name', 'status', 'owner', 'region'], null, 2),
       onChange: (draft: string) => {
         const parsed = parseSearchKeysJson(draft)
         if (parsed) {
@@ -469,7 +526,7 @@
       name: 'columns',
       type: 'DataTableColumn<T>[]',
       defaultValue: '—',
-      note: 'Column defs with optional cell renderers.',
+      note: 'Column defs with optional cell renderers; `sticky: \'left\' | \'right\'` pins a column to that edge while the table scrolls horizontally.',
     },
     { name: 'pagination', type: 'DataTablePagination?', defaultValue: '—', note: 'Footer config: total/pageSize/currentPage plus onPageChange gate the footer; onPageSizeChange adds the page-size selector; pageSizeOptions customizes its choices; labels overrides the aria labels; trailing is a snippet pinned to the row’s right edge.' },
     { name: 'rowId', type: '(row: T) => string', defaultValue: '—', note: 'Stable key per row.' },
@@ -555,6 +612,26 @@
 
 {#snippet idCell(row: DemoRow)}
   <span class="font-mono text-slate-400">{row.id}</span>
+{/snippet}
+
+{#snippet ownerCell(row: DemoRow)}
+  <span class="text-slate-300">{row.owner}</span>
+{/snippet}
+
+{#snippet regionCell(row: DemoRow)}
+  <span class="text-slate-300">{row.region}</span>
+{/snippet}
+
+{#snippet updatedCell(row: DemoRow)}
+  <span class="font-mono text-xs text-slate-400">{row.updated}</span>
+{/snippet}
+
+{#snippet amountCell(row: DemoRow)}
+  <span class="font-mono tabular-nums text-slate-300">{row.amount}</span>
+{/snippet}
+
+{#snippet notesCell(row: DemoRow)}
+  <span class="text-slate-400">{row.notes}</span>
 {/snippet}
 
 {#snippet tableTrailing()}

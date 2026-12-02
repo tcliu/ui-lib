@@ -87,6 +87,11 @@ export interface DemoRow {
   id: string
   name: string
   status: string
+  owner: string
+  region: string
+  updated: string
+  amount: string
+  notes: string
 }
 
 // One distinct demo name per row, so the table exercises four pages of unique
@@ -169,17 +174,48 @@ const DEMO_NAMES = [
   'Knowledge',
 ]
 
+// Distinct owners, regions, and notes so the wider demo table shows varied
+// content per column; indexed modulo their length, so rows stay deterministic.
+const DEMO_OWNERS = [
+  'Avery Chen',
+  'Jordan Ellis',
+  'Priya Nair',
+  'Mateo Silva',
+  'Hannah Weber',
+  'Noah Okafor',
+  'Sofia Rossi',
+  'Liam Park',
+]
+const DEMO_REGIONS = ['EMEA', 'AMER', 'APAC', 'LATAM']
+const DEMO_NOTES = [
+  'Quarterly reconciliation pending',
+  'Awaiting vendor confirmation',
+  'Migrated from the legacy ledger',
+  'Reviewed by compliance',
+  'Renewal window opens next month',
+  'Invoice batch ready to send',
+]
+
 // Default demo rows shared by the page and the snippet so the static demo and
 // the Show-code source start from the same data.
 export const DEFAULT_ROWS: DemoRow[] = DEMO_NAMES.map((name, index) => {
   const n = index + 1
-  return { id: `p${n}`, name, status: n % 3 === 0 ? 'Draft' : 'Active' }
+  return {
+    id: `p${n}`,
+    name,
+    status: n % 3 === 0 ? 'Draft' : 'Active',
+    owner: DEMO_OWNERS[index % DEMO_OWNERS.length],
+    region: DEMO_REGIONS[index % DEMO_REGIONS.length],
+    updated: `2026-${String((index % 12) + 1).padStart(2, '0')}-${String((index % 28) + 1).padStart(2, '0')}`,
+    amount: `$${((n * 1234.56) % 100000).toFixed(2)}`,
+    notes: DEMO_NOTES[index % DEMO_NOTES.length],
+  }
 })
 
-// Validate unknown data into a demo-row list (every entry exactly
-// `{ id, name, status }` strings, the shape the snippet builder emits).
-// Returns null for anything else, so the dialog and commit apply only
-// well-shaped lists that round-trip exactly.
+// Validate unknown data into a demo-row list (every entry exactly the shape the
+// snippet builder emits: eight string properties). Returns null for anything
+// else, so the dialog and commit apply only well-shaped lists that round-trip
+// exactly.
 export function parseRowsValue(value: unknown): DemoRow[] | null {
   if (!Array.isArray(value)) {
     return null
@@ -192,21 +228,35 @@ export function parseRowsValue(value: unknown): DemoRow[] | null {
     const record = entry as Record<string, unknown>
     const keys = Object.keys(record)
     if (
-      keys.length !== 3 ||
+      keys.length !== 8 ||
       typeof record.id !== 'string' ||
       typeof record.name !== 'string' ||
-      typeof record.status !== 'string'
+      typeof record.status !== 'string' ||
+      typeof record.owner !== 'string' ||
+      typeof record.region !== 'string' ||
+      typeof record.updated !== 'string' ||
+      typeof record.amount !== 'string' ||
+      typeof record.notes !== 'string'
     ) {
       return null
     }
-    out.push({ id: record.id, name: record.name, status: record.status })
+    out.push({
+      id: record.id,
+      name: record.name,
+      status: record.status,
+      owner: record.owner,
+      region: record.region,
+      updated: record.updated,
+      amount: record.amount,
+      notes: record.notes,
+    })
   }
   return out
 }
 
-// Parse a rows editor draft (a JSON array of `{ id, name, status }` objects).
-// Returns null for anything else, so the dialog can block OK and explain
-// instead of applying half-shaped data.
+// Parse a rows editor draft (a JSON array of demo-row objects). Returns null
+// for anything else, so the dialog can block OK and explain instead of applying
+// half-shaped data.
 export function parseRowsJson(text: string): DemoRow[] | null {
   try {
     return parseRowsValue(JSON.parse(text))
@@ -275,6 +325,13 @@ export interface DataTableSnippetState {
 
 // Element text for the trailing span below.
 
+// A leading `<script>` block ends at the first `</script` sequence, so escape
+// `<` in an embedded JSON literal; JSON's own escapes already cover quotes,
+// backslashes, and newlines.
+function scriptJson(value: unknown): string {
+  return JSON.stringify(value).replaceAll('<', '\\u003C')
+}
+
 export function buildDataTableSnippet({
   rows,
   showSearch,
@@ -313,14 +370,21 @@ export function buildDataTableSnippet({
   const lines = [
     '<script>',
     '  const rows = [',
-    ...rows.value.map(row => `    { id: '${row.id}', name: '${row.name}', status: '${row.status}' },`),
+    // JSON.stringify keeps a row round-trippable: a user-edited value with an
+    // apostrophe, a backslash, or a newline can never break the script.
+    ...rows.value.map(row => `    ${scriptJson(row)},`),
     '  ]',
     '  const columns = [',
-    "    { key: 'id', header: 'ID', cell: idCell },",
-    "    { key: 'name', header: 'Name', sortable: true, searchable: true, filterable: true, cell: nameCell },",
-    "    { key: 'status', header: 'Status', searchable: true, filterable: true, cell: statusCell },",
+    "    { key: 'id', header: 'ID', minWidth: '5rem', sticky: 'left', cell: idCell },",
+    "    { key: 'name', header: 'Name', sortable: true, searchable: true, filterable: true, minWidth: '10rem', cell: nameCell },",
+    "    { key: 'status', header: 'Status', searchable: true, filterable: true, minWidth: '8rem', cell: statusCell },",
+    "    { key: 'owner', header: 'Owner', searchable: true, filterable: true, minWidth: '10rem', cell: ownerCell },",
+    "    { key: 'region', header: 'Region', searchable: true, filterable: true, minWidth: '8rem', cell: regionCell },",
+    "    { key: 'updated', header: 'Updated', minWidth: '11rem', cell: updatedCell },",
+    "    { key: 'amount', header: 'Amount', num: true, minWidth: '9rem', cellClass: 'text-right', cell: amountCell },",
+    "    { key: 'notes', header: 'Notes', minWidth: '18rem', sticky: 'right', cell: notesCell },",
     '  ]',
-    ...(searchKeys.value && searchKeys.on ? [`  let searchKeys = $state(${JSON.stringify(searchKeys.value)});`] : []),
+    ...(searchKeys.value && searchKeys.on ? [`  let searchKeys = $state(${scriptJson(searchKeys.value)});`] : []),
     '</script>',
     '{#snippet nameCell(row)}',
     '  <strong class="font-medium text-slate-100">{row.name}</strong>',
@@ -330,6 +394,21 @@ export function buildDataTableSnippet({
     '{/snippet}',
     '{#snippet idCell(row)}',
     '  <span class="font-mono text-slate-400">{row.id}</span>',
+    '{/snippet}',
+    '{#snippet ownerCell(row)}',
+    '  <span class="text-slate-300">{row.owner}</span>',
+    '{/snippet}',
+    '{#snippet regionCell(row)}',
+    '  <span class="text-slate-300">{row.region}</span>',
+    '{/snippet}',
+    '{#snippet updatedCell(row)}',
+    '  <span class="font-mono text-xs text-slate-400">{row.updated}</span>',
+    '{/snippet}',
+    '{#snippet amountCell(row)}',
+    '  <span class="font-mono tabular-nums text-slate-300">{row.amount}</span>',
+    '{/snippet}',
+    '{#snippet notesCell(row)}',
+    '  <span class="text-slate-400">{row.notes}</span>',
     '{/snippet}',
     ...(trailing
       ? [

@@ -16,8 +16,26 @@ import {
 
 const base: DataTableSnippetState = {
   rows: staged([
-    { id: 'p1', name: 'Catalog', status: 'Active' },
-    { id: 'p2', name: 'Editor', status: 'Draft' },
+    {
+      id: 'p1',
+      name: 'Catalog',
+      status: 'Active',
+      owner: 'Avery Chen',
+      region: 'EMEA',
+      updated: '2026-01-01',
+      amount: '$1234.56',
+      notes: 'Ready',
+    },
+    {
+      id: 'p2',
+      name: 'Editor',
+      status: 'Draft',
+      owner: 'Jordan Ellis',
+      region: 'AMER',
+      updated: '2026-02-02',
+      amount: '$2469.12',
+      notes: 'Pending',
+    },
   ], true),
   showSearch: staged('', true),
   showPagination: staged('', true),
@@ -78,10 +96,35 @@ describe('buildDataTableSnippet', () => {
   it('declares rows and columns in a leading script', () => {
     const source = buildDataTableSnippet(base)
     expect(source.startsWith('<script>')).toBe(true)
-    expect(source).toContain("{ id: 'p1', name: 'Catalog', status: 'Active' },")
+    expect(source).toContain(
+      '{"id":"p1","name":"Catalog","status":"Active","owner":"Avery Chen","region":"EMEA","updated":"2026-01-01","amount":"$1234.56","notes":"Ready"},',
+    )
     expect(source).toContain("{ key: 'name', header: 'Name', sortable: true")
+    expect(source).toContain("sticky: 'left'")
+    expect(source).toContain("sticky: 'right'")
     expect(source.indexOf('</script>')).toBeGreaterThan(0)
     expect(source.indexOf('</script>')).toBeLessThan(source.indexOf('<DataTable'))
+  })
+
+  it('serializes user-edited row values so quotes cannot break the script', () => {
+    const [row] = base.rows.value
+    const edited = { ...row, name: "O'Brien", notes: 'a "quoted" note' }
+    const source = buildDataTableSnippet({ ...base, rows: staged([edited], true) })
+    expect(source).toContain(JSON.stringify(edited))
+    expect(source).not.toContain("name: 'O'Brien'")
+  })
+
+  it('escapes a script-closing sequence in row values and search keys', () => {
+    const [row] = base.rows.value
+    const edited = { ...row, notes: '</script><b>x</b>' }
+    const source = buildDataTableSnippet({
+      ...base,
+      rows: staged([edited], true),
+      searchKeys: staged(['</script>'], true),
+    })
+    expect(source).toContain('\\u003C/script>\\u003Cb>x\\u003C/b>')
+    expect(source).toContain('["\\u003C/script>"]')
+    expect(source).not.toContain('</script><b>')
   })
 
   it('omits every tri-state flag while unset', () => {
@@ -266,14 +309,25 @@ describe('buildDataTableSnippet', () => {
     expect(parseSearchKeysJson('{"name": 1}')).toBeNull()
   })
 
-  it('validates rows drafts as { id, name, status } arrays', () => {
-    const valid = [{ id: 'p1', name: 'Catalog', status: 'Active' }]
+  it('validates rows drafts as full demo-row arrays', () => {
+    const valid = [
+      {
+        id: 'p1',
+        name: 'Catalog',
+        status: 'Active',
+        owner: 'Avery Chen',
+        region: 'EMEA',
+        updated: '2026-01-01',
+        amount: '$1234.56',
+        notes: 'Ready',
+      },
+    ]
     expect(parseRowsValue(valid)).toEqual(valid)
     expect(parseRowsValue([])).toEqual([])
     expect(parseRowsValue('rows')).toBeNull()
     expect(parseRowsValue([{ id: 'p1', name: 'Catalog' }])).toBeNull()
-    expect(parseRowsValue([{ id: 'p1', name: 'Catalog', status: 42 }])).toBeNull()
-    expect(parseRowsValue([{ id: 'p1', name: 'Catalog', status: 'Active', extra: true }])).toBeNull()
+    expect(parseRowsValue([{ ...valid[0], status: 42 }])).toBeNull()
+    expect(parseRowsValue([{ ...valid[0], extra: true }])).toBeNull()
     expect(parseRowsJson(JSON.stringify(valid))).toEqual(valid)
     expect(parseRowsJson('not json')).toBeNull()
     expect(parseRowsJson('{"id": "p1"}')).toBeNull()

@@ -16,6 +16,7 @@
   import ExportIcon from '#lib/icons/ExportIcon.svelte'
   import type { SelectOption } from './SelectDropdown.svelte'
   import { createTableColumns } from './use-table-columns.svelte'
+  import { createTableStickyColumns } from './use-table-sticky-columns.svelte'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
   import { createTableScrollSync } from './use-table-scroll-sync.svelte'
   import type { TableModel } from './use-table-model.svelte'
@@ -53,6 +54,11 @@
     // length (e.g. '20rem'); malformed values are ignored and reported.
     width?: string | number
     minWidth?: string | number
+    // Pins the column to an edge while the table scrolls horizontally: `left`
+    // or `right`. Pinned columns keep their column order and stack against that
+    // edge; the selectable checkbox column pins with the left run. Multiple
+    // pinned columns measure their cumulative widths.
+    sticky?: 'left' | 'right'
     cellClass?: string
     cell?: Snippet<[T]>
     sortable?: boolean
@@ -605,6 +611,68 @@
     },
   })
 
+  // --- Sticky columns (opt-in per column) ----------------------------------
+  //
+  // A column marks its edge with `sticky: 'left' | 'right'`. Sticky cells stack
+  // in column order against their edge, and the selection checkbox column pins
+  // with the left run. A sticky cell's `left`/`right` offset must be a pixel
+  // value, so measure the rendered header cells (fluid percentage widths or
+  // managed pixel widths) and re-measure whenever the scrollport or a pinned
+  // cell resizes.
+  const stickySides = $derived(columns.map(column => column.sticky))
+  const hasLeftPinned = $derived(stickySides.includes('left'))
+  const hasPinned = $derived(stickySides.some(side => side !== undefined))
+  let selectHeaderEl = $state<HTMLElement | null>(null)
+  const stickyColumns = createTableStickyColumns({
+    getSides: () => stickySides,
+    getContainer: () => tableContainer,
+    getSelectable: () => selectable,
+    getSelectHeader: () => selectHeaderEl,
+    getHeaderCells: () => headerEls,
+    getManagedWidth: index => tableColumns.columnWidths[index],
+    getMinColumnWidth: () => tableMetrics.minCol,
+    getSelectColumnWidth: () => tableMetrics.selectCol,
+  })
+
+  // The pinned selection column always sits at the left edge, so its offset is
+  // a static `left-0`; only the data columns need a measured offset. The
+  // selection header already carries the sticky, z-index, and opaque chrome of
+  // a data header, so it only needs the horizontal offset either way. The data
+  // header base is already sticky and opaque; the docs variant adds those
+  // pieces itself because its header is otherwise static.
+  const selectionHeaderStickyClass = $derived(hasLeftPinned ? 'left-0 z-20' : '')
+  // Pinned body cells keep an opaque base under the hover tint: a translucent
+  // `bg` alone would let the columns scrolling underneath show through the
+  // pinned cell (its own background is the only thing covering them). The docs
+  // table collapses borders, which browsers do not paint on a sticky cell, so
+  // its pinned cells draw the row rule as an inset shadow instead.
+  const pinnedBodyChrome = $derived(
+    isDocs
+      ? 'sticky z-[1] bg-slate-950 shadow-[inset_0_-1px_0_var(--color-slate-800)]'
+      : 'sticky z-[1] bg-slate-950 group-hover:bg-linear-to-b group-hover:from-slate-900/40 group-hover:to-slate-900/40',
+  )
+  const selectionBodyStickyClass = $derived(
+    hasLeftPinned ? `left-0 ${pinnedBodyChrome}` : '',
+  )
+
+  function stickyCellStyle(index: number): string {
+    return stickyColumns.cellStyle(index)
+  }
+
+  // Pinned headers paint above the non-pinned sticky band: every data header
+  // is already sticky for the vertical band, so without a higher z-index the
+  // later DOM column would slide over a pinned one while scrolling sideways.
+  function stickyHeaderCellClass(index: number): string {
+    if (!stickySides[index]) return ''
+    return isDocs
+      ? 'sticky z-20 bg-slate-950 shadow-[inset_0_-1px_0_var(--color-slate-700)]'
+      : 'z-20'
+  }
+
+  function stickyBodyCellClass(index: number): string {
+    return stickySides[index] ? pinnedBodyChrome : ''
+  }
+
   // Both split tables share one column template so their columns stay
   // aligned: managed pixel widths once resized, otherwise the declared
   // widths (fixed layout governs both tables in split mode).
@@ -780,9 +848,10 @@
       </tr>
     {:else}
       {#each activeRows as row (activeRowId(row))}
-        <tr class={bodyRowClass}>
+        <tr class={hasPinned ? `group ${bodyRowClass}` : bodyRowClass}>
           {#if selectable}
-            <td class="border-b border-slate-800/50 px-[var(--table-pad-x)] py-[var(--table-pad-y)]">
+            <td
+              class="border-b border-slate-800/50 px-[var(--table-pad-x)] py-[var(--table-pad-y)] {selectionBodyStickyClass}">
               <Checkbox
                 checked={activeSelectedIds?.has(activeRowId(row)) ?? false}
                 {size}
@@ -790,12 +859,13 @@
                 onChange={checked => toggleSelection(activeRowId(row), checked)} />
             </td>
           {/if}
-          {#each resolvedColumns as column (column.key)}
+          {#each resolvedColumns as column, i (column.key)}
             <td
-              class="{bodyCellBase} {tableColumns.managedWidths
+              class="{bodyCellBase} {stickyBodyCellClass(i)} {tableColumns.managedWidths
                 ? ''
                 : column.minWidthClass} {column.cellClass}"
               style={[
+                stickyCellStyle(i),
                 tableColumns.managedWidths ? '' : column.minWidthStyle,
                 dense ? denseCellStyle : '',
               ]
@@ -812,7 +882,9 @@
   {#snippet headerRow()}
     <tr class="text-left font-medium text-slate-400">
       {#if selectable}
-        <th class="sticky top-0 z-10 w-[var(--table-select-col)] border-b border-slate-800 bg-slate-900/95 px-[var(--table-pad-x)] py-[var(--table-pad-y)] backdrop-blur">
+        <th
+          bind:this={selectHeaderEl}
+          class="sticky top-0 z-10 w-[var(--table-select-col)] border-b border-slate-800 bg-slate-900/95 px-[var(--table-pad-x)] py-[var(--table-pad-y)] backdrop-blur {selectionHeaderStickyClass}">
           <Checkbox
             checked={activeAllSelected}
             indeterminate={activeSomeSelected && !activeAllSelected}
@@ -838,10 +910,13 @@
         <th
           bind:this={headerEls[i]}
           scope="col"
-          class="{headerCellBase} {column.num ? 'num' : ''} {tableColumns.managedWidths
+          class="{headerCellBase} {stickyHeaderCellClass(i)} {column.num
+            ? 'num'
+            : ''} {tableColumns.managedWidths
             ? ''
             : column.widthClass} {tableColumns.managedWidths ? '' : column.minWidthClass}"
           style={[
+            stickyCellStyle(i),
             headerAlignStyle,
             tableColumns.managedWidths ? '' : column.widthStyle,
             tableColumns.managedWidths ? '' : column.minWidthStyle,
@@ -934,7 +1009,12 @@
           </thead>
         </table>
       </div>
-      <div tabindex="-1" class="min-h-0 flex-1 overflow-auto outline-none" bind:this={tableContainer}>
+      <div
+        tabindex="-1"
+        data-table-scroll
+        class="min-h-0 flex-1 overflow-auto outline-none"
+        style={stickyColumns.scrollPadding}
+        bind:this={tableContainer}>
         <table
           class="border-separate border-spacing-0 text-[length:var(--table-font)] leading-[var(--table-line)] [&_tr:last-child_td]:border-b-0 {splitTableClass}"
           style={splitTableStyle}>
@@ -948,7 +1028,9 @@
   {:else}
     <div
       tabindex="-1"
+      data-table-scroll
       class={`${fillHeight ? fillContainerClass : resolvedContainerClass} outline-none`}
+      style={stickyColumns.scrollPadding}
       bind:this={tableContainer}>
       <table
         class="{tableChromeClass} text-[length:var(--table-font)] leading-[var(--table-line)] {tableColumns.managedWidths ? 'min-w-full' : `w-full ${tableClassName}`}"
