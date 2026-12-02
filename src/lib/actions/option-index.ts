@@ -1,3 +1,24 @@
+/** The normalized option shape: a bare string is its own label. */
+export interface NormalizedOption {
+  value: string
+  label: string
+}
+
+/**
+ * Normalize a surface's option list once per array: a bare string is its own
+ * label, and a missing label falls back to the value, so every row and the
+ * filter read one shape.
+ */
+export function normalizeOptions(
+  options: readonly (string | { value: string; label?: string })[],
+): NormalizedOption[] {
+  return options.map(option =>
+    typeof option === 'string'
+      ? { value: option, label: option }
+      : { value: option.value, label: option.label ?? option.value },
+  )
+}
+
 /**
  * Lowercased label/value index over an options array. Build it inside a
  * `$derived` so it recomputes only when the array changes; a filter pass then

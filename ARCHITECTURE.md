@@ -145,7 +145,8 @@ byte-identically by the consuming apps through the parity gate's server list.
   as arguments to avoid circular imports.
 - **Shared listbox interactions** — the dropdown surfaces build on one set of
   helpers in `src/lib/actions/`: `typeahead.ts` (native type-ahead; Shift
-  reverses), `option-index.ts` (lowercased option index, match test, and
+  reverses), `option-index.ts` (the shared string-or-object option
+  normalization plus the lowercased option index, match test, and
   matched-label split), `listbox-keynav.ts` (modified-key test plus
   `handleListboxNavKey`, the arrow/Home/End routing the dropdown surfaces and
   text-entry comboboxes share: an arrow opens a closed panel — `ArrowUp` straight
@@ -157,10 +158,13 @@ byte-identically by the consuming apps through the parity gate's server list.
   core shared by `SelectDropdown`, `ChipDropdown`, `TagInput`, `AutoComplete`,
   and `Menu` (active
   index, held-key moves with optional disabled-skipping, type-ahead, focusout
-  close, and the `useDropdown` lifecycle); each surface keeps its own open state,
-  filtering, and value commit, and dismissal is the core's `onEscape` — close the
-  panel, keep the text — so `Enter` alone differs (an autocomplete accepts the
-  active row, a tag field commits its draft). The aria-activedescendant surfaces
+  close, and the `useDropdown` lifecycle); each surface keeps its own open state
+  and value commit, a filterable one shares `useSelectFilter` (the needle, match
+  highlighting, and the `fallbackToAll` policy — full-list fallback for a select,
+  matches-only for an autocomplete or chip menu), and dismissal is the core's
+  `onEscape` — close the panel, keep the text — so `Enter` alone differs (an
+  autocomplete accepts the active row, a tag field commits its draft). The
+  aria-activedescendant surfaces
   render `use-active-highlight` flags; `Menu` focuses the active item instead.
   An open `SelectDropdown` keeps focus on its trigger (a mouse click in WebKit
   does not focus a button), so the arrow keys always drive the listbox instead
@@ -644,8 +648,9 @@ of building a parallel control.
   label from the committed value (options are bare strings or `{ value, label? }`).
 - **AutoComplete** — a free-text field composing `TextInput` + `useListbox` +
   `ListboxPanel`: picking an option writes its label to the bindable `value` and
-  reports the option's `value` via `onSelect`, filtering to matches only (no
-  full-list fallback) and hiding the panel when nothing matches. `onInput`
+  reports the option's `value` via `onSelect`, filtering through
+  `useSelectFilter` with `fallbackToAll: false` (matches only, no full-list
+  fallback) and hiding the panel when nothing matches. `onInput`
   reports the live text on every change — typing, clearing, or a pick writing
   its label — so a controlled caller (a column filter, a remote query) can react
   without binding `value`.

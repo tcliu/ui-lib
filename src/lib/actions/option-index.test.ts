@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createOptionIndex, matchLabelParts, matchesOption } from './option-index'
+import { createOptionIndex, matchLabelParts, matchesOption, normalizeOptions } from './option-index'
 
 describe('createOptionIndex / matchesOption', () => {
   it('lowercases labels and values once and matches by either', () => {
@@ -25,5 +25,15 @@ describe('matchLabelParts', () => {
 
   it('returns null when the label does not contain the needle', () => {
     expect(matchLabelParts('Four', 'six')).toBeNull()
+  })
+})
+
+describe('normalizeOptions', () => {
+  it('maps a bare string to its own label and a missing label to the value', () => {
+    expect(normalizeOptions(['one', { value: 'two' }, { value: 'three', label: 'Three' }])).toEqual([
+      { value: 'one', label: 'one' },
+      { value: 'two', label: 'two' },
+      { value: 'three', label: 'Three' },
+    ])
   })
 })

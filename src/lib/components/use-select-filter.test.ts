@@ -13,17 +13,26 @@ interface FilterSetup {
   filterable?: boolean
   dirty?: boolean
   echoedLabel?: string
+  fallbackToAll?: boolean
 }
 
 // Each case builds its own filter over constant getters, so the derived values
 // compute once against that case's inputs.
-function filter({ query, options = OPTIONS, filterable = true, dirty = true, echoedLabel = '' }: FilterSetup) {
+function filter({
+  query,
+  options = OPTIONS,
+  filterable = true,
+  dirty = true,
+  echoedLabel = '',
+  fallbackToAll,
+}: FilterSetup) {
   return useSelectFilter({
     options: () => options,
     filterable: () => filterable,
     dirty: () => dirty,
     text: () => query,
     echoedLabel: () => echoedLabel,
+    fallbackToAll,
   })
 }
 
@@ -46,6 +55,11 @@ describe('useSelectFilter', () => {
   it('returns every option when the query matches nothing', () => {
     const { filteredOptions } = filter({ query: 'zzz' })
     expect(filteredOptions).toEqual(OPTIONS)
+  })
+
+  it('returns no options for an unmatched query when fallbackToAll is off', () => {
+    const { filteredOptions } = filter({ query: 'zzz', fallbackToAll: false })
+    expect(filteredOptions).toEqual([])
   })
 
   it('emphasizes matches only while the query is ambiguous', () => {

@@ -106,6 +106,7 @@ Project-specific development conventions for the UI Library web app.
   `ArrowUp`), the entry gestures reopen a dismissed one, and only `Enter` stays per
   surface.
 - The dropdown/menu surfaces share `use-listbox.svelte.ts` (and `ListboxPanel` where the panel shape fits); compose them for a new listbox surface, never re-wiring the helpers by hand.
+- A filterable option list shares `useSelectFilter.svelte.ts` for its needle, match highlighting, and `fallbackToAll` policy (off for a matches-only list), and normalizes through `normalizeOptions`, never a per-component filter loop or a second string-or-object mapping.
 - Free-text suggestions stay one shared control (`AutoComplete`), filtering to
   matches only and hiding the panel when nothing matches.
 - Give `DateInput` its `theme` prop instead of forking it for a different

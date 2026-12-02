@@ -1,6 +1,7 @@
 <script lang="ts">
   import { flushSync, tick, type Snippet } from 'svelte'
   import { useListbox } from '#lib/actions/use-listbox.svelte.js'
+  import { normalizeOptions, type NormalizedOption } from '#lib/actions/option-index.js'
   import { handleListboxNavKey } from '#lib/actions/listbox-keynav.js'
   import Button from '#lib/components/Button.svelte'
   import ListboxPanel from '#lib/components/ListboxPanel.svelte'
@@ -34,11 +35,6 @@
   // label falls back to the value, so `'two'` and `{ value: 'two' }` both
   // display as `two`.
   export type SelectOption = string | { value: string; label?: string }
-
-  interface NormalizedOption {
-    value: string
-    label: string
-  }
 
   interface Props extends DropdownPanelProps, Omit<ClearableProps, 'clearPlacement'> {
     // Overrides the derived trigger label (the committed option's label, or
@@ -119,13 +115,7 @@
   const panelId = `${id}-panel`
 
   // Normalize once per options array so every row below reads one shape.
-  const normalizedOptions = $derived(
-    options.map((option): NormalizedOption =>
-      typeof option === 'string'
-        ? { value: option, label: option }
-        : { value: option.value, label: option.label ?? option.value },
-    ),
-  )
+  const normalizedOptions = $derived(normalizeOptions(options))
 
   // Trigger label: an explicit override wins; otherwise the committed option's
   // label, falling back to the raw value when it matches nothing.

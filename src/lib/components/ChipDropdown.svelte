@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { useListbox } from '#lib/actions/use-listbox.svelte.js'
-  import { createOptionIndex, matchesOption, matchLabelParts } from '#lib/actions/option-index.js'
+  import { normalizeOptions, type NormalizedOption } from '#lib/actions/option-index.js'
   import { handleListboxNavKey } from '#lib/actions/listbox-keynav.js'
   import { positionPanel } from '#lib/position-panel.svelte.js'
   import Button from '#lib/components/Button.svelte'
@@ -14,6 +14,7 @@
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import type { SizeInput } from '#lib/size-scale.js'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
+  import { useSelectFilter } from './use-select-filter.svelte'
 
   const i18n = getI18nContext()
 
@@ -116,15 +117,8 @@
   const resolvedFilterLabel = $derived(filterLabel ?? i18n.t('search.label'))
   const resolvedEmptyText = $derived(emptyText ?? i18n.t('dropdown.noOptions'))
 
-  // Normalize once per options array so every row below reads one shape: a
-  // bare string is its own label and a missing label falls back to the value.
-  const normalizedOptions = $derived(
-    options.map(option =>
-      typeof option === 'string'
-        ? { value: option, label: option }
-        : { value: option.value, label: option.label ?? option.value },
-    ),
-  )
+  // Normalize once per options array so every row and the filter read one shape.
+  const normalizedOptions = $derived(normalizeOptions(options))
 
   const VARIANT_CHIP: Record<string, string> = {
     sky: 'border-sky-500/30 bg-sky-500/10 text-sky-200 hover:border-sky-400 hover:text-sky-100 focus-visible:border-sky-400 focus-visible:text-sky-100 focus-visible:ring-2 focus-visible:ring-sky-400',
@@ -179,41 +173,26 @@
   let labelEl = $state<HTMLElement | null>(null)
   let heldLabelWidth = $state<number | null>(null)
 
-  // Lowercased once per options array (shared helper) so filtering does not
-  // re-lowercase every label/value on every keystroke.
-  const optionIndex = $derived(createOptionIndex(normalizedOptions))
-
-  // The lowercased filter needle, empty when filtering is off or the search is
-  // blank. The option list and the match highlight read the same value so they
-  // can never disagree.
-  const filterQuery = $derived(filterable ? filterText.trim().toLowerCase() : '')
-
-  const filteredOptions = $derived.by(() => {
-    if (filterQuery === '') return normalizedOptions
-    const matched: { value: string; label: string }[] = []
-    for (const entry of optionIndex) {
-      if (matchesOption(entry, filterQuery)) {
-        matched.push(entry.option)
-      }
-    }
-    return matched
+  // The search text is the query while filtering is on; matches only, so an
+  // unmatched search shows the empty row rather than every option.
+  const filter = useSelectFilter({
+    options: () => normalizedOptions,
+    filterable: () => filterable,
+    dirty: () => true,
+    text: () => filterText,
+    echoedLabel: () => '',
+    fallbackToAll: false,
   })
+  const filteredOptions = $derived(filter.filteredOptions)
 
-  // Emphasize the typed part of each label only while the query is ambiguous:
-  // with two or more matches the user needs to see which part matched, while a
-  // lone match is already the only row and needs no extra emphasis.
-  const highlightMatches = $derived(filterQuery !== '' && filteredOptions.length > 1)
-
-  // Split a label around its matched span (shared helper), or return null when
-  // highlighting is off for an unambiguous single match.
   function labelParts(label: string) {
-    return highlightMatches ? matchLabelParts(label, filterQuery) : null
+    return filter.labelParts(label)
   }
 
   // In filterable mode, keep the highlight anchored on the active value
   // whenever the visible list changes so a typed search that still includes
   // the active value leaves the cursor on it.
-  let lastFiltered: { value: string; label: string }[] | null = null
+  let lastFiltered: NormalizedOption[] | null = null
   $effect(() => {
     if (!open || !filterable) return
     if (lastFiltered !== filteredOptions) {

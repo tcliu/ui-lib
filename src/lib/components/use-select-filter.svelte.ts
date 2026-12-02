@@ -18,12 +18,16 @@ interface SelectFilterOptions<T extends FilterableOption> {
   text: () => string
   /** The label echoed in the input while the text is pristine. */
   echoedLabel: () => string
+  /** Return the full list when the query matches none. Default true; a
+   *  matches-only surface (an autocomplete, a chip menu) passes false. */
+  fallbackToAll?: boolean
 }
 
 export interface SelectFilter<T extends FilterableOption> {
   /** The lowercased needle, empty when filtering is off or the text is echoed. */
   readonly filterQuery: string
-  /** Matching options, or every option when the query is empty or matches none. */
+  /** Matching options, or every option when the query is empty or (with
+   *  `fallbackToAll`) matches none. */
   readonly filteredOptions: T[]
   /** Whether a label's matched span should be emphasized. */
   readonly highlightMatches: boolean
@@ -32,8 +36,10 @@ export interface SelectFilter<T extends FilterableOption> {
 }
 
 /**
- * Filtering and match highlighting for a filterable select. The match needle
- * and the visible option list read the same state, so they can never disagree.
+ * Filtering and match highlighting for a filterable option list — a select, a
+ * chip menu, or an autocomplete. The match needle and the visible option list
+ * read the same state, so they can never disagree; `fallbackToAll` decides
+ * whether an unmatched query shows every option or none.
  */
 export function useSelectFilter<T extends FilterableOption>(options: SelectFilterOptions<T>): SelectFilter<T> {
   // Lowercased once per options array so filtering never re-lowercases every
@@ -55,7 +61,8 @@ export function useSelectFilter<T extends FilterableOption>(options: SelectFilte
   const filteredOptions = $derived.by(() => {
     // An empty query shows every option; any other query narrows the list to
     // options whose label or value contains it. A query matching nothing falls
-    // back to the full list so the panel never goes empty while typing.
+    // back to the full list (`fallbackToAll`, the default) so the panel never
+    // goes empty while typing; a matches-only surface turns that off.
     const all = options.options()
     if (filterQuery === '') {
       return all
@@ -66,7 +73,7 @@ export function useSelectFilter<T extends FilterableOption>(options: SelectFilte
         matched.push(entry.option)
       }
     }
-    return matched.length > 0 ? matched : all
+    return matched.length === 0 && options.fallbackToAll !== false ? all : matched
   })
 
   // Emphasize the typed part only while the query is ambiguous: with two or

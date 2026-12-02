@@ -31,7 +31,7 @@
   import { tick } from 'svelte'
   import { useListbox } from '#lib/actions/use-listbox.svelte.js'
   import { createComboboxEntry } from '#lib/actions/combobox-entry.js'
-  import { createOptionIndex, matchesOption, matchLabelParts } from '#lib/actions/option-index.js'
+  import { normalizeOptions, type NormalizedOption } from '#lib/actions/option-index.js'
   import type { SizeInput } from '#lib/size-scale.js'
   import type { DropdownPanelProps } from '#lib/dropdown-chrome.js'
   import TextInput from './TextInput.svelte'
@@ -39,15 +39,9 @@
   import { DEFAULT_PANEL_CLASS, SELECT_BOX_UTILITIES, OPTION_BASE } from './select-dropdown-styles'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
   import { fieldOverrides, withLine, type TextInputRatioOverrides } from './text-input-metrics'
+  import { useSelectFilter } from './use-select-filter.svelte'
   import type { SelectOption } from './SelectDropdown.svelte'
   import type { ClearableProps } from './clearable-props'
-
-  // Accepted option shape, shared with `SelectDropdown`: a bare string is its
-  // own label, and a missing label falls back to the value.
-  interface NormalizedOption {
-    value: string
-    label: string
-  }
 
   interface Props extends DropdownPanelProps, ClearableProps {
     // The live input text (bindable). Free-typed text persists; picking an
@@ -109,45 +103,24 @@
   const panelId = `${id}-panel`
 
   // Normalize once per options array so every row and the filter read one shape.
-  const normalizedOptions = $derived(
-    options.map((option): NormalizedOption =>
-      typeof option === 'string'
-        ? { value: option, label: option }
-        : { value: option.value, label: option.label ?? option.value },
-    ),
-  )
+  const normalizedOptions = $derived(normalizeOptions(options))
 
-  // Lowercased once per options array (shared helper) so filtering does not
-  // re-lowercase every label/value on every keystroke.
-  const optionIndex = $derived(createOptionIndex(normalizedOptions))
-
-  // The lowercased filter needle. Unlike `SelectDropdown`, the input text is
-  // the model itself, so there is no "prefilled echo" to strip — the whole
-  // value is the query.
-  const filterQuery = $derived(value.trim().toLowerCase())
-
-  // Matches only: a query that matches nothing yields an empty list (and the
-  // panel hides) instead of falling back to every option, so accepting
-  // a suggestion never picks an unrelated first row.
-  const filteredOptions = $derived.by(() => {
-    if (filterQuery === '') {
-      return normalizedOptions
-    }
-    const matched: NormalizedOption[] = []
-    for (const entry of optionIndex) {
-      if (matchesOption(entry, filterQuery)) {
-        matched.push(entry.option)
-      }
-    }
-    return matched
+  // The whole input text is the query (no prefilled echo to strip). Matches
+  // only: a query that matches nothing yields an empty list (and the panel
+  // hides) instead of falling back to every option, so accepting a suggestion
+  // never picks an unrelated first row.
+  const filter = useSelectFilter({
+    options: () => normalizedOptions,
+    filterable: () => true,
+    dirty: () => true,
+    text: () => value,
+    echoedLabel: () => '',
+    fallbackToAll: false,
   })
-
-  // Emphasize the typed part of each label only while the query is ambiguous:
-  // with two or more matches the user needs to see which part matched.
-  const highlightMatches = $derived(filterQuery !== '' && filteredOptions.length > 1)
+  const filteredOptions = $derived(filter.filteredOptions)
 
   function labelParts(label: string) {
-    return highlightMatches ? matchLabelParts(label, filterQuery) : null
+    return filter.labelParts(label)
   }
 
   // The option panel is the shared `SelectDropdown` chrome: its rows consume
