@@ -5,6 +5,35 @@ version has one section, newest first; the format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.4] - 2026-12-02
+
+### Added
+
+- `DataTable` columns take `sticky: 'left' | 'right'`: pin a column to that edge
+  while the table scrolls horizontally, with the selection column pinned
+  alongside the left run. A sticky cell's offset is measured from the rendered
+  header cells and re-measured when the scrollport or a pinned cell resizes.
+- `Tabs` takes `activePath` + `onSelect` for a controlled selection: the caller
+  owns the active path and receives each click, so a switch can be refused (an
+  invalid draft) or paired with side effects. Omitting them keeps the internal
+  selection, and `pathname` still wins for link mode.
+
+### Fixed
+
+- `DataTable` pinned columns paint above the columns scrolling underneath:
+  pinned headers outrank the sticky header band (the selection header too), and
+  a pinned body cell keeps its opaque base under the hover tint, so a covered
+  column's header or cell content never shows through the pinned column.
+- `Tabs` paints the underline strip's baseline across the header row's content
+  box, so a caller's horizontal padding keeps its insets and a toolbar above the
+  line never clips it. The nav keeps its single-line content basis, so a toolbar
+  that no longer fits drops to its own row instead of squeezing the tabs, and a
+  toolbar on the row clears the baseline by the tabs' own vertical padding, so
+  the gap scales with `size`.
+- `SelectDropdown` keeps the arrow keys on its listbox after a mouse click on
+  the trigger in a browser that does not focus a button (WebKit): the open
+  panel takes focus, so the page behind it no longer scrolls instead.
+
 ## [0.4.3] - 2026-12-02
 
 ### Fixed
