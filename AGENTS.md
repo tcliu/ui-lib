@@ -105,8 +105,8 @@ Project-specific development conventions for the UI Library web app.
   per-component keydown: an arrow opens a closed panel (onto the last row for
   `ArrowUp`), the entry gestures reopen a dismissed one, and only `Enter` stays per
   surface.
-- The dropdown/menu surfaces share `use-listbox.svelte.ts` (and `ListboxPanel` where the panel shape fits); compose them for a new listbox surface, never re-wiring the helpers by hand.
-- A filterable option list shares `useSelectFilter.svelte.ts` for its needle, match highlighting, and `fallbackToAll` policy (off for a matches-only list), and normalizes through `normalizeOptions`, never a per-component filter loop or a second string-or-object mapping.
+- The dropdown/menu surfaces share `use-listbox.svelte.ts` (and `ListboxPanel` where the panel shape fits); the highlight's reset/clamp contract is `use-listbox-selection-sync.svelte.ts`. Compose them for a new listbox surface, never re-wiring the helpers by hand.
+- A filterable option list shares `useSelectFilter.svelte.ts` for its needle, match highlighting, and `fallbackToAll` policy (off for a matches-only list), normalizes through `normalizeOptions`, and resolves a committed label through `optionLabel`, never a per-component filter loop or a second string-or-object mapping.
 - Free-text suggestions stay one shared control (`AutoComplete`), filtering to
   matches only and hiding the panel when nothing matches.
 - Give `DateInput` its `theme` prop instead of forking it for a different
@@ -405,5 +405,6 @@ npm test
 - A sized component takes radii, gaps, padding, and its own geometry from its `--*` vars, never a literal left at `md`; `npm run check` enforces it (`tools/check-size-literals.mjs`) and intentional statics need a reasoned allowlist entry. Mechanism in `ARCHITECTURE.md`.
 - Browser (e2e) specs live one-per-component/concern under `tests/`, with shared helpers not one growing spec; anchor locators on roles, accessible names, or `data-*` hooks, never DOM nesting.
 - A unit test lives beside its module (`foo.test.ts`, fixture `*.harness.svelte`); browser specs stay in root `tests/`, with no test-only directory in `src/`, `scripts/`, or `tools/`. `npm run check` enforces it (`tools/check-test-layout.mjs`); shared parity exempts tests and harnesses. Mechanism in `ARCHITECTURE.md`.
+- Unit specs rely on the root `vitest.setup.ts` for the shared jsdom polyfills; keep a local override only for a different result (`matches: true`) or a custom animation-frame collector.
 - Portaled overlays render under `document.body`, not the demo hook, so anchor those assertions page-wide; match exactly when one accessible name prefixes another (`~/.agents/references/testing.md`).
 - TypeScript rides dual installs: keep `typescript@~6` main (`svelte-check` peers only on 5/6) and `@typescript/native` checking via `--tsgo`; promoting to 7 breaks the gate.

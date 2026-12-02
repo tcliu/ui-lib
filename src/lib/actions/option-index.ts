@@ -20,6 +20,24 @@ export function normalizeOptions(
 }
 
 /**
+ * Resolve the label a committed value displays: the matching option's label,
+ * or the value itself when nothing matches.
+ */
+export function optionLabel(
+  options: readonly (string | { value: string; label?: string })[],
+  value: string,
+): string {
+  for (const option of options) {
+    if (typeof option === 'string') {
+      if (option === value) return option
+    } else if (option.value === value) {
+      return option.label ?? option.value
+    }
+  }
+  return value
+}
+
+/**
  * Lowercased label/value index over an options array. Build it inside a
  * `$derived` so it recomputes only when the array changes; a filter pass then
  * reads the index instead of calling `toLowerCase()` on every option on every

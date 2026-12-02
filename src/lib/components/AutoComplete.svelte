@@ -30,6 +30,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { useListbox } from '#lib/actions/use-listbox.svelte.js'
+  import { useListboxSelectionSync } from '#lib/actions/use-listbox-selection-sync.svelte.js'
   import { createComboboxEntry } from '#lib/actions/combobox-entry.js'
   import { normalizeOptions, type NormalizedOption } from '#lib/actions/option-index.js'
   import type { SizeInput } from '#lib/size-scale.js'
@@ -170,22 +171,6 @@
     optionEls[index] = el
   }
 
-  // `listbox` is created below; these effects run after setup, so the forward
-  // reference is safe.
-  let lastFilteredOptions: NormalizedOption[] | null = null
-  $effect(() => {
-    if (!open) return
-    if (lastFilteredOptions !== filteredOptions) {
-      lastFilteredOptions = filteredOptions
-      listbox.selection.reset()
-    }
-  })
-
-  $effect(() => {
-    if (!open) return
-    listbox.selection.clamp(filteredOptions.length)
-  })
-
   // A query that matches nothing hides the panel; typing back to a match
   // reopens it through the input handler.
   $effect(() => {
@@ -203,7 +188,7 @@
       open = false
       return
     }
-    lastFilteredOptions = filteredOptions
+    selectionSync.markCurrent()
     // Highlight the option matching the current text on open; hover/arrows move
     // from there.
     listbox.selection.syncToActive(filteredOptions, option => option.label === value)
@@ -285,6 +270,13 @@
       close()
     },
     onScrollClose: close,
+  })
+
+  // Keep the highlight on the visible list: reset when the filter changes it
+  // and clamp when it shrinks.
+  const selectionSync = useListboxSelectionSync(listbox, {
+    isOpen: () => open,
+    options: () => filteredOptions,
   })
 </script>
 

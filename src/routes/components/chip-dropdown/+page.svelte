@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChipDropdown from '#lib/components/ChipDropdown.svelte'
   import { type SelectOption } from '#lib/components/SelectDropdown.svelte'
+  import { optionLabel } from '#lib/actions/option-index.js'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
   import { parseOptionArrayJson } from '#showcase/playground/option-json.js'
@@ -55,17 +56,6 @@
   // The component requires options, so the eye resets to the defaults
   // instead of omitting; committing re-applies.
   // Stage width is interaction state, not a curated option; Reset restores it.
-
-  function labelFor(list: SelectOption[], current: string): string {
-    for (const option of list) {
-      if (typeof option === 'string') {
-        if (option === current) return option
-      } else if (option.value === current) {
-        return option.label ?? option.value
-      }
-    }
-    return current
-  }
 
   const demoVariant = $derived(
     (applied(pg.variant) || undefined) as 'sky' | 'violet' | 'amber' | 'fuchsia' | 'emerald' | undefined,
@@ -184,7 +174,7 @@
     scopeRefresh={() => [pg.options.value]}
   >
     <ChipDropdown
-      label={applied(pg.label) || labelFor(pg.options.value, pg.value.value)}
+      label={applied(pg.label) || optionLabel(pg.options.value, pg.value.value)}
       activeValue={applied(pg.value) || undefined}
       defaultValue={demoDefaultValue}
       ariaLabel={applied(pg.ariaLabel) || DEFAULT_CHIP_DROPDOWN_ARIA_LABEL}

@@ -77,17 +77,6 @@
   let pg = $state(structuredClone(INITIAL))
   // Stage width is interaction state, not a curated option; Reset restores it.
 
-  function labelFor(list: SelectOption[], current: string): string {
-    for (const option of list) {
-      if (typeof option === 'string') {
-        if (option === current) return option
-      } else if (option.value === current) {
-        return option.label ?? option.value
-      }
-    }
-    return current
-  }
-
   const demoSize = $derived.by(() => {
     const value = applied(pg.size)
     return value === undefined ? undefined : parseSizeValue(value)

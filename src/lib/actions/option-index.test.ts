@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createOptionIndex, matchLabelParts, matchesOption, normalizeOptions } from './option-index'
+import { createOptionIndex, matchLabelParts, matchesOption, normalizeOptions, optionLabel } from './option-index'
 
 describe('createOptionIndex / matchesOption', () => {
   it('lowercases labels and values once and matches by either', () => {
@@ -35,5 +35,15 @@ describe('normalizeOptions', () => {
       { value: 'two', label: 'two' },
       { value: 'three', label: 'Three' },
     ])
+  })
+})
+
+describe('optionLabel', () => {
+  it('resolves a committed value to its option label, falling back to the value', () => {
+    const options = ['one', { value: 'two' }, { value: 'three', label: 'Three' }]
+    expect(optionLabel(options, 'one')).toBe('one')
+    expect(optionLabel(options, 'two')).toBe('two')
+    expect(optionLabel(options, 'three')).toBe('Three')
+    expect(optionLabel(options, 'missing')).toBe('missing')
   })
 })

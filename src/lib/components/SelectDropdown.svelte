@@ -1,7 +1,8 @@
 <script lang="ts">
   import { flushSync, tick, type Snippet } from 'svelte'
   import { useListbox } from '#lib/actions/use-listbox.svelte.js'
-  import { normalizeOptions, type NormalizedOption } from '#lib/actions/option-index.js'
+  import { useListboxSelectionSync } from '#lib/actions/use-listbox-selection-sync.svelte.js'
+  import { normalizeOptions, optionLabel } from '#lib/actions/option-index.js'
   import { handleListboxNavKey } from '#lib/actions/listbox-keynav.js'
   import Button from '#lib/components/Button.svelte'
   import ListboxPanel from '#lib/components/ListboxPanel.svelte'
@@ -119,9 +120,7 @@
 
   // Trigger label: an explicit override wins; otherwise the committed option's
   // label, falling back to the raw value when it matches nothing.
-  const resolvedButtonLabel = $derived(
-    buttonLabel ?? normalizedOptions.find(option => option.value === activeValue)?.label ?? activeValue,
-  )
+  const resolvedButtonLabel = $derived(buttonLabel ?? optionLabel(options, activeValue))
 
   // Every metric is a fixed ratio of the size dimension, so each keeps a
   // constant metric:dimension ratio across the range; the icon slot is the
@@ -270,25 +269,6 @@
     }
   })
 
-  // `listbox` is created below; these effects run after setup, so the forward
-  // reference is safe.
-  // Reset the highlight to the top of the visible list whenever it changes
-  // (filter typing, options prop swap) so the cursor does not stay stranded
-  // on a row that has scrolled out of view.
-  let lastFilteredOptions: NormalizedOption[] | null = null
-  $effect(() => {
-    if (!open) return
-    if (lastFilteredOptions !== filteredOptions) {
-      lastFilteredOptions = filteredOptions
-      listbox.selection.reset()
-    }
-  })
-
-  $effect(() => {
-    if (!open) return
-    listbox.selection.clamp(filteredOptions.length)
-  })
-
   function close() {
     open = false
   }
@@ -315,7 +295,7 @@
     if (filterable && filterDirty) {
       filterText = activeQuery
     }
-    lastFilteredOptions = filteredOptions
+    selectionSync.markCurrent()
     // Highlight the committed value on open; hover/arrows move from there.
     listbox.selection.syncToActive(filteredOptions, option => option.value === activeValue)
     open = true
@@ -591,6 +571,14 @@
       blurControl()
     },
     onScrollClose: close,
+  })
+
+  // Reset the highlight to the top of the visible list whenever it changes
+  // (filter typing, options prop swap) and clamp when it shrinks, so the cursor
+  // never stays stranded on a row that has scrolled out of view.
+  const selectionSync = useListboxSelectionSync(listbox, {
+    isOpen: () => open,
+    options: () => filteredOptions,
   })
 </script>
 

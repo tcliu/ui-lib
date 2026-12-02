@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { useListbox } from '#lib/actions/use-listbox.svelte.js'
-  import { normalizeOptions, type NormalizedOption } from '#lib/actions/option-index.js'
+  import { useListboxSelectionSync } from '#lib/actions/use-listbox-selection-sync.svelte.js'
+  import { normalizeOptions } from '#lib/actions/option-index.js'
   import { handleListboxNavKey } from '#lib/actions/listbox-keynav.js'
   import { positionPanel } from '#lib/position-panel.svelte.js'
   import Button from '#lib/components/Button.svelte'
@@ -189,25 +190,6 @@
     return filter.labelParts(label)
   }
 
-  // In filterable mode, keep the highlight anchored on the active value
-  // whenever the visible list changes so a typed search that still includes
-  // the active value leaves the cursor on it.
-  let lastFiltered: NormalizedOption[] | null = null
-  $effect(() => {
-    if (!open || !filterable) return
-    if (lastFiltered !== filteredOptions) {
-      lastFiltered = filteredOptions
-      listbox.selection.syncToActive(filteredOptions, option => option.value === activeValue)
-    }
-  })
-
-  $effect(() => {
-    if (!open) return
-    // Clamp when the filtered list shrinks without a syncToActive run (e.g.
-    // non-filterable options swap) so aria-activedescendant never dangles.
-    listbox.selection.clamp(filteredOptions.length)
-  })
-
   $effect(() => {
     if (!open && filterable) {
       filterText = ''
@@ -342,6 +324,17 @@
       return false
     },
     onScrollClose: close,
+  })
+
+  // In filterable mode, keep the highlight anchored on the active value
+  // whenever the visible list changes so a typed search that still includes the
+  // active value leaves the cursor on it; the clamp still runs in either mode.
+  useListboxSelectionSync(listbox, {
+    isOpen: () => open,
+    options: () => filteredOptions,
+    syncWhen: () => filterable,
+    onOptionsChange: () =>
+      listbox.selection.syncToActive(filteredOptions, option => option.value === activeValue),
   })
 </script>
 

@@ -146,8 +146,8 @@ byte-identically by the consuming apps through the parity gate's server list.
 - **Shared listbox interactions** — the dropdown surfaces build on one set of
   helpers in `src/lib/actions/`: `typeahead.ts` (native type-ahead; Shift
   reverses), `option-index.ts` (the shared string-or-object option
-  normalization plus the lowercased option index, match test, and
-  matched-label split), `listbox-keynav.ts` (modified-key test plus
+  normalization, the committed-value label lookup, plus the lowercased option
+  index, match test, and matched-label split), `listbox-keynav.ts` (modified-key test plus
   `handleListboxNavKey`, the arrow/Home/End routing the dropdown surfaces and
   text-entry comboboxes share: an arrow opens a closed panel — `ArrowUp` straight
   onto the last row, which is then revealed — and otherwise moves the highlight,
@@ -172,7 +172,10 @@ byte-identically by the consuming apps through the parity gate's server list.
   `SelectDropdown`, `TagInput`, and `AutoComplete` share the panel chrome through
   `ListboxPanel.svelte` (positioning, option rows, empty row, the `leading`
   element rendered before the default label, and the `option` snippet for row
-  content).
+  content). `use-listbox-selection-sync.svelte.ts` keeps a surface's highlight in
+  step with its visible options: reset to the top when the list identity changes
+  (or run the surface's own `syncToActive`), then clamp when it shrinks so
+  `aria-activedescendant` never dangles.
 - **Thin routes** — `+page.svelte` is mostly declarative markup; all logic
   lives in composables and `page/` helpers.
 - **Theme system** — themes are CSS variable overrides in `src/lib/styles.css`
@@ -1245,6 +1248,13 @@ to `Button.svelte` in `src/lib/components/`, and the fixture it drives is
 `button-size.harness.svelte` in the same directory. There is no test-only
 directory inside `src/` or `scripts/` — a `__tests__/` folder splits a module
 from its spec and makes the shared surface carry files no sibling needs.
+
+The jsdom baseline every unit spec relied on lives in the root
+`vitest.setup.ts`, wired through `test.setupFiles` in `vite.config.ts`:
+`matchMedia` (default `matches: false`), `ResizeObserver`, `scrollIntoView`, and
+— only when jsdom lacks it — `requestAnimationFrame`. A spec keeps a local
+override only for a different result (`matches: true`) or a custom
+animation-frame collector, and a node-environment spec skips the block.
 
 The two kinds of test are kept apart by what they exercise: a unit test drives
 a module, a browser flow drives a served app, so the browser specs keep the

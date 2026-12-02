@@ -55,6 +55,7 @@
   import CloseIcon from '#lib/icons/CloseIcon.svelte'
   import { DEFAULT_CHIP_PANEL_CLASS } from '#lib/dropdown-chrome.js'
   import { useListbox } from '#lib/actions/use-listbox.svelte.js'
+  import { useListboxSelectionSync } from '#lib/actions/use-listbox-selection-sync.svelte.js'
   import { createComboboxEntry } from '#lib/actions/combobox-entry.js'
   import { matchLabelParts } from '#lib/actions/option-index.js'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
@@ -224,24 +225,6 @@
     return highlightMatches ? matchLabelParts(tag, query) : null
   }
 
-  // `listbox` is created below; these effects run after setup, so the forward
-  // reference is safe.
-  // Reset the highlight whenever the visible suggestion list changes
-  // (filter typing, add/remove) so arrows never start from a stale row.
-  let lastSuggestions: string[] | null = null
-  $effect(() => {
-    if (!open) return
-    if (lastSuggestions !== suggestions) {
-      lastSuggestions = suggestions
-      listbox.selection.reset()
-    }
-  })
-
-  $effect(() => {
-    if (!open) return
-    listbox.selection.clamp(suggestions.length)
-  })
-
   export function focus(): void {
     inputRef?.focus()
   }
@@ -364,7 +347,7 @@
     if (disabled) return
     // Opening starts a fresh list: no stale highlight and no stale navigation
     // from a panel the user already dismissed.
-    lastSuggestions = suggestions
+    selectionSync.markCurrent()
     navigated = false
     listbox.selection.reset()
     open = true
@@ -427,6 +410,14 @@
     onScrollClose: () => {
       open = false
     },
+  })
+
+  // Reset the highlight whenever the visible suggestion list changes (filter
+  // typing, add/remove) so arrows never start from a stale row, and clamp when
+  // it shrinks so `aria-activedescendant` never dangles.
+  const selectionSync = useListboxSelectionSync(listbox, {
+    isOpen: () => open,
+    options: () => suggestions,
   })
 </script>
 
