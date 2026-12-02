@@ -3,32 +3,10 @@ import { flushSync, mount, unmount } from 'svelte'
 import Harness from './data-grid-size.harness.svelte'
 import { SIZE_ORDER, SIZE_PX } from '#lib/size-scale.js'
 
-// DataGrid mounts the toolbar's Button/SelectDropdown and a ResizeObserver, none
-// of which jsdom supplies.
-function installDomStubs(): void {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe(): void {}
-      unobserve(): void {}
-      disconnect(): void {}
-    },
-  )
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: (): void => {},
-    removeEventListener: (): void => {},
-  }))
-  if (typeof Element.prototype.scrollIntoView !== 'function') {
-    Element.prototype.scrollIntoView = () => {}
-  }
-}
-
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
-  installDomStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
 })

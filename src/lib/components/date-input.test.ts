@@ -7,31 +7,10 @@ import ValueHarness from './date-value.harness.svelte'
 import { todayIso } from './date-input-core'
 import { PICKER_RATIOS } from './date-input-metrics'
 
-// jsdom lacks ResizeObserver (positionPanel), matchMedia, and scrollIntoView.
-function installDomStubs(): void {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe(): void {}
-      unobserve(): void {}
-      disconnect(): void {}
-    },
-  )
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: (): void => {},
-    removeEventListener: (): void => {},
-  }))
-  if (typeof Element.prototype.scrollIntoView !== 'function') {
-    Element.prototype.scrollIntoView = () => {}
-  }
-}
-
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
-  installDomStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
 })

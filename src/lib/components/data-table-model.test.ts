@@ -23,26 +23,6 @@ const COLUMNS: DataTableColumn<Row>[] = [
   { key: 'amount', header: 'Amount', sortable: true, num: true },
 ]
 
-// DataTable mounts Tooltip/Pagination, which need the browser APIs jsdom lacks.
-function installDomStubs(): void {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe(): void {}
-      unobserve(): void {}
-      disconnect(): void {}
-    },
-  )
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: (): void => {},
-    removeEventListener: (): void => {},
-  }))
-  if (typeof Element.prototype.scrollIntoView !== 'function') {
-    Element.prototype.scrollIntoView = () => {}
-  }
-}
-
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 let model: TableModel<Row> | null = null
@@ -79,7 +59,6 @@ function buttonByLabel(label: string): HTMLButtonElement {
 }
 
 beforeEach(() => {
-  installDomStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
   model = null

@@ -3,19 +3,10 @@ import { flushSync, mount, unmount } from 'svelte'
 import NumberInput from './NumberInput.svelte'
 import PasswordInput from './PasswordInput.svelte'
 
-function installDomStubs(): void {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: (): void => {},
-    removeEventListener: (): void => {},
-  }))
-}
-
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
-  installDomStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
 })

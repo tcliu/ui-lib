@@ -4,19 +4,10 @@ import { INPUT_RATIOS } from './input-chrome'
 import { CLEAR_RATIOS } from './text-input-metrics'
 import TagInput from './TagInput.svelte'
 
-function installDomStubs(): void {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: (): void => {},
-    removeEventListener: (): void => {},
-  }))
-}
-
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
-  installDomStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
 })

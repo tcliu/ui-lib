@@ -2,27 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushSync, mount, tick, unmount } from 'svelte'
 import DataTable, { type DataTableColumn } from './DataTable.svelte'
 
-// DataTable mounts SearchInput, Checkbox, AutoComplete, and ColumnFilter, which
-// reach for browser APIs jsdom lacks.
-function installDomStubs(): void {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe(): void {}
-      unobserve(): void {}
-      disconnect(): void {}
-    },
-  )
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: (): void => {},
-    removeEventListener: (): void => {},
-  }))
-  if (typeof Element.prototype.scrollIntoView !== 'function') {
-    Element.prototype.scrollIntoView = () => {}
-  }
-}
-
 interface Row {
   id: number
   name: string
@@ -44,7 +23,6 @@ let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
-  installDomStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
 })

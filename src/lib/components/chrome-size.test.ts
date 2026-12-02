@@ -9,32 +9,10 @@ import TagInput from './TagInput.svelte'
 import Toast from './Toast.svelte'
 import { SIZE_ORDER, SIZE_PX } from '#lib/size-scale.js'
 
-// These components mount positioned overlays and observers jsdom does not
-// supply; the shared stubs keep the size assertions about metrics only.
-function installDomStubs(): void {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe(): void {}
-      unobserve(): void {}
-      disconnect(): void {}
-    },
-  )
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: (): void => {},
-    removeEventListener: (): void => {},
-  }))
-  if (typeof Element.prototype.scrollIntoView !== 'function') {
-    Element.prototype.scrollIntoView = () => {}
-  }
-}
-
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
-  installDomStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
 })

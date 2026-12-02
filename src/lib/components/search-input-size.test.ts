@@ -4,19 +4,10 @@ import { ICON_RATIO } from '#lib/size-scale.js'
 import { INPUT_RATIOS } from './input-chrome'
 import SearchInput from './SearchInput.svelte'
 
-function installDomStubs(): void {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: (): void => {},
-    removeEventListener: (): void => {},
-  }))
-}
-
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
-  installDomStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
 })

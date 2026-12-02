@@ -3,21 +3,10 @@ import { flushSync, mount, unmount } from 'svelte'
 import TextInput from './TextInput.svelte'
 import Harness from './text-input-clearable.harness.svelte'
 
-// Same DOM stub the other input tests install: the shared Button the clear
-// affordance composes reads matchMedia through the tooltip action.
-function installDomStubs(): void {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: (): void => {},
-    removeEventListener: (): void => {},
-  }))
-}
-
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
-  installDomStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
 })

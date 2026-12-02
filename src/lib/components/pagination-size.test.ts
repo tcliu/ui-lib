@@ -4,32 +4,10 @@ import Pagination from './Pagination.svelte'
 import { INPUT_LEADING } from './input-chrome'
 import { SELECT_RATIOS } from './select-dropdown-styles'
 
-// Same DOM stubs as the other component tests: jsdom lacks ResizeObserver,
-// matchMedia, and scrollIntoView.
-function installDomStubs(): void {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe(): void {}
-      unobserve(): void {}
-      disconnect(): void {}
-    },
-  )
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: (): void => {},
-    removeEventListener: (): void => {},
-  }))
-  if (typeof Element.prototype.scrollIntoView !== 'function') {
-    Element.prototype.scrollIntoView = () => {}
-  }
-}
-
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
-  installDomStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
 })

@@ -3,19 +3,10 @@ import { flushSync, mount, unmount } from 'svelte'
 import Chip from './Chip.svelte'
 import { resolveIconPx } from '#lib/icons/icon-size.js'
 
-function installDomStubs(): void {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: (): void => {},
-    removeEventListener: (): void => {},
-  }))
-}
-
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
-  installDomStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
 })

@@ -77,6 +77,8 @@ export default defineConfig(async ({ command, mode }) => {
     test: {
       environment: 'jsdom',
       globals: true,
+      // The shared jsdom polyfills every spec relies on.
+      setupFiles: ['./vitest.setup.ts'],
       // A unit test sits beside the module it exercises, so the suite is
       // collected by name wherever it lives; `tests/` belongs to Playwright.
       include: ['src/**/*.test.{js,ts,mjs}', 'scripts/**/*.test.{js,ts,mjs}', 'tools/**/*.test.mjs'],

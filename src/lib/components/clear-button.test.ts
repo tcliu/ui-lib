@@ -3,19 +3,10 @@ import { flushSync, mount, unmount } from 'svelte'
 import ClearButton from './ClearButton.svelte'
 import { TEXT_INPUT_RATIOS, resolveClearMetrics } from './text-input-metrics'
 
-function installDomStubs(): void {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: (): void => {},
-    removeEventListener: (): void => {},
-  }))
-}
-
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
-  installDomStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
 })

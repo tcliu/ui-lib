@@ -5,19 +5,10 @@ import { ICON_RATIO } from '#lib/size-scale.js'
 import { INPUT_RATIOS } from './input-chrome'
 import { dimensionMetrics, iconPadRatio, resolveSize } from './size-metrics'
 
-function installDomStubs(): void {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: (): void => {},
-    removeEventListener: (): void => {},
-  }))
-}
-
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
-  installDomStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
 })
@@ -127,7 +118,6 @@ describe('Button dimension ratios', () => {
   })
 })
 
-
 describe('Button label and icon alignment', () => {
   const icon = createRawSnippet(() => ({ render: () => '<span data-icon></span>' }))
   const label = createRawSnippet(() => ({ render: () => '<span>Apply</span>' }))
@@ -161,7 +151,6 @@ describe('Button label and icon alignment', () => {
     expect(child.hasAttribute('class')).toBe(false)
   })
 })
-
 
 describe('Button icon-only glyph', () => {
   const icon = createRawSnippet(() => ({ render: () => '<span data-icon></span>' }))

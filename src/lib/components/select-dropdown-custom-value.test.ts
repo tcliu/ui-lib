@@ -3,37 +3,10 @@ import { flushSync, mount, unmount } from 'svelte'
 import CustomHarness from './select-dropdown-custom-value.harness.svelte'
 import DefaultHarness from './select-dropdown-filter.harness.svelte'
 
-// Same DOM stubs as the filter tests: jsdom lacks ResizeObserver
-// (positionPanel), matchMedia, and scrollIntoView (revealInScrollport), and
-// may lack requestAnimationFrame (placeCaretAtEnd).
-function installDomStubs(): void {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe(): void {}
-      unobserve(): void {}
-      disconnect(): void {}
-    },
-  )
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: (): void => {},
-    removeEventListener: (): void => {},
-  }))
-  if (typeof Element.prototype.scrollIntoView !== 'function') {
-    Element.prototype.scrollIntoView = () => {}
-  }
-  if (typeof globalThis.requestAnimationFrame !== 'function') {
-    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 0))
-    vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id))
-  }
-}
-
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
-  installDomStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
 })
