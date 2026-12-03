@@ -2,36 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushSync, mount, unmount } from 'svelte'
 import Harness from './resizable.harness.svelte'
 
-// jsdom has no pointer-capture APIs at all, so `vi.spyOn` cannot attach;
-// assign and restore the stubs directly.
-const pointerStubs: Record<string, (this: Element, ...args: never[]) => unknown> = {
-  setPointerCapture() {},
-  hasPointerCapture() {
-    return true
-  },
-  releasePointerCapture() {},
-}
-const originalPointerApis = new Map<string, unknown>()
-
-function elementPrototype(): Record<string, unknown> {
-  return Element.prototype as unknown as Record<string, unknown>
-}
-
-function installPointerStubs(): void {
-  for (const [name, stub] of Object.entries(pointerStubs)) {
-    if (!originalPointerApis.has(name)) {
-      originalPointerApis.set(name, elementPrototype()[name])
-    }
-    elementPrototype()[name] = stub
-  }
-}
-
-function removePointerStubs(): void {
-  for (const [name, original] of originalPointerApis) {
-    elementPrototype()[name] = original
-  }
-  originalPointerApis.clear()
-}
+// Pointer capture comes from the shared jsdom baseline in vitest.setup.ts.
 
 function pointer(target: Element, type: string, x: number, y: number): void {
   target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }))
@@ -58,7 +29,6 @@ let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
-  installPointerStubs()
   target = document.createElement('div')
   document.body.appendChild(target)
 })
@@ -69,7 +39,6 @@ afterEach(async () => {
     instance = null
   }
   target.remove()
-  removePointerStubs()
 })
 
 describe('Resizable', () => {

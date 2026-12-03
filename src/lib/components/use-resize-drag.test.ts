@@ -12,10 +12,7 @@ type KeyEvent = Parameters<DragResize['handleKeydown']>[0]
 
 function handleElement(): HTMLElement {
   const element = document.createElement('div')
-  // jsdom has no pointer-capture APIs.
-  element.setPointerCapture = () => {}
-  element.hasPointerCapture = () => true
-  element.releasePointerCapture = () => {}
+  // Pointer capture comes from the shared jsdom baseline in vitest.setup.ts.
   document.body.appendChild(element)
   return element
 }
