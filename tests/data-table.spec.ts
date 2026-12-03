@@ -451,6 +451,20 @@ test('showcase: DataTable sticky columns pin to both edges while scrolling', asy
     .toBeGreaterThanOrEqual(Math.round(selectWidth + idWidth) - 2)
 })
 
+test('showcase: the DataTable scrollport is the size container for container-unit columns', async ({
+  page,
+}) => {
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const scrollport = showcaseDemo(page).locator('[data-table-scroll]').first()
+  await expect(scrollport).toBeVisible()
+  // A column sized in container units measures the scrollport's content box, so
+  // the shares are net of the card border and a classic scrollbar: a row of
+  // `100/n cqw` columns fits the scrollport exactly instead of overflowing it by
+  // its chrome, and added columns widen the table instead of re-shrinking them.
+  expect(await scrollport.evaluate(el => getComputedStyle(el).containerType)).toBe('inline-size')
+})
+
 test('showcase: DataTable sticky columns pin in the docs layout', async ({ page }) => {
   await page.goto('/components/data-table')
   await page.waitForLoadState('networkidle')

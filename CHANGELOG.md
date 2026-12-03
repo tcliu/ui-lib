@@ -5,6 +5,16 @@ version has one section, newest first; the format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.6] - 2026-12-03
+
+### Fixed
+
+- `DataTable`'s data scrollports are size containers: a column sized in container
+  units now measures the table's real available width (the scrollport's content
+  box, net of the card border and a classic scrollbar), so an eight-column
+  `12.5cqw` layout fills the scrollport exactly instead of leaving it a
+  permanent two-pixel horizontal scrollbar.
+
 ## [0.4.5] - 2026-12-02
 
 ### Fixed

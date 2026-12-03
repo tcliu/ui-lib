@@ -877,6 +877,12 @@ of building a parallel control.
   the covered column's content show through. The docs variant's collapsed
   borders are not painted on a sticky cell, so its pinned cells draw the row
   rule as an inset shadow.
+  Every data scrollport is itself a size container (`@container`), so a column's
+  `widthClass` can size itself in container units against the table's real
+  available width: the content box, net of the card border and a classic
+  scrollbar, and unaffected when added columns widen the table and scroll it. A
+  caller-supplied `containerClassName` replaces that class, so an override owns
+  the container too.
   `variant="docs"` swaps the viewer chrome for the static docs chrome.
   `bordered={false}` drops the viewer/split container chrome for borderless
   embedding. Its `size` also scales the cells: the root emits `--table-*`

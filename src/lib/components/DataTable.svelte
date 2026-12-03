@@ -495,11 +495,17 @@
   const isDocs = $derived(variant === 'docs')
   // Card chrome shared by the viewer containers; dropped when bordered is false.
   const viewerChromeClass = 'rounded-xl border border-slate-800 bg-slate-950/50'
+  // The viewer's own scrollport is the size container, so a column can measure
+  // itself against the table's real available width in container units: its
+  // content box already excludes the card border and a classic scrollbar, and
+  // it stays put when position columns widen the table. A container on an
+  // ancestor instead would be wider than the scrollport by that chrome and
+  // force a permanent few pixels of horizontal overflow.
   const resolvedContainerClass = $derived(
     containerClassName ??
       (isDocs
         ? 'overflow-x-auto'
-        : `max-h-[min(70vh,44rem)] overflow-auto contain-layout ${bordered ? viewerChromeClass : ''}`),
+        : `@container max-h-[min(70vh,44rem)] overflow-auto contain-layout ${bordered ? viewerChromeClass : ''}`),
   )
   // Docs chrome mirrors the documentation table: collapsed borders, plain
   // non-sticky header, no row hover. The trailing cell pad is dropped on the
@@ -525,8 +531,8 @@
 
   const fillContainerClass = $derived(
     bordered
-      ? 'min-h-0 overflow-auto rounded-xl border border-slate-800 bg-slate-950/50 contain-layout'
-      : 'min-h-0 overflow-auto contain-layout',
+      ? '@container min-h-0 overflow-auto rounded-xl border border-slate-800 bg-slate-950/50 contain-layout'
+      : '@container min-h-0 overflow-auto contain-layout',
   )
 
   // Split header/body mode: the header lives in a fixed band outside the
@@ -1012,7 +1018,7 @@
       <div
         tabindex="-1"
         data-table-scroll
-        class="min-h-0 flex-1 overflow-auto outline-none"
+        class="@container min-h-0 flex-1 overflow-auto outline-none"
         style={stickyColumns.scrollPadding}
         bind:this={tableContainer}>
         <table
