@@ -145,10 +145,10 @@ Project-specific development conventions for the UI Library web app.
   `searchValue`.
 - Tree/JSON-shaped display stays one shared control (`StructureTree`); reuse it
   instead of forking a tree viewer.
-- Charted data display stays one shared control (`BarChart`), with its tones in
+- Charted data display stays one shared control (`BarChart`); tones live in
   `chart-tones.ts` (literal palette utilities only, so `[data-theme]` remaps
-  apply); a chart's footprint override is its `height` prop beside the `size`
-  axis, never a second size dimension. Mechanism in `ARCHITECTURE.md`.
+  apply), and a chart's footprint override is its `height` prop beside the
+  `size` axis, never a second size dimension. Mechanism in `ARCHITECTURE.md`.
 - Two-axis container resizing stays one shared control (`Resizable`); reuse it
   instead of reimplementing pointer capture and keyboard nudges.
 - `FormField` carries a `layout` prop (`stacked` default, `inline` label column
