@@ -9,9 +9,16 @@ version has one section, newest first; the format follows
 
 ### Added
 
+- `MinusIcon` renders the horizontal bar used for decrement and zoom-out
+  affordances; the Icons index and snippet playground list it with the set.
 - `TextInput`'s `copyable` renders a copy action beside a normal field. The
   field keeps the same `<input>` and focus when the value gains its first
   character or is cleared.
+
+### Fixed
+
+- `NumberInput`'s `embedded` variant no longer sets its own text color, so the
+  caller's `className` owns the text rules as documented.
 
 ## [0.4.7] - 2026-12-03
 
