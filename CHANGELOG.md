@@ -5,6 +5,31 @@ version has one section, newest first; the format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.8] - 2026-12-03
+
+### Added
+
+- `TextInput`'s `copyable` renders a copy action beside a normal field. The
+  field keeps the same `<input>` and focus when the value gains its first
+  character or is cleared.
+
+## [0.4.7] - 2026-12-03
+
+### Added
+
+- `TextInput` takes `textAlign` (`start` / `center` / `end`; logical values that
+  follow the writing direction), and `NumberInput`, `SearchInput`,
+  `PasswordInput`, and `AutoComplete` forward it. A right-aligned value no
+  longer needs a `text-right` class at the call site.
+
+### Fixed
+
+- `NumberInput` keeps a gap of 75% of the field's own horizontal padding
+  (`padX`, 6.75px at `md`) between the value and the stepper column, so a
+  right-aligned value sits slightly closer to the steppers than a left-aligned
+  one sits from the border. The column, its hit area, and the glyph keep their
+  size.
+
 ## [0.4.6] - 2026-12-03
 
 ### Fixed
