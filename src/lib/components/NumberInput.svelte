@@ -146,10 +146,11 @@
     [showControls ? STEPPER_GUTTER_CLASS : '', className].filter(Boolean).join(' '),
   )
   // Embedded: the caller owns the whole visual (Pagination sizes it), so the
-  // field is embedded in it — no chrome of its own, only the input plumbing and
-  // the text rules it owns.
+  // field is embedded in it — no chrome of its own, only the input plumbing.
+  // The caller also owns the text color, so the field never competes with the
+  // caller's className on equal-specificity utilities.
   const bareClass = $derived(
-    `flex-1 text-slate-100 transition disabled:opacity-40 motion-reduce:transition-none${className ? ` ${className}` : ''}`,
+    `flex-1 transition disabled:opacity-40 motion-reduce:transition-none${className ? ` ${className}` : ''}`,
   )
   // The reserved gutter ends exactly where the stepper column begins, so the
   // inline inset adds 75% of the field's horizontal padding on top of it: a
