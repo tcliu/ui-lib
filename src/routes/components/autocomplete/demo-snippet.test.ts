@@ -20,6 +20,7 @@ function state(overrides: Partial<AutoCompleteSnippetState> = {}): AutoCompleteS
     align: staged('', true),
     autoPlace: staged('', true),
     panelClass: staged('', true),
+    textAlign: staged(''),
     ...overrides,
   }
 }

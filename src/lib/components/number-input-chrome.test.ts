@@ -29,6 +29,11 @@ async function remount(component: unknown, props: Record<string, unknown>) {
 }
 
 describe('NumberInput stepper visibility', () => {
+  it('forwards textAlign to the field', async () => {
+    await remount(NumberInput, { value: '5', ariaLabel: 'x', textAlign: 'end' })
+    expect(target.querySelector('input')!.className).toContain('text-end')
+  })
+
   it('hides the steppers without changing the box', async () => {
     await remount(NumberInput, { value: '5', ariaLabel: 'x', showControls: false })
     expect(target.querySelectorAll('button')).toHaveLength(0)
@@ -57,6 +62,18 @@ describe('NumberInput stepper visibility', () => {
 })
 
 describe('NumberInput stepper frame chrome', () => {
+  it('keeps a gap between the value and the stepper column', async () => {
+    await remount(NumberInput, { value: '5', ariaLabel: 'x' })
+    expect(target.querySelector('input')!.getAttribute('style')).toContain(
+      'padding-right: calc(var(--num-pad-right) + var(--num-gap))',
+    )
+  })
+
+  it('drops the gap together with the controls', async () => {
+    await remount(NumberInput, { value: '5', ariaLabel: 'x', showControls: false })
+    expect(target.querySelector('input')!.getAttribute('style') ?? '').not.toContain('var(--num-gap)')
+  })
+
   it('defers its border to the input so focus and disabled styling stay in lockstep', async () => {
     await remount(NumberInput, { value: '5', ariaLabel: 'x' })
     const frame = target.querySelector('button')?.parentElement
@@ -88,6 +105,7 @@ describe('NumberInput stepper frame chrome', () => {
     const frame = input.parentElement!
     expect(frame.getAttribute('style')).toContain('--input-clear-offset')
     expect(frame.getAttribute('style')).toContain('var(--num-pad-right)')
+    expect(frame.getAttribute('style')).toContain('var(--num-gap)')
   })
 
   it('leaves auto (outside) and stepless inside clears unoffset', async () => {

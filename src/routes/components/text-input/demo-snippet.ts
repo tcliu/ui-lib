@@ -23,6 +23,7 @@ export interface TextInputSnippetState {
   variant: Staged<string>
   className: Staged<string>
   clearable: Staged<TriState>
+  copyable?: Staged<TriState>
   clearLabel: Staged<string>
   clearPlacement: Staged<string>
   defaultValue: Staged<string>
@@ -32,6 +33,7 @@ export interface TextInputSnippetState {
   type: Staged<string>
   inputStyle: Staged<string>
   wrapperStyle: Staged<string>
+  textAlign: Staged<string>
   // Adornment text rendered through the leading/trailing snippets; edited
   // through FieldTable's snippet dialogs, like the options-json lists.
   leading: Staged<string>
@@ -75,6 +77,7 @@ export function buildTextInputSnippet(state: TextInputSnippetState): string {
     variant,
     className,
     clearable,
+    copyable,
     clearLabel,
     clearPlacement,
     defaultValue,
@@ -87,6 +90,7 @@ export function buildTextInputSnippet(state: TextInputSnippetState): string {
     leading,
     trailing,
     trailer,
+    textAlign,
   } = state
   const attributeIndent = '    '
   const appliedLeading = applied(leading) ?? ''
@@ -125,8 +129,10 @@ export function buildTextInputSnippet(state: TextInputSnippetState): string {
     ...enumAttrLine('variant', variant, 'bordered', attributeIndent),
     ...textAttrLine('inputStyle', inputStyle, attributeIndent),
     ...textAttrLine('wrapperStyle', wrapperStyle, attributeIndent),
+    ...textAttrLine('textAlign', textAlign, attributeIndent),
     ...(composedClassName ? [`${attributeIndent}className="${escapeAttr(composedClassName)}"`] : []),
     ...boolAttrLine('clearable', clearable, 'no', attributeIndent),
+    ...(copyable ? boolAttrLine('copyable', copyable, 'no', attributeIndent) : []),
     ...textAttrLine('clearLabel', clearLabel, attributeIndent),
     // Enum rows prefill their component default in the Value column; the
     // builder omits the default so Show-code stays minimal.

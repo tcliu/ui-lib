@@ -36,6 +36,7 @@
   import type { SizeInput } from '#lib/size-scale.js'
   import type { DropdownPanelProps } from '#lib/dropdown-chrome.js'
   import TextInput from './TextInput.svelte'
+  import type { TextAlign } from './TextInput.svelte'
   import ListboxPanel from './ListboxPanel.svelte'
   import { DEFAULT_PANEL_CLASS, SELECT_BOX_UTILITIES, OPTION_BASE } from './select-dropdown-styles'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
@@ -75,6 +76,9 @@
     // Drop the bordered field's outline while keeping its surface, metrics,
     // and text rules.
     hideOutline?: boolean
+    // Text alignment of the value and placeholder; `start`/`end` follow the
+    // writing direction. Distinct from `align`, which anchors the option panel.
+    textAlign?: TextAlign
   }
 
   let {
@@ -98,6 +102,7 @@
     panelClass,
     variant = 'bordered',
     hideOutline = false,
+    textAlign,
   }: Props = $props()
 
   let id = $props.id()
@@ -291,6 +296,7 @@
     ratios={fieldRatios}
     {variant}
     {hideOutline}
+    {textAlign}
     {defaultValue}
     {clearable}
     {clearLabel}

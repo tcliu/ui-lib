@@ -109,3 +109,11 @@ describe('PasswordInput visibility toggle', () => {
     expect(document.activeElement).toBe(toggle)
   })
 })
+
+describe('PasswordInput text alignment', () => {
+  it('forwards textAlign to the field', () => {
+    instance = mount(PasswordInput, { target, props: { value: 'secret', textAlign: 'end' } })
+    flushSync()
+    expect(inputEl().className).toContain('text-end')
+  })
+})

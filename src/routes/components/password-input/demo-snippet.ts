@@ -26,6 +26,7 @@ export interface PasswordInputSnippetState {
   autocomplete: Staged<string>
   id: Staged<string>
   name: Staged<string>
+  textAlign: Staged<string>
 }
 
 export function buildPasswordInputSnippet(state: PasswordInputSnippetState): string {
@@ -47,6 +48,7 @@ export function buildPasswordInputSnippet(state: PasswordInputSnippetState): str
     autocomplete,
     id,
     name,
+    textAlign,
   } = state
   const lines = [
     '<script>',
@@ -69,6 +71,7 @@ export function buildPasswordInputSnippet(state: PasswordInputSnippetState): str
     ...boolAttrLine('hideOutline', hideOutline, 'no'),
     ...boolAttrLine('required', required, 'no'),
     ...textAttrLine('className', className),
+    ...textAttrLine('textAlign', textAlign),
     ...boolAttrLine('clearable', clearable, 'no'),
     ...textAttrLine('clearLabel', clearLabel),
     ...enumAttrLine('clearPlacement', clearPlacement, 'auto'),

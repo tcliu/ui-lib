@@ -37,6 +37,7 @@
     autocomplete: staged('current-password'),
     id: staged(''),
     name: staged(''),
+    textAlign: staged(''),
   }
   let pg = $state(structuredClone(INITIAL))
   let pwdDemo = $state<{ focus: () => void } | null>(null)
@@ -49,6 +50,11 @@
     { value: 'auto', label: 'auto' },
     { value: 'inside', label: 'inside' },
     { value: 'outside', label: 'outside' },
+  ]
+  const textAlignOptions = [
+    { value: 'start', label: 'start' },
+    { value: 'center', label: 'center' },
+    { value: 'end', label: 'end' },
   ]
 
   const disabled = $derived(appliedFlag(pg.disabled))
@@ -68,6 +74,9 @@
     return value === undefined ? undefined : parseSizeValue(value)
   })
   const demoRatios = $derived(appliedRatios(pg.ratios))
+  const demoTextAlign = $derived(
+    (applied(pg.textAlign) || undefined) as 'start' | 'center' | 'end' | undefined,
+  )
 
   function clearPlayground() {
     pg = structuredClone(INITIAL)
@@ -92,6 +101,7 @@
       autocomplete: pg.autocomplete,
       id: pg.id,
       name: pg.name,
+      textAlign: pg.textAlign,
     }),
   )
 
@@ -115,6 +125,7 @@
     boolField({ name: 'required', defaultValue: 'false', note: 'Native required flag.', ...eyeFlag(pg.required) }),
     textField({ name: 'showLabel', type: 'string?', defaultValue: '—', note: 'Toggle label when hidden; falls back to the locale.', clearable: true, ...eye(pg.showLabel) }),
     sizeField({ note: 'Control scale; numbers are icon-scale pixels scaled by fixed ratios.', ...eye(pg.size) }),
+    enumField({ name: 'textAlign', type: "'start' | 'center' | 'end'", defaultValue: '—', note: 'Text alignment of the value and placeholder; start/end follow the writing direction.', options: textAlignOptions, placeholder: 'default', clearLabel: 'Clear text align', ...eye(pg.textAlign) }),
     { name: 'value', type: 'string', defaultValue: "''", editorDefaultValue: '', note: 'Bindable field value; the eye resets it to empty.', editor: 'text', clearable: true, ...eye(pg.value), onChange: value => stage(pg.value, value), toggle: eyeResetToggle(pg.value, () => (pg.value.value = '')), sync: { kind: 'script' } },
     { name: 'onClear', type: '() => void', defaultValue: 'clears value', note: 'Clear handler; falls back to clearing the bound value when omitted.' },
     { name: 'oninput', type: '(event: Event) => void', defaultValue: '—', note: 'Native input handler.' }
@@ -149,6 +160,7 @@
       {clearable}
       clearLabel={demoClearLabel}
       clearPlacement={demoClearPlacement}
-      defaultValue={demoDefaultValue} />
+      defaultValue={demoDefaultValue}
+      textAlign={demoTextAlign} />
     <span class="text-sm text-slate-400">length: {pg.value.value.length}</span>
   </ShowcasePage>

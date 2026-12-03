@@ -397,7 +397,13 @@ of building a parallel control.
   `SelectDropdown`, and `TextArea` drop the border, surface, and focus ring
   together for a field inside another surface; composites (`AutoComplete`,
   `DateInput`/`DateField`) forward both props to their inner field instead of
-  re-declaring chrome. `TextArea` is a `<textarea>`, so it
+  re-declaring chrome. `TextInput` also owns `textAlign` (`start`, `center`, or
+  `end`; logical values follow the writing direction), and `NumberInput`,
+  `SearchInput`, `PasswordInput`, and `AutoComplete` forward it, so a
+  right-aligned value never needs a `text-right` class; `AutoComplete`'s own
+  `align` stays the option-panel edge.
+  `TextArea` is a
+  `<textarea>`, so it
   cannot compose an `<input>` and imports the same base directly, adding
   `h-full` so it fills its container height by default. It takes the same
   `ClearableProps` and renders the shared clear cross anchored to its first line,
@@ -437,7 +443,10 @@ of building a parallel control.
   the field never outgrows the host. An adornment over
   the field's border (the number steppers) paints no border of its own: it reserves
   the ring with a transparent border so the base border, focus, and disabled
-  colors stay in lockstep. `SelectDropdown`'s trigger and option rows (also
+  colors stay in lockstep. The input reserves 75% of the field's own horizontal
+  padding (`padX`, 6.75px at `md`) between the value and that column, so a
+  right-aligned value sits slightly closer to the steppers than a left-aligned
+  one sits from the border; the column and its hit area keep their size. `SelectDropdown`'s trigger and option rows (also
   `AutoComplete`'s) consume the input chrome's own text metric classes
   (`INPUT_TEXT_METRIC_CLASS`, `INPUT_PAD_X_CLASS`) and emit the same
   `--input-*` values, so text, search, and select sit on one box — the same
@@ -910,8 +919,9 @@ of building a parallel control.
   text) and reports the result through the shared toast. The button appears on
   hover or focus and stays visible on touch, and it is omitted entirely when
   there is nothing to copy; `copyPosition` places it inline (default) or at the
-  content's top-right corner. The write-and-report step is the shared
-  `copy-to-clipboard` helper, which `EditableText` uses too.
+  content's top-right corner. `CopyButton` owns the shared button (labels,
+  click isolation, and the `copy-to-clipboard` write-and-report step); `Copyable`
+  and `TextInput`'s copy action use it.
 - **Resizable** — two-axis resize: `width` + `height` plus `onResize(width, height)`,
   bounds via `minWidth`/`minHeight`/`maxWidth`/`maxHeight`, and three
   invisible cursor-only handles. Every drag and key nudge reports whole pixels

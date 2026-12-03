@@ -19,6 +19,7 @@
   import ChevronUpIcon from '#lib/icons/ChevronUpIcon.svelte'
   import ChevronDownIcon from '#lib/icons/ChevronDownIcon.svelte'
   import TextInput from './TextInput.svelte'
+  import type { TextAlign } from './TextInput.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import type { SizeInput } from '#lib/size-scale.js'
   import { fieldOverrides, type TextInputRatioOverrides } from './text-input-metrics'
@@ -37,6 +38,9 @@
     placeholder?: string
     disabled?: boolean
     className?: string
+    // Text alignment of the value and placeholder; `start`/`end` follow the
+    // writing direction.
+    textAlign?: TextAlign
     // Renders the stepper buttons. Hiding them leaves the box untouched — the
     // bordered field keeps its chrome and metrics — so a stepless field is
     // `showControls={false}` plus whatever outline the caller wants.
@@ -87,6 +91,7 @@
     placeholder,
     disabled = false,
     className = '',
+    textAlign,
     showControls = true,
     variant = 'bordered',
     hideOutline = false,
@@ -113,10 +118,15 @@
   // rides a trimmed share of the slot rather than the whole of it, so the
   // steppers read lighter than the value beside them while still scaling.
   const resolvedRatios = $derived({ ...NUMBER_INPUT_RATIOS, ...ratios })
+  // The stepper gap keeps 75% of the field's horizontal padding, so a
+  // right-aligned value sits slightly closer to the steppers than a
+  // left-aligned value sits to the border.
+  const STEPPER_GAP_SHARE = 0.75
   const numMetrics = $derived(
     dimensionMetrics(size, {
       icon: resolvedRatios.stepperIcon,
       padRight: resolvedRatios.stepperGutter,
+      gap: resolvedRatios.padX * STEPPER_GAP_SHARE,
       radius: resolvedRatios.stepperRadius,
       sliderHeight: resolvedRatios.sliderHeight,
       sliderGap: resolvedRatios.sliderGap,
@@ -141,17 +151,29 @@
   const bareClass = $derived(
     `flex-1 text-slate-100 transition disabled:opacity-40 motion-reduce:transition-none${className ? ` ${className}` : ''}`,
   )
+  // The reserved gutter ends exactly where the stepper column begins, so the
+  // inline inset adds 75% of the field's horizontal padding on top of it: a
+  // right-aligned value sits slightly closer to the steppers than a
+  // left-aligned value sits to the border. A caller's own style stays last so
+  // it can still override.
+  const stepperInsetStyle = $derived(
+    showControls ? 'padding-right:calc(var(--num-pad-right) + var(--num-gap))' : '',
+  )
+  const resolvedInputStyle = $derived([stepperInsetStyle, inputStyle].filter(Boolean).join(';'))
 
   // Derived (not plain consts) so locale switches re-resolve the labels.
   const resolvedIncrementLabel = $derived(incrementLabel ?? i18n.t('number.increment'))
   const resolvedDecrementLabel = $derived(decrementLabel ?? i18n.t('number.decrement'))
 
   // An explicit `inside` clear must sit left of the steppers, not over them.
-  // The stepper gutter is published as `--input-clear-offset` for TextInput's
-  // clear affordance to consume (TextInput reserves both gutters in the input);
-  // `auto` already renders outside while the steppers are present.
+  // The stepper gutter (plus its gap) is published as `--input-clear-offset`
+  // for TextInput's clear affordance to consume (TextInput reserves both
+  // gutters in the input); `auto` already renders outside while the steppers
+  // are present.
   const wrapperStyle = $derived(
-    clearable && clearPlacement === 'inside' && showControls ? '--input-clear-offset:var(--num-pad-right)' : undefined,
+    clearable && clearPlacement === 'inside' && showControls
+      ? '--input-clear-offset:calc(var(--num-pad-right) + var(--num-gap))'
+      : undefined,
   )
 
   let inputEl = $state<HTMLInputElement | null>(null)
@@ -463,11 +485,12 @@
       {ariaLabel}
       {size}
       ratios={fieldRatios}
-      {inputStyle}
+      inputStyle={resolvedInputStyle}
       {hideOutline}
       bind:value
       {defaultValue}
       {variant}
+      {textAlign}
       className={embedded ? bareClass : framedClass}
       trailing={showControls ? steppers : undefined}
       {clearable}

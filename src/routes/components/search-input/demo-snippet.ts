@@ -28,6 +28,7 @@ export interface SearchInputSnippetState {
   clearPlacement: Staged<string>
   defaultValue: Staged<string>
   hideOutline: Staged<TriState>
+  textAlign: Staged<string>
 }
 
 export const STYLED_WRAPPER = 'rounded-lg border border-cyan-500/40 p-2'
@@ -35,7 +36,7 @@ export const STYLED_INPUT =
   'w-56 rounded-md border border-slate-700 bg-slate-950 px-2 py-1.5 pl-7 text-sm text-cyan-200 outline-none focus-visible:border-cyan-500'
 
 export function buildSearchInputSnippet(state: SearchInputSnippetState): string {
-  const { ariaLabel, query, placeholder, size, ratios, wrapperClass, inputClass, clearable, clearLabel, clearPlacement, defaultValue, hideOutline } = state
+  const { ariaLabel, query, placeholder, size, ratios, wrapperClass, inputClass, clearable, clearLabel, clearPlacement, defaultValue, hideOutline, textAlign } = state
   const lines = [
     '<script>',
     // JSON.stringify keeps the literal valid no matter what the query holds.
@@ -59,6 +60,7 @@ export function buildSearchInputSnippet(state: SearchInputSnippetState): string 
     ...enumAttrLine('clearPlacement', clearPlacement, 'auto', '    '),
     ...textAttrLine('defaultValue', defaultValue, '    '),
     ...boolAttrLine('hideOutline', hideOutline, 'no', '    '),
+    ...textAttrLine('textAlign', textAlign, '    '),
     '  />',
     `  <span class="text-sm text-slate-400">value: {query || '—'}</span>`,
     '</div>',

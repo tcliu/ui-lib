@@ -37,6 +37,7 @@ describe('NumberInput size', () => {
     // overlay (0.6 × md).
     expect(frame?.getAttribute('style')).toContain('--num-icon: 9.6px')
     expect(frame?.getAttribute('style')).toContain('--num-pad-right: 20px')
+    expect(frame?.getAttribute('style')).toContain('--num-gap: 6.75px')
     expect(frame?.getAttribute('style')).toContain('--num-radius: 6px')
     // The box rides TextInput's shared base metrics.
     expect(target.querySelector('input')?.className).toContain('text-[length:var(--input-font)]')
@@ -57,11 +58,14 @@ describe('NumberInput size', () => {
       value: '5',
       ariaLabel: 'x',
       clearable: true,
-      ratios: { font: 0.5, stepperIcon: 0.5, stepperGutter: 2, clearBox: 1.5 },
+      ratios: { font: 0.5, padX: 0.75, stepperIcon: 0.5, stepperGutter: 2, clearBox: 1.5 },
     })
     const frame = target.firstElementChild
     expect(frame?.getAttribute('style')).toContain('--num-icon: 8px')
     expect(frame?.getAttribute('style')).toContain('--num-pad-right: 32px')
+    // The stepper gap follows the same padX token as the field's left inset,
+    // at 75% of it.
+    expect(frame?.getAttribute('style')).toContain('--num-gap: 9px')
     expect(target.querySelector('input')?.getAttribute('style')).toContain('--input-font: 8px')
     // The clear keys are part of this composite's set, so they reach the field.
     const style = Array.from(target.querySelectorAll('[style]'))

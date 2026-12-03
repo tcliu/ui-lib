@@ -162,6 +162,7 @@ const CASES: ComponentCase[] = [
       'input-pad-y',
       'num-icon',
       'num-pad-right',
+      'num-gap',
       'num-radius',
       'num-slider-gap',
       'num-slider-height',

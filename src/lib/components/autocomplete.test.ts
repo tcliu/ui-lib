@@ -250,3 +250,11 @@ describe('AutoComplete keyboard behavior', () => {
     expect(activeOption()).toBe('United States')
   })
 })
+
+describe('AutoComplete text alignment', () => {
+  it('forwards textAlign to the field', () => {
+    instance = mount(Harness, { target, props: { textAlign: 'end' } })
+    flushSync()
+    expect(combobox().className).toContain('text-end')
+  })
+})

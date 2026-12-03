@@ -45,6 +45,7 @@
     id: staged(''),
     inputStyle: staged(''),
     className: staged(''),
+    textAlign: staged(''),
   }
   let pg = $state(structuredClone(INITIAL))
 
@@ -77,6 +78,11 @@
     { value: 'bordered', label: 'bordered' },
     { value: 'embedded', label: 'embedded' },
   ]
+  const textAlignOptions = [
+    { value: 'start', label: 'start' },
+    { value: 'center', label: 'center' },
+    { value: 'end', label: 'end' },
+  ]
 
   const disabled = $derived(appliedFlag(pg.disabled))
   const demoSize = $derived.by(() => {
@@ -98,6 +104,9 @@
   )
   const demoDefaultValue = $derived(applied(pg.defaultValue) || undefined)
   const demoClassName = $derived(applied(pg.className) || undefined)
+  const demoTextAlign = $derived(
+    (applied(pg.textAlign) || undefined) as 'start' | 'center' | 'end' | undefined,
+  )
 
   const steppersOptions = [{ value: 'yes', label: 'Hide steppers' }]
 
@@ -138,6 +147,7 @@
       id: pg.id,
       inputStyle: pg.inputStyle,
       className: pg.className,
+      textAlign: pg.textAlign,
     }),
   )
 
@@ -166,6 +176,7 @@
     sizeField({ note: 'Control scale; numbers are icon-scale pixels scaled by fixed ratios.', ...eye(pg.size) }),
     boolField({ name: 'slider', defaultValue: 'false', note: 'Renders a range slider under the box for scrubbing a long numeric range; the track doubles from the current value and keeps its bounds for the whole interaction so the thumb maps linearly.', ...eyeFlag(pg.slider) }),
     { name: 'step', type: 'number?', defaultValue: '1', editorDefaultValue: '1', note: 'Arrow/wheel/stepper step; Alt or Shift accelerates it tenfold (both, a hundredfold), and a written value keeps the longer of its own and the step’s decimals.', editor: 'number', clearable: true, ...eye(pg.step), onChange: value => stage(pg.step, value), placeholder: '1', toggle: eyeToggle(pg.step), sync: { kind: 'number' } },
+    enumField({ name: 'textAlign', type: "'start' | 'center' | 'end'", defaultValue: '—', note: 'Text alignment of the value and placeholder; start/end follow the writing direction.', options: textAlignOptions, placeholder: 'default', clearLabel: 'Clear text align', ...eye(pg.textAlign) }),
     { name: 'value', type: 'string', defaultValue: '—', note: 'Bindable field value; the eye resets it to 5.', editor: 'text', clearable: true, ...eye(pg.value), onChange: value => stage(pg.value, value), toggle: eyeResetToggle(pg.value, () => (pg.value.value = '5')), sync: { kind: 'script' } },
     enumField({ name: 'variant', type: "'bordered' | 'embedded'", defaultValue: "'bordered'", note: 'Bordered keeps the shared chrome and metrics whether or not the steppers render; embedded drops them so the caller’s class owns the box.', options: variantOptions, placeholder: 'bordered', clearLabel: 'Clear variant', ...eye(pg.variant) }),
     { name: 'onClear', type: '() => void', defaultValue: 'clears value', note: 'Clear handler; falls back to clearing the bound value when omitted.' },
@@ -254,7 +265,8 @@
         clearLabel={demoClearLabel}
         clearPlacement={demoClearPlacement}
         defaultValue={demoDefaultValue}
-        className={demoClassName} />
+        className={demoClassName}
+        textAlign={demoTextAlign} />
       <span class="text-sm text-slate-400">value: {pg.value.value}</span>
     </div>
   </ShowcasePage>

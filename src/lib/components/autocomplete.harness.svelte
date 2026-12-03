@@ -1,6 +1,9 @@
 <script lang="ts">
   import AutoComplete from './AutoComplete.svelte'
   import type { SelectOption } from './SelectDropdown.svelte'
+  import type { TextAlign } from './TextInput.svelte'
+
+  let { textAlign }: { textAlign?: TextAlign } = $props()
 
   const options: SelectOption[] = [
     { value: 'us', label: 'United States' },
@@ -18,6 +21,7 @@
   {options}
   ariaLabel="Country"
   clearable
+  {textAlign}
   onSelect={next => (picked = next)}
   onInput={next => (typed = next)} />
 <span data-testid="value">{value}</span>

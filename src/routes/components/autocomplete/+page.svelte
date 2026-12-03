@@ -62,6 +62,7 @@
     clearPlacement: staged('auto'),
     defaultValue: staged(''),
     align: staged('left'),
+    textAlign: staged(''),
     autoPlace: staged('yes' as TriState),
     panelClass: staged(''),
     stageWidth: AUTOCOMPLETE_STAGE_DEFAULT_WIDTH,
@@ -92,6 +93,9 @@
   const demoDefaultValue = $derived(applied(pg.defaultValue) || undefined)
   const autoPlace = $derived(appliedFlag(pg.autoPlace))
   const demoAlign = $derived((applied(pg.align) || undefined) as 'left' | 'right' | undefined)
+  const demoTextAlign = $derived(
+    (applied(pg.textAlign) || undefined) as 'start' | 'center' | 'end' | undefined,
+  )
   const demoPanelClass = $derived(applied(pg.panelClass) || undefined)
   const hideOutline = $derived(appliedFlag(pg.hideOutline))
   const demoVariant = $derived(
@@ -101,6 +105,11 @@
   const alignOptions = [
     { value: 'left', label: 'left' },
     { value: 'right', label: 'right' },
+  ]
+  const textAlignOptions = [
+    { value: 'start', label: 'start' },
+    { value: 'center', label: 'center' },
+    { value: 'end', label: 'end' },
   ]
 
   const variantOptions = [
@@ -127,6 +136,7 @@
       clearPlacement: pg.clearPlacement,
       defaultValue: pg.defaultValue,
       align: pg.align,
+      textAlign: pg.textAlign,
       autoPlace: pg.autoPlace,
       panelClass: pg.panelClass,
     }),
@@ -167,6 +177,7 @@
     textField({ name: 'placeholder', type: 'string?', defaultValue: '—', note: 'Native placeholder.', clearable: true, ...eye(pg.placeholder) }),
     componentRatiosField({ base: AUTOCOMPLETE_RATIOS, type: 'AutoCompleteRatioOverrides?', note: 'Partial override of the field and panel ratios; the panel line follows the font.', value: pg.ratios }),
     sizeField({ note: 'Field scale; numbers are icon-scale pixels interpolated between the steps.', ...eye(pg.size) }),
+    enumField({ name: 'textAlign', type: "'start' | 'center' | 'end'", defaultValue: '—', note: 'Text alignment of the value and placeholder; start/end follow the writing direction. Distinct from align, which anchors the panel.', options: textAlignOptions, placeholder: 'default', clearLabel: 'Clear text align', ...eye(pg.textAlign) }),
     { name: 'value', type: 'string', defaultValue: '—', note: 'Bindable input text; free-typed text persists; the eye resets to the default text.', editor: 'text', clearable: true, ...eye(pg.value), onChange: value => stage(pg.value, value), toggle: eyeResetToggle(pg.value, () => (pg.value.value = 'Two')), sync: { kind: 'script', attr: 'value' } },
     enumField({ name: 'variant', type: "'bordered' | 'embedded'", defaultValue: "'bordered'", note: 'Chrome variant; embedded drops the border, the background, and the focus ring for a field rendered inside another surface.', options: variantOptions, placeholder: 'bordered', clearLabel: 'Clear variant', ...eye(pg.variant) }),
     { name: 'inputRef', type: 'HTMLInputElement | null', defaultValue: 'null', note: 'Bindable native input element.' },
@@ -198,6 +209,7 @@
       disabled={disabled}
       hideOutline={hideOutline}
       align={demoAlign}
+      textAlign={demoTextAlign}
       autoPlace={autoPlace}
       variant={demoVariant}
       panelClass={demoPanelClass}

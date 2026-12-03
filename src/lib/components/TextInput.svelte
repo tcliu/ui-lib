@@ -1,3 +1,15 @@
+<script module lang="ts">
+  export type TextAlign = 'start' | 'center' | 'end'
+
+  // Literal utilities so the class scanner emits them. Logical values follow
+  // the writing direction, so a right-to-left locale mirrors automatically.
+  export const TEXT_ALIGN_CLASS: Record<TextAlign, string> = {
+    start: 'text-start',
+    center: 'text-center',
+    end: 'text-end',
+  }
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { HTMLInputAttributes } from 'svelte/elements'
@@ -5,6 +17,7 @@
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import CloseIcon from '#lib/icons/CloseIcon.svelte'
   import Button from './Button.svelte'
+  import CopyButton from './CopyButton.svelte'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
   import {
     INPUT_CHROME,
@@ -61,6 +74,11 @@
     // offsets such as clearing a leading icon or a trailing adornment, and — for
     // an embedded field — the text rules and metrics it owns.
     className?: string
+    // Text alignment of the value and placeholder. `start`/`end` follow the
+    // writing direction; unset keeps the browser default.
+    textAlign?: TextAlign
+    // Adds a copy button beside the field.
+    copyable?: boolean
     // Adornment blocks rendered inside the field frame, before and after the
     // text. Each positions itself (the frame is `relative`), so the caller owns
     // its absolute placement and the matching gutter offset.
@@ -90,6 +108,8 @@
     variant = 'bordered',
     hideOutline = false,
     className = '',
+    textAlign,
+    copyable = false,
     leading,
     trailing,
     wrapperStyle,
@@ -143,10 +163,12 @@
   const outsideField = $derived(clearable && placement === 'outside')
   const clearInside = $derived(showClear && insideField)
   const clearOutside = $derived(showClear && outsideField)
-  // The outside row appears for an outside clear and/or a caller's trailer, and
-  // (like the inside frame) persists regardless of the value so the `<input>`
-  // is never recreated.
-  const showTrailerRow = $derived(outsideField || Boolean(trailer))
+  // The outside row appears for an outside clear, a caller's trailer, or the
+  // field copy action, and (like the inside frame) persists regardless of the
+  // value so the `<input>` is never recreated; only the copy button toggles
+  // with the value.
+  const copyFieldValue = $derived(copyable && value.trim() !== '')
+  const showTrailerRow = $derived(outsideField || Boolean(trailer) || copyable)
 
   // The gutter is reserved whenever the inside clear is configured, not only
   // while a value shows the button, so the text area keeps the same width empty
@@ -174,7 +196,7 @@
   )
 
   const resolvedClass = $derived(
-    `${inputClass ?? baseClass}${className ? ` ${className}` : ''}`,
+    `${inputClass ?? baseClass}${className ? ` ${className}` : ''}${textAlign ? ` ${TEXT_ALIGN_CLASS[textAlign]}` : ''}`,
   )
 
   // The frame carries the caller's adornment metrics plus the clear metrics, so
@@ -267,6 +289,9 @@
       <span
         aria-hidden="true"
         class="h-[var(--clear-box)] w-[var(--clear-box)] shrink-0 max-phone:h-11 max-phone:w-11"></span>
+    {/if}
+    {#if copyFieldValue}
+      <CopyButton value={value} {size} />
     {/if}
     {#if trailer}{@render trailer()}{/if}
   </span>

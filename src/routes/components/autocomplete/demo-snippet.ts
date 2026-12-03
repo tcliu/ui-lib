@@ -28,12 +28,13 @@ export interface AutoCompleteSnippetState {
   clearPlacement: Staged<string>
   defaultValue: Staged<string>
   align: Staged<string>
+  textAlign: Staged<string>
   autoPlace: Staged<TriState>
   panelClass: Staged<string>
 }
 
 export function buildAutoCompleteSnippet(state: AutoCompleteSnippetState): string {
-  const { ariaLabel, value, size, ratios, placeholder, disabled, variant, hideOutline, clearable, clearLabel, clearPlacement, defaultValue, align, autoPlace, panelClass } = state
+  const { ariaLabel, value, size, ratios, placeholder, disabled, variant, hideOutline, clearable, clearLabel, clearPlacement, defaultValue, align, textAlign, autoPlace, panelClass } = state
   // The frame is shell chrome, so the component sits at the snippet root with
   // its attributes one step in; the bound value is script-local state.
   const indent = '  '
@@ -48,6 +49,7 @@ export function buildAutoCompleteSnippet(state: AutoCompleteSnippetState): strin
     ...boolAttrLine('disabled', disabled, 'no', indent),
     ...boolAttrLine('hideOutline', hideOutline, 'no', indent),
     ...enumAttrLine('align', align, 'left', indent),
+    ...textAttrLine('textAlign', textAlign, indent),
     ...enumAttrLine('variant', variant, 'bordered', indent),
     ...boolAttrLine('autoPlace', autoPlace, 'yes', indent),
     ...textAttrLine('panelClass', panelClass, indent),

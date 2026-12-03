@@ -16,6 +16,7 @@
 <script lang="ts">
   import SearchIcon from '#lib/icons/SearchIcon.svelte'
   import TextInput from './TextInput.svelte'
+  import type { TextAlign } from './TextInput.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import type { SizeInput } from '#lib/size-scale.js'
   import { fieldOverrides, type TextInputRatioOverrides } from './text-input-metrics'
@@ -37,6 +38,9 @@
     ratios?: SearchInputRatioOverrides
     wrapperClass?: string
     inputClass?: string
+    // Text alignment of the value and placeholder; `start`/`end` follow the
+    // writing direction.
+    textAlign?: TextAlign
     // Forwarded to TextInput: drop the field's border and focus border while
     // keeping its surface, metrics, and text rules.
     hideOutline?: boolean
@@ -58,6 +62,7 @@
     ratios,
     wrapperClass = '',
     inputClass,
+    textAlign,
     hideOutline = false,
     inputRef = $bindable(null),
     clearable = false,
@@ -98,6 +103,7 @@
     ratios={fieldRatios}
     {inputClass}
     {hideOutline}
+    {textAlign}
     className="pl-[var(--search-pad-left)]"
     wrapperStyle={style}
     {defaultValue}

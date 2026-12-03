@@ -22,6 +22,7 @@ function state(overrides: Partial<PasswordInputSnippetState> = {}): PasswordInpu
     autocomplete: staged(''),
     id: staged(''),
     name: staged(''),
+    textAlign: staged(''),
     ...overrides,
   }
 }

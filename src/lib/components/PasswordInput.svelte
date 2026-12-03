@@ -17,6 +17,7 @@
   import type { HTMLInputAttributes } from 'svelte/elements'
   import Button from './Button.svelte'
   import TextInput from './TextInput.svelte'
+  import type { TextAlign } from './TextInput.svelte'
   import EyeIcon from '#lib/icons/EyeIcon.svelte'
   import EyeSlashIcon from '#lib/icons/EyeSlashIcon.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
@@ -44,6 +45,9 @@
     // the shared defaults.
     ratios?: PasswordInputRatioOverrides
     className?: string
+    // Text alignment of the value and placeholder; `start`/`end` follow the
+    // writing direction.
+    textAlign?: TextAlign
     // Forwarded to TextInput: drop the field's border and focus border while
     // keeping its surface, metrics, and text rules.
     hideOutline?: boolean
@@ -66,6 +70,7 @@
     size = 'md',
     ratios,
     className = '',
+    textAlign,
     hideOutline = false,
     clearable = false,
     clearLabel,
@@ -140,6 +145,7 @@
   ratios={fieldRatios}
   type={visible ? 'text' : 'password'}
   {hideOutline}
+  {textAlign}
   {oninput}
   {defaultValue}
   {clearable}

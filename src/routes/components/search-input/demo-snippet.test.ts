@@ -17,6 +17,7 @@ function state(overrides: Partial<SearchInputSnippetState> = {}): SearchInputSni
     clearPlacement: staged('', true),
     defaultValue: staged('', true),
     hideOutline: staged('', true),
+    textAlign: staged(''),
     ...overrides,
   }
 }

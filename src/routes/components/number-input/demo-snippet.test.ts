@@ -28,6 +28,7 @@ function state(overrides: Partial<NumberInputSnippetState> = {}): NumberInputSni
     id: staged('', true),
     inputStyle: staged('', true),
     className: staged('', true),
+    textAlign: staged(''),
     ...overrides,
   }
 }

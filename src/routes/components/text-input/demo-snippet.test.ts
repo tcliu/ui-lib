@@ -31,6 +31,7 @@ function state(overrides: Partial<TextInputSnippetState> = {}): TextInputSnippet
     leading: staged(''),
     trailing: staged(''),
     trailer: staged(''),
+    textAlign: staged(''),
     ...overrides,
   }
 }

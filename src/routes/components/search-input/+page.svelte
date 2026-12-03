@@ -35,6 +35,7 @@
     clearPlacement: staged('auto'),
     defaultValue: staged(''),
     hideOutline: staged('no' as TriState),
+    textAlign: staged(''),
   }
   let pg = $state(structuredClone(INITIAL))
   let demoInputRef = $state<HTMLInputElement | null>(null)
@@ -58,6 +59,11 @@
     { value: 'inside', label: 'inside' },
     { value: 'outside', label: 'outside' },
   ]
+  const textAlignOptions = [
+    { value: 'start', label: 'start' },
+    { value: 'center', label: 'center' },
+    { value: 'end', label: 'end' },
+  ]
 
   const demoAriaLabel = $derived(applied(pg.ariaLabel) || i18n.t('common.apply'))
   const clearable = $derived(appliedFlag(pg.clearable))
@@ -75,6 +81,9 @@
   const demoRatios = $derived(appliedRatios(pg.ratios))
   const demoWrapperClass = $derived(applied(pg.wrapperClass) || undefined)
   const demoInputClass = $derived(applied(pg.inputClass) || undefined)
+  const demoTextAlign = $derived(
+    (applied(pg.textAlign) || undefined) as 'start' | 'center' | 'end' | undefined,
+  )
 
   function handleKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
@@ -100,6 +109,7 @@
       clearPlacement: pg.clearPlacement,
       defaultValue: pg.defaultValue,
       hideOutline: pg.hideOutline,
+      textAlign: pg.textAlign,
     }),
   )
 
@@ -119,6 +129,7 @@
     textField({ name: 'placeholder', type: 'string?', defaultValue: "'Search...'", note: 'Native placeholder.', editorDefaultValue: 'Search...', clearable: true, placeholder: 'Search...', ...eye(pg.placeholder) }),
     componentRatiosField({ base: SEARCH_INPUT_RATIOS, type: 'SearchInputRatioOverrides?', note: 'Partial override of the field and search-icon ratios; the gutter derives from the icon inset, glyph, and gap.', value: pg.ratios }),
     sizeField({ note: 'Box, text, and icon scale together; numbers are icon-scale pixels interpolated between the steps.', ...eye(pg.size) }),
+    enumField({ name: 'textAlign', type: "'start' | 'center' | 'end'", defaultValue: '—', note: 'Text alignment of the value and placeholder; start/end follow the writing direction.', options: textAlignOptions, placeholder: 'default', clearLabel: 'Clear text align', ...eye(pg.textAlign) }),
     { name: 'value', type: 'string', defaultValue: '—', note: 'Bindable search text; the eye resets it to empty.', editor: 'text', clearable: true, ...eye(pg.query), onChange: value => stage(pg.query, value), toggle: eyeResetToggle(pg.query, () => (pg.query.value = '')), sync: { kind: 'script', attr: 'query' } },
     textField({ name: 'wrapperClass', type: 'string?', defaultValue: "''", note: 'Extra classes for the outer wrapper.', editorDefaultValue: '', clearable: true, ...eye(pg.wrapperClass) }),
     { name: 'onClear', type: '() => void', defaultValue: 'clears value', note: 'Clear handler; falls back to clearing the bound value when omitted.' },
@@ -201,7 +212,8 @@
         {clearable}
         clearLabel={demoClearLabel}
         clearPlacement={demoClearPlacement}
-        defaultValue={demoDefaultValue} />
+        defaultValue={demoDefaultValue}
+        textAlign={demoTextAlign} />
       <span class="text-sm text-slate-400">value: {pg.query.value || '—'}</span>
     </div>
   </ShowcasePage>

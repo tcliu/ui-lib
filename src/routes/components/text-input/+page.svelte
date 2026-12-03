@@ -39,7 +39,9 @@
     inputClass: staged(''),
     variant: staged('bordered'),
     className: staged(''),
+    textAlign: staged(''),
     clearable: staged('no' as TriState),
+    copyable: staged('no' as TriState),
     clearLabel: staged('Clear'),
     clearPlacement: staged('auto'),
     defaultValue: staged(''),
@@ -70,6 +72,11 @@
     { value: 'bordered', label: 'bordered' },
     { value: 'embedded', label: 'embedded' },
   ]
+  const textAlignOptions = [
+    { value: 'start', label: 'start' },
+    { value: 'center', label: 'center' },
+    { value: 'end', label: 'end' },
+  ]
 
   const demoAriaLabel = $derived(applied(pg.ariaLabel) || i18n.t('common.apply'))
   const demoAutocomplete = $derived(
@@ -86,6 +93,7 @@
   const readonly = $derived(appliedFlag(pg.readonly))
   const required = $derived(appliedFlag(pg.required))
   const clearable = $derived(appliedFlag(pg.clearable))
+  const copyable = $derived(appliedFlag(pg.copyable))
   const demoClearLabel = $derived(applied(pg.clearLabel) || undefined)
   const demoClearPlacement = $derived(
     (applied(pg.clearPlacement) || undefined) as 'auto' | 'inside' | 'outside' | undefined,
@@ -97,6 +105,9 @@
   const demoClassName = $derived(
     adornmentClassName(applied(pg.className) ?? '', applied(pg.leading) ?? '', applied(pg.trailing) ?? '') ||
       undefined,
+  )
+  const demoTextAlign = $derived(
+    (applied(pg.textAlign) || undefined) as 'start' | 'center' | 'end' | undefined,
   )
 
   function clearPlayground() {
@@ -119,6 +130,7 @@
       variant: pg.variant,
       className: pg.className,
       clearable: pg.clearable,
+      copyable: pg.copyable,
       clearLabel: pg.clearLabel,
       clearPlacement: pg.clearPlacement,
       defaultValue: pg.defaultValue,
@@ -131,6 +143,7 @@
       leading: pg.leading,
       trailing: pg.trailing,
       trailer: pg.trailer,
+      textAlign: pg.textAlign,
     }),
   )
 
@@ -157,6 +170,7 @@
     textField({ name: 'clearLabel', type: 'string?', defaultValue: "'Clear'", note: 'Accessible name for the clear button.', editorDefaultValue: 'Clear', clearable: true, placeholder: 'Clear', ...eye(pg.clearLabel) }),
     enumField({ name: 'clearPlacement', type: "'auto' | 'inside' | 'outside'", defaultValue: "'auto'", note: 'Inside overlays the field edge; outside sits after it; auto picks outside when a trailing adornment is set.', options: clearPlacementOptions, placeholder: 'auto', clearLabel: 'Clear placement', ...eye(pg.clearPlacement) }),
     boolField({ name: 'clearable', defaultValue: 'false', note: 'Appends a cross button that clears the value.', ...eyeFlag(pg.clearable) }),
+    boolField({ name: 'copyable', defaultValue: 'false', note: 'Adds a copy button beside the field.', ...eyeFlag(pg.copyable) }),
     textField({ name: 'defaultValue', type: 'string?', defaultValue: "''", note: 'Baseline the clear button compares against; the cross hides while the value matches it.', editorDefaultValue: '', clearable: true, ...eye(pg.defaultValue) }),
     boolField({ name: 'disabled', defaultValue: 'false', note: 'Disables the input.', ...eyeFlag(pg.disabled) }),
     boolField({ name: 'hideOutline', defaultValue: 'false', note: 'Drops the bordered field’s border and focus border while keeping its surface, padding, and text metrics.', ...eyeFlag(pg.hideOutline) }),
@@ -182,6 +196,7 @@
     boolField({ name: 'readonly', defaultValue: 'false', note: 'Read-only input.', ...eyeFlag(pg.readonly) }),
     boolField({ name: 'required', defaultValue: 'false', note: 'Native required flag.', ...eyeFlag(pg.required) }),
     sizeField({ note: 'Control scale; numbers are icon-scale pixels interpolated between the steps.', ...eye(pg.size) }),
+    enumField({ name: 'textAlign', type: "'start' | 'center' | 'end'", defaultValue: '—', note: 'Text alignment of the value and placeholder; start/end follow the writing direction.', options: textAlignOptions, placeholder: 'default', clearLabel: 'Clear text align', ...eye(pg.textAlign) }),
     snippetField({
       name: 'trailer',
       note: 'Content rendered outside the field, after it, in a size-scaled row.',
@@ -277,7 +292,9 @@
         inputStyle={applied(pg.inputStyle) || undefined}
         wrapperStyle={applied(pg.wrapperStyle) || undefined}
         className={demoClassName}
+        textAlign={demoTextAlign}
         {clearable}
+        {copyable}
         clearLabel={demoClearLabel}
         clearPlacement={demoClearPlacement}
         defaultValue={demoDefaultValue}

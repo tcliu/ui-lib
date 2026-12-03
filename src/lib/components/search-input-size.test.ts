@@ -79,3 +79,11 @@ describe('SearchInput dimension ratios', () => {
     expect(num(clearStyle, 'clear-button')).toBeCloseTo(8)
   })
 })
+
+describe('SearchInput text alignment', () => {
+  it('forwards textAlign to the field', async () => {
+    instance = mount(SearchInput, { target, props: { value: '', ariaLabel: 'Search', textAlign: 'end' } })
+    flushSync()
+    expect(target.querySelector('input')!.className).toContain('text-end')
+  })
+})

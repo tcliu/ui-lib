@@ -32,6 +32,7 @@ export interface NumberInputSnippetState {
   id: Staged<string>
   inputStyle: Staged<string>
   className: Staged<string>
+  textAlign: Staged<string>
 }
 
 function asNumber(value: string): number | null {
@@ -77,6 +78,7 @@ export function buildNumberInputSnippet(state: NumberInputSnippetState): string 
     id,
     inputStyle,
     className,
+    textAlign,
   } = state
   const lines = [
     '<script>',
@@ -107,6 +109,7 @@ export function buildNumberInputSnippet(state: NumberInputSnippetState): string 
     ...boolAttrLine('hideOutline', hideOutline, 'no'),
     ...boolAttrLine('showControls', showControls, 'yes'),
     ...boolAttrLine('slider', slider, 'no'),
+    ...textAttrLine('textAlign', textAlign),
     ...textAttrLine('className', className),
     ...boolAttrLine('clearable', clearable, 'no'),
     ...textAttrLine('clearLabel', clearLabel),
