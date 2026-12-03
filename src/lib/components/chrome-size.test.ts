@@ -106,7 +106,7 @@ const CASES: {
       'colchooser-gap': 0.25,
       'colchooser-min-w': 9,
       'colchooser-panel-radius': 0.5,
-      'colchooser-panel-pad': 0.375,
+      'colchooser-panel-pad': 0.25,
       'colchooser-row-radius': 0.25,
       'colchooser-row-pad-x': 0.375,
       'colchooser-row-pad-y': 0.125,
@@ -151,6 +151,28 @@ describe.each(CASES)('$name — own chrome', ({ selector, mount, vars }) => {
     for (const [key, ratio] of Object.entries(vars)) {
       expect(metric(style, key), key).toBeCloseTo(ratio * 16, 5)
     }
+  })
+})
+
+describe('ColumnChooser — portalled panel chrome', () => {
+  it('carries the size variables on the panel, which leaves the wrapper', async () => {
+    await render(ColumnChooser, {
+      triggerLabel: 'Columns',
+      resetAriaLabel: 'Reset',
+      columns: [{ key: 'a', header: 'A', checked: true }],
+      onToggle: () => {},
+      onReset: () => {},
+      size: 'md',
+    })
+    ;(target.querySelector('button[aria-label="Columns"]') as HTMLButtonElement).click()
+    flushSync()
+    const panel = document.querySelector('div[style*="--colchooser-panel-pad"]')
+    // Portalling to `document.body` drops inheritance, so the panel must
+    // publish the metrics itself or every var resolves to nothing.
+    expect(panel?.parentElement).toBe(document.body)
+    const style = styleOf('div[style*="--colchooser-panel-pad"]')
+    expect(metric(style, 'colchooser-panel-pad')).toBeCloseTo(4, 5)
+    expect(metric(style, 'colchooser-row-pad-y')).toBeCloseTo(2, 5)
   })
 })
 

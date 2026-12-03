@@ -29,14 +29,16 @@
   let { triggerLabel, resetAriaLabel, columns, onToggle, onReset, size = 'md' }: Props = $props()
 
   // The chooser's own chrome rides the shared axis with its buttons: the 4px
-  // trigger/reset gap, the 144px panel floor, the panel's 8px radius and 6px
-  // padding, and each row's 4px radius with 6/2px padding at `md`. The
-  // viewport-clamped `max-h` stays a layout guard.
+  // trigger/reset gap, the 144px panel floor, the panel's 8px radius and 4px
+  // padding (a `p-1` at `md`), and each row's 4px radius with 6/2px padding at
+  // `md`. The viewport-clamped `max-h` stays a layout guard. The style rides
+  // the wrapper for the trigger/reset gap and the panel too: the panel portals
+  // to `document.body`, so it inherits no variable from the wrapper.
   const COLCHOOSER_RATIOS = {
     gap: 0.25,
     minW: 9,
     panelRadius: 0.5,
-    panelPad: 0.375,
+    panelPad: 0.25,
     rowRadius: 0.25,
     rowPadX: 0.375,
     rowPadY: 0.125,
@@ -114,6 +116,7 @@
     <div
       bind:this={panelRef}
       use:positionPanel={() => ({ getTrigger: () => triggerRef, getOpen: () => open, align: 'right' })}
+      style={chooserStyle}
       class="panel fixed top-0 left-0 z-40 max-h-[50dvh] min-w-[var(--colchooser-min-w)] overflow-auto rounded-[var(--colchooser-panel-radius)] border border-slate-700 bg-slate-900/95 p-[var(--colchooser-panel-pad)] shadow-2xl shadow-slate-950/60 backdrop-blur will-change-transform"
       tabindex="-1"
       role="group"
