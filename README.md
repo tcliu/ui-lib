@@ -252,7 +252,12 @@ does not bump or diff against the registry; npm rejects a version that is
 already published. The `prepublishOnly` hook first runs
 `tools/check-publish-auth.mjs`, which fails in a second when the target registry
 has no usable credentials instead of after the full gate, then runs
-`publish:check`. A dry run and `SKIP_PUBLISH_AUTH_CHECK=1` skip that probe.
+`publish:check`. The probe checks the manifest's `publishConfig.registry` — the
+registry `npm publish` actually PUTs to — so a `.npmrc` default pointing at a
+local registry cannot hide a dead publish token; on failure it names the
+registry, npm's reason, and the `npm login --registry=…` command.
+`PUBLISH_REGISTRY` declares an explicit `--registry`, and a dry run or
+`SKIP_PUBLISH_AUTH_CHECK=1` skips the probe.
 
 ### Publishing locally
 

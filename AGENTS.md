@@ -55,10 +55,13 @@ Project-specific development conventions for the UI Library web app.
   running `npm publish`; npm's `prepublishOnly` hook checks the target registry's
   credentials (`tools/check-publish-auth.mjs`) and then runs
   `npm run publish:check`, and the build does not diff against the registry or
-  bump. Take every version from the one published to npm (`npm view <pkg>
-  version`) plus one patch: never skip a patch (publishing `0.4.3` while npm's
-  latest is `0.4.1` leaves a `0.4.2` gap), and an added glyph is a patch
-  release, never a minor bump for icons alone.
+  bump. The check probes the manifest's `publishConfig.registry`, not the
+  configured default, so a `.npmrc` pointing at a local registry cannot mask a
+  dead publish token; `PUBLISH_REGISTRY` declares an explicit `--registry`. Take
+  every version from the one published to npm (`npm view <pkg> version`) plus one
+  patch: never skip a patch (publishing `0.4.3` while npm's latest is `0.4.1`
+  leaves a `0.4.2` gap), and an added glyph is a patch release, never a minor
+  bump for icons alone.
 - The root `README.md` is the npm page, so it leads with the package (install,
   stylesheet, imports, i18n, versioning) and keeps the showcase's setup and
   deployment below those sections; never link to repo-only files from it, since

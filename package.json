@@ -64,7 +64,7 @@
     "test:coverage": "vitest run --coverage --passWithNoTests",
     "test:watch": "vitest",
     "package": "node tools/build-package.mjs",
-    "publish:local": "npm run package && npm publish --registry http://localhost:4873/ --tag latest --ignore-scripts",
+    "publish:local": "npm run package && PUBLISH_REGISTRY=http://localhost:4873/ npm publish --registry http://localhost:4873/ --tag latest --ignore-scripts",
     "publish:check": "npm run check:local && npm run build && npm test && npm run package && node tools/check-package.mjs",
     "audit": "npm audit",
     "format": "prettier --write '**/*.{js,ts,svelte}'",

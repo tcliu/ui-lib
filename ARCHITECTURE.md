@@ -329,7 +329,10 @@ src/lib/**                       canonical shared source
   `patch`/`minor`/`major` word), then publish; npm's `prepublishOnly` hook runs
   `tools/check-publish-auth.mjs` (a registry credential preflight that fails
   fast, skipped on a dry run) and then `npm run publish:check` before anything
-  is uploaded. `publishConfig.access` already marks the scoped package public,
+  is uploaded. The preflight resolves the manifest's `publishConfig.registry`
+  first, because npm's lifecycle env carries the `.npmrc` default whether or not
+  `--registry` was explicit; `PUBLISH_REGISTRY` declares an explicit
+  `--registry`. `publishConfig.access` already marks the scoped package public,
   so the command needs no flags. A version already on the registry fails at
   npm, so there is no registry-diff or auto-bump step.
 

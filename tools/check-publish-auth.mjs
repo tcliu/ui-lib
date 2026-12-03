@@ -3,14 +3,25 @@
 // Fail `npm publish` before the long publish:check gate when the target registry
 // has no usable credentials. npm contacts the registry only at the final PUT, so
 // without this a missing or expired token surfaces after check, build, tests and
-// the scratch-consumer run, and the failure (E401/E404) reads like a package
-// error rather than an account problem.
+// the scratch-consumer run, and npm reports the PUT as a 404 ("could not be found
+// or you do not have permission"), which reads like a package error rather than
+// an account problem.
+//
+// The target is the one `npm publish` resolves: a manifest `publishConfig.registry`
+// wins over the `.npmrc`/flag value npm exports as `npm_config_registry`, and the
+// lifecycle env carries the same value whether `--registry` was explicit or not.
+// Probing the config registry alone therefore passes while the publish target's
+// token is dead. An explicit `--registry` for the local path is declared through
+// `PUBLISH_REGISTRY`.
 //
 // A dry run uploads nothing, so the probe is skipped there. A publish-only
 // granular token that cannot answer `whoami` can skip it with
 // SKIP_PUBLISH_AUTH_CHECK=1 (the publish itself still needs the write scope).
 
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const shell = process.platform === 'win32'
 
@@ -18,21 +29,78 @@ function run(command, args) {
   return execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell })
 }
 
-// An explicit `--registry` reaches lifecycle scripts as npm_config_registry;
-// otherwise read the resolved config so a project or user `.npmrc` is honored.
-const registry =
-  process.env.npm_config_registry?.trim() || run('npm', ['config', 'get', 'registry']).trim()
-
-if (process.env.npm_config_dry_run === 'true' || process.env.SKIP_PUBLISH_AUTH_CHECK === '1') {
-  console.log(`publish-auth: skipped for ${registry} (dry run or explicit skip)`)
-  process.exit(0)
+/**
+ * The registry `npm publish` PUTs to. The manifest's `publishConfig.registry`
+ * outranks the config registry npm exports to lifecycle scripts, so it is
+ * checked even when `.npmrc` points elsewhere (a local registry, say).
+ * `PUBLISH_REGISTRY` declares an explicit `--registry` the env cannot express.
+ */
+export function resolvePublishRegistry({ env = {}, publishConfig, configRegistry = '' } = {}) {
+  const target =
+    env.PUBLISH_REGISTRY?.trim() ||
+    publishConfig?.registry?.trim() ||
+    env.npm_config_registry?.trim() ||
+    configRegistry.trim()
+  return target || 'https://registry.npmjs.org/'
 }
 
-try {
-  const user = run('npm', ['whoami', '--registry', registry]).trim()
+export function readPublishConfig(root) {
+  try {
+    return JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).publishConfig ?? {}
+  } catch {
+    return {}
+  }
+}
+
+/** npm's own reason for the failed probe, without the log-file tail. */
+export function rejectionReason(error) {
+  const text = `${error?.stderr ?? ''}\n${error?.stdout ?? ''}`
+  const lines = text
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => /^npm error\s+/.test(line))
+    .map(line => line.replace(/^npm error\s+/, ''))
+    .filter(line => !/^code\s/.test(line) && !/^(A complete log|You can also)/.test(line))
+  return lines.find(line => /\b(401|403|404)\b/.test(line)) ?? lines[0] ?? error?.message ?? 'unknown error'
+}
+
+function main() {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+  const configRegistry = run('npm', ['config', 'get', 'registry']).trim()
+  const registry = resolvePublishRegistry({
+    env: process.env,
+    publishConfig: readPublishConfig(root),
+    configRegistry,
+  })
+
+  if (process.env.npm_config_dry_run === 'true' || process.env.SKIP_PUBLISH_AUTH_CHECK === '1') {
+    console.log(`publish-auth: skipped for ${registry} (dry run or explicit skip)`)
+    return
+  }
+
+  let user
+  try {
+    user = run('npm', ['whoami', '--registry', registry]).trim()
+  } catch (error) {
+    console.error(`publish-auth: no usable credentials for ${registry}`)
+    console.error(`  npm said: ${rejectionReason(error)}`)
+    console.error('  a scoped registry reports the unauthorized PUT as a 404, not a 401')
+    if (configRegistry && configRegistry !== registry) {
+      console.error(`  that is the publish target; the configured default is ${configRegistry}`)
+    }
+    console.error(`  log in for that registry: npm login --registry=${registry}`)
+    console.error('  a plain `npm login` targets the configured default, not the publish target')
+    process.exitCode = 1
+    return
+  }
+
+  if (configRegistry && configRegistry !== registry) {
+    console.log(`publish-auth: ${user} at ${registry} (publish target; configured default ${configRegistry})`)
+    return
+  }
   console.log(`publish-auth: ${user} at ${registry}`)
-} catch {
-  console.error(`publish-auth: no usable credentials for ${registry}.`)
-  console.error('Log in first (npm login) or set an auth token for that registry, then retry.')
-  process.exit(1)
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+  main()
 }
