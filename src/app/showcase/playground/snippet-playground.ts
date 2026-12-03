@@ -99,6 +99,7 @@ import MenuIcon from '#lib/icons/MenuIcon.svelte'
 import MidnightIcon from '#lib/icons/MidnightIcon.svelte'
 import MinimizeIcon from '#lib/icons/MinimizeIcon.svelte'
 import MintIcon from '#lib/icons/MintIcon.svelte'
+import MinusIcon from '#lib/icons/MinusIcon.svelte'
 import MoonIcon from '#lib/icons/MoonIcon.svelte'
 import PaletteIcon from '#lib/icons/PaletteIcon.svelte'
 import PlusIcon from '#lib/icons/PlusIcon.svelte'
@@ -239,6 +240,7 @@ const MODULE_REGISTRY: Record<string, unknown> = {
   'ui/MidnightIcon.svelte': { default: MidnightIcon },
   'ui/MinimizeIcon.svelte': { default: MinimizeIcon },
   'ui/MintIcon.svelte': { default: MintIcon },
+  'ui/MinusIcon.svelte': { default: MinusIcon },
   'ui/MoonIcon.svelte': { default: MoonIcon },
   'ui/PaletteIcon.svelte': { default: PaletteIcon },
   'ui/PlusIcon.svelte': { default: PlusIcon },

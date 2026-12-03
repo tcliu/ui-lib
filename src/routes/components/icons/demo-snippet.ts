@@ -61,6 +61,7 @@ import MenuIcon from '#lib/icons/MenuIcon.svelte'
 import MidnightIcon from '#lib/icons/MidnightIcon.svelte'
 import MinimizeIcon from '#lib/icons/MinimizeIcon.svelte'
 import MintIcon from '#lib/icons/MintIcon.svelte'
+import MinusIcon from '#lib/icons/MinusIcon.svelte'
 import MoonIcon from '#lib/icons/MoonIcon.svelte'
 import PaletteIcon from '#lib/icons/PaletteIcon.svelte'
 import PlusIcon from '#lib/icons/PlusIcon.svelte'
@@ -152,6 +153,7 @@ export const ICON_ENTRIES: IconEntry[] = [
   { name: 'Midnight' },
   { name: 'Minimize' },
   { name: 'Mint' },
+  { name: 'Minus' },
   { name: 'Moon' },
   { name: 'Palette' },
   { name: 'Plus' },
@@ -266,6 +268,7 @@ export const ICON_COMPONENTS: Record<string, Component> = {
   Midnight: MidnightIcon,
   Minimize: MinimizeIcon,
   Mint: MintIcon,
+  Minus: MinusIcon,
   Moon: MoonIcon,
   Palette: PaletteIcon,
   Plus: PlusIcon,
