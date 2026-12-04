@@ -26,11 +26,18 @@ export function loadEditorLanguage(documentType: string): Promise<Extension | nu
 // fixed dark values otherwise, so an unthemed host renders the same dark
 // chrome it always did. `theme` stays a plain string so the shared file
 // never imports a per-app settings module.
+export const DARK_EDITOR_THEMES = new Set(['dark', 'ember', 'forest', 'graphite', 'nebula', 'plum'])
+
+// The editor base follows the same light/dark split as the theme roster: the
+// light family (light, sepia, olive, mint, lavender) gets githubLight and every
+// dark theme gets githubDark. Keep this set in sync with `styles.css`.
+export function isDarkEditorTheme(theme: string): boolean {
+  return DARK_EDITOR_THEMES.has(theme)
+}
+
 export function colorThemeExtensions(theme: string, metrics: EditorMetrics = editorMetrics('md')): Extension[] {
   return [
-    theme === 'dark' || theme === 'ember' || theme === 'forest' || theme === 'midnight' || theme === 'nebula'
-      ? githubDark
-      : githubLight,
+    isDarkEditorTheme(theme) ? githubDark : githubLight,
     EditorView.theme({
       '&': {
         height: '100%',
