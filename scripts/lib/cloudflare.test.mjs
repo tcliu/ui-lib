@@ -15,7 +15,6 @@ import {
   resolveCloudflareProjectName,
   resolveD1DatabaseName,
   splitCloudflareEnv,
-  workerExists,
   workersHost,
 } from './cloudflare.mjs'
 
@@ -46,14 +45,6 @@ describe('listWorkerScripts', () => {
     await expect(listWorkerScripts({ accountId: 'acct', token: 'tok', fetchImpl })).rejects.toThrow(
       'Cloudflare API 403: Authentication error',
     )
-  })
-})
-
-describe('workerExists', () => {
-  it('matches the script id exactly, never by prefix', async () => {
-    const fetchImpl = jsonFetch({ success: true, result: [{ id: 'sample-app' }, { id: 'sample-app-v2' }] })
-    expect(await workerExists('sample-app', { accountId: 'a', token: 't', fetchImpl })).toBe(true)
-    expect(await workerExists('sample-app-v', { accountId: 'a', token: 't', fetchImpl })).toBe(false)
   })
 })
 
@@ -154,7 +145,7 @@ describe('resolveCloudflareAppUrl', () => {
 })
 
 describe('renderWranglerConfig', () => {
-  it('renders name + Workers stanza + pruned vars', () => {
+  it('renders name + Workers stanza + pruned vars (the adapter sets the entry)', () => {
     expect(renderWranglerConfig({ project: 'sample-project', vars: { ADMIN_USERNAME: 'admin' } })).toBe(
       [
         'name = "sample-project"',
@@ -168,8 +159,11 @@ describe('renderWranglerConfig', () => {
     )
   })
 
-  it('never emits the retired Pages build setting', () => {
-    expect(renderWranglerConfig({ project: 'x', vars: {} })).not.toContain('pages_build_output_dir')
+  it('never emits main/assets or the retired Pages setting', () => {
+    const config = renderWranglerConfig({ project: 'x', vars: {} })
+    expect(config).not.toContain('main =')
+    expect(config).not.toContain('[assets]')
+    expect(config).not.toContain('pages_build_output_dir')
   })
 })
 
@@ -177,14 +171,14 @@ describe('desiredWorkerVars', () => {
   it('appends the forced build vars', () => {
     expect(desiredWorkerVars({ ADMIN_USERNAME: 'admin' })).toEqual({
       ADMIN_USERNAME: 'admin',
-      CF_WORKER: '1',
+      CF_WORKERS: '1',
       PROFILE: 'prod',
     })
   })
 
-  it('forces CF_WORKER and PROFILE even when the overlay disagrees', () => {
-    expect(desiredWorkerVars({ CF_WORKER: '0', PROFILE: 'dev' })).toEqual({
-      CF_WORKER: '1',
+  it('forces CF_WORKERS and PROFILE even when the overlay disagrees', () => {
+    expect(desiredWorkerVars({ CF_WORKERS: '0', PROFILE: 'dev' })).toEqual({
+      CF_WORKERS: '1',
       PROFILE: 'prod',
     })
   })
@@ -195,6 +189,7 @@ describe('splitCloudflareEnv', () => {
     expect(
       splitCloudflareEnv({
         CLOUDFLARE_PROJECT: 'sample-project',
+        CLOUDFLARE_API_TOKEN: 'operator-token',
         APP_BASE_URL: 'https://x.pages.dev',
         ADMIN_USERNAME: 'admin',
         EMPTY: '',

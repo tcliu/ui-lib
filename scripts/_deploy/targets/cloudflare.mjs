@@ -348,8 +348,7 @@ export const cloudflareTarget = {
   name: 'cloudflare',
   slots: ['setup', 'env', 'isolation', 'provision', 'schema', 'heartbeat', 'build', 'deploy'],
   // Env-sync capability (scheduled by the `env-sync` plugin): push the overlay
-  // to the Worker, then re-resolve the production host when the auth step had
-  // not cached one.
+  // to the Worker. The deploy step re-resolves the production host afterwards.
   envSync(ctx) {
     if (ctx.syncEnv !== 'yes') {
       logEvent({ action: 'cloudflare_env_sync_skip' })

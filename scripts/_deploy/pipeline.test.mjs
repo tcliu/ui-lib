@@ -22,7 +22,7 @@ function cfCtx(overrides = {}) {
     applySchema: 'no',
     backend: 'neon',
     heartbeat: 'skip',
-    state: { appUrl: '', deploymentUrl: '', productionHost: '', productionBranch: 'main', d1: null },
+    state: { appUrl: '', deploymentUrl: '', productionHost: '', d1: null },
     ...overrides,
   }
 }

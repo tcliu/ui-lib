@@ -67,7 +67,9 @@ import {
 // never invents synced keys (see loadTargetFileEnv).
 const SOURCE_FILES = targetSourceFiles('cloudflare')
 const GENERATED_FILE = join(ROOT_DIR, GENERATED_WRANGLER_CONFIG)
-const SECRET_CONCURRENCY = 4
+// Cloudflare rejects concurrent updates to one Worker's secret set
+// (11024 `modified concurrently`), so secret writes and deletes stay serial.
+const SECRET_CONCURRENCY = 1
 
 function runWranglerAsync(args, { input } = {}) {
   return new Promise((resolve, reject) => {

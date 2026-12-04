@@ -320,7 +320,9 @@ npm run deploy -- --target cloudflare
 Cloudflare-only values live in the git-ignored `.env.cloudflare`
 (`CLOUDFLARE_PROJECT`, `CLOUDFLARE_ACCOUNT_ID`), overlaid on `.env.prod`; sync
 with `npm run env:sync:cloudflare`. The live URL is the Workers.dev hostname
-derived from `CLOUDFLARE_PROJECT` — no `APP_BASE_URL` exists on this target.
+derived from `CLOUDFLARE_PROJECT` — no `APP_BASE_URL` exists on this target. The
+operator token is local-only: set `CLOUDFLARE_API_TOKEN` (Workers Scripts:Edit)
+in `.env.local` or the shell; it is never synced.
 See `.env.example` for all knobs.
 
 ## License

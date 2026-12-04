@@ -26,8 +26,10 @@ export const CF_API_BASE = 'https://api.cloudflare.com/client/v4'
 
 // Static Workers stanza: compat only. `[vars]` below is rewritten by
 // renderWranglerConfig (pruned to desired), so per-target values live in
-// `.env.prod` + `.env.cloudflare`, never here. No `main` (the adapter sets the
-// Worker entry) and no `assets` (the adapter fills the output config).
+// `.env.prod` + `.env.cloudflare`, never here. No `main`/`assets`:
+// adapter-cloudflare 9's vite plugin sets the Worker entry and writes
+// `.wrangler/deploy/config.json`, which `wrangler deploy` follows; adding a
+// `main` under `.svelte-kit/cloudflare` is rejected.
 const WRANGLER_STATIC_STANZA = [
   'compatibility_date = "2026-09-01"',
   'compatibility_flags = ["nodejs_compat"]',
@@ -124,11 +126,6 @@ export async function listWorkerScripts({ accountId, token, fetchImpl } = {}) {
   return Array.isArray(result) ? result : []
 }
 
-export async function workerExists(project, options = {}) {
-  const scripts = await listWorkerScripts(options)
-  return scripts.some(entry => String(entry?.id || entry?.name || '').trim() === project)
-}
-
 // Account's workers.dev subdomain (`''` when the API is unavailable).
 export async function fetchWorkersSubdomain({ accountId, token, fetchImpl } = {}) {
   const result = await cfRequest({ path: '/workers/subdomain', accountId, token, fetchImpl })
@@ -202,7 +199,7 @@ export async function resolveCloudflareAppUrl({ root = process.cwd(), env, fetch
 }
 
 // Splits a file-env merge into the generator inputs: `project` from the
-// overlay, `vars` (plain [vars], forced CF_WORKER/PROFILE applied at render),
+// overlay, `vars` (plain [vars], forced CF_WORKERS/PROFILE applied at render),
 // `secrets` (secret-store only). Local-only keys never sync; empty values keep
 // the remote value. Shared by sync-cloudflare-env.mjs and deploy.mjs (auth-step
 // generation) so the split cannot drift.
@@ -275,10 +272,12 @@ export function splitCloudflareEnv(raw = {}, { forbidden = CLOUDFLARE_FORBIDDEN_
   return { project, vars, secrets }
 }
 
-// Build vars forced into every Workers deploy, placed last so the overlay can
-// never set a dev profile or a non-CF build. Single source of truth for the
-// renderer and the env-var log.
-export const FORCED_WORKER_VARS = { CF_WORKER: '1', PROFILE: 'prod' }
+// Runtime vars forced into every Workers deploy, placed last so the overlay can
+// never set a dev profile or hide the Cloudflare runtime flag. Single source of
+// truth for the renderer and the env-var log. `CF_WORKERS=1` is also the
+// build-time adapter switch in `vite.config.ts`, so one flag marks the target
+// at both build and runtime.
+export const FORCED_WORKER_VARS = { CF_WORKERS: '1', PROFILE: 'prod' }
 
 // Desired `[vars]` for a Workers deploy: overlay vars with the forced build
 // vars last. Callers pass the result to renderWranglerConfig, so the deployed
