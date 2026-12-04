@@ -5,6 +5,14 @@ version has one section, newest first; the format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.9] - 2026-12-04
+
+### Fixed
+
+- `colorThemeExtensions` follows the widened theme roster: `graphite` and
+  `plum` use the dark editor base and `olive` uses the light base, instead of
+  the retired `midnight`/`sky` names.
+
 ## [0.4.8] - 2026-12-03
 
 ### Added
