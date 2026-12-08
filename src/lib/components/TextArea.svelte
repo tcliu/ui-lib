@@ -236,21 +236,10 @@
     {:else}
       <span
         aria-hidden="true"
-        class="h-[var(--clear-box)] w-[var(--clear-box)] shrink-0 max-phone:h-11 max-phone:w-11"
+        class="h-[var(--clear-box)] w-[var(--clear-box)] shrink-0"
         style="margin-top:calc(var(--input-pad-y) + 1px)"></span>
     {/if}
   </div>
 {:else}
   {@render field()}
 {/if}
-
-<style>
-  /* 16px on touch pointers so iOS Safari does not auto-zoom on focus. Plain
-     scoped CSS on purpose: a stacked Tailwind variant inside a class
-     expression never reaches the scanner, so it would silently not exist. */
-  @media (pointer: coarse) {
-    textarea {
-      font-size: 1rem;
-    }
-  }
-</style>

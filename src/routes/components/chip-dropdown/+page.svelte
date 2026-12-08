@@ -166,7 +166,7 @@
     title="ChipDropdown"
     {code}
     onReset={clearPlayground}
-    scope={{ options: pg.options.value, labelFor }}
+    scope={{ options: pg.options.value, labelFor: optionLabel }}
     stage={{ minWidth: CHIP_STAGE_MIN_WIDTH }}
     bind:stageWidth={pg.stageWidth}
 

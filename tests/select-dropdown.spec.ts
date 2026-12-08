@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
+import { replaceSnippet, showCodeToggle, showcaseDemo, showcaseProps, snippetEditor, snippetError } from './helpers'
 
 // SelectDropdown is the one showcase page whose layout is driven by the shared
 // `ShowcasePage` header (code toggle beside the title) and a borderless section
@@ -216,4 +216,47 @@ test('showcase: double-clicking the filterable SelectDropdown selects the whole 
   // The typed replacement committed as the new value (the input's own text is
   // not part of the demo's innerText).
   await expect(demo).toContainText('value: one')
+})
+
+test('showcase: the props table Value column keeps its controls out of the Note column on a phone', async ({ page }) => {
+  // A phone narrows the props table to its floor, where the Value column used
+  // to be thinner than a select trigger (`min-width: 7rem`) plus its apply eye.
+  // A fixed-layout cell does not clip, so the controls painted over the Note
+  // column instead of wrapping.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/components/select-dropdown')
+  await page.waitForLoadState('networkidle')
+
+  const props = showcaseProps(page)
+  const note = props.getByText('Panel edge anchored to the trigger.')
+  const trigger = props.getByRole('combobox', { name: 'align value' })
+  const eye = props.getByRole('button', { name: 'Apply align' })
+  const clear = props.getByRole('button', { name: 'Clear activeValue' })
+  await expect(trigger).toBeVisible()
+  await expect(eye).toBeVisible()
+  await expect(clear).toBeVisible()
+
+  const [noteBox, triggerBox, eyeBox, inputBox, clearBox] = await Promise.all([
+    note.boundingBox(),
+    trigger.boundingBox(),
+    eye.boundingBox(),
+    props.getByRole('textbox', { name: 'activeValue value' }).boundingBox(),
+    clear.boundingBox(),
+  ])
+  // The Note cell's text starts at its column edge (the docs cell has no left
+  // padding), so a control's right edge must not cross it.
+  for (const box of [triggerBox, eyeBox]) {
+    expect(box).not.toBeNull()
+    expect(box!.x + box!.width).toBeLessThanOrEqual(noteBox!.x + 0.5)
+  }
+  // The text editor keeps enough width to show its value beside the inside
+  // clear, instead of collapsing to a character or two.
+  expect(inputBox).not.toBeNull()
+  expect(inputBox!.width).toBeGreaterThanOrEqual(90)
+  // The in-field cross keeps the desktop box and inset on a phone as well; the
+  // control has no phone-only floor, so the glyph never drifts from the field's
+  // right edge.
+  expect(clearBox).not.toBeNull()
+  expect(clearBox!.width).toBeCloseTo(16, 0)
+  expect(inputBox!.x + inputBox!.width - (clearBox!.x + clearBox!.width)).toBeCloseTo(9, 0)
 })

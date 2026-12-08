@@ -314,17 +314,3 @@
     {/if}
   </div>
 {/if}
-
-<style>
-  /* 16px on touch pointers so iOS Safari does not auto-zoom on focus, matching
-     the guard on TextInput's field; it covers the display label too, so the
-     label keeps the field's rendered size (the edit field carries the same
-     guard inside TextInput). Plain scoped CSS on purpose: a stacked Tailwind
-     variant inside a class expression never reaches the scanner, so it would
-     silently not exist. */
-  @media (pointer: coarse) {
-    button {
-      font-size: 1rem;
-    }
-  }
-</style>

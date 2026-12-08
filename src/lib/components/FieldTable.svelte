@@ -211,13 +211,16 @@
   // Column shares of the table width. Both split tables (fixed header band
   // and scrolling body) render the same colgroup, so identical shares keep
   // their columns aligned regardless of content. Shares are rebased to 100
-  // when the Value column is absent.
+  // when the Value column is absent. The Value share reserves room for its
+  // widest control — a select trigger (`min-width: 7rem`), its clear cross,
+  // and the apply eye — at the table's 40rem floor; a fixed-layout cell does
+  // not clip, so an under-sized column paints over the Note column.
   const columnShares: Record<string, string> = {
     name: '16%',
-    type: '24%',
-    default: '15%',
-    value: '17%',
-    note: '28%',
+    type: '18%',
+    default: '12%',
+    value: '28%',
+    note: '26%',
   }
 
   const columns: DataTableColumn<FieldConfig>[] = $derived.by(() => {
@@ -443,7 +446,10 @@
     {/if}
   {:else if field.editor === 'enum' || field.editor === 'size'}
     {#if field.toggle}
-      <div class="flex items-center" style={`gap:${fieldMetrics.gap}px`}>
+      <!-- A select trigger carries its own `min-width`, so this row wraps the
+        eye under the select when a narrow cell (a phone, or a visible clear
+        cross) leaves no room, instead of painting it over the Note column. -->
+      <div class="flex flex-wrap items-center" style={`gap:${fieldMetrics.gap}px`}>
         {@render enumEditor(field)}
         {@render applyEye(field)}
       </div>
@@ -484,7 +490,7 @@
   rowId={field => field.name}
   columns={columns}
   showSearch={false}
-  tableClassName="min-w-[36rem]"
+  tableClassName="min-w-[40rem]"
   bordered={false}
   {size}
   bodyScroll

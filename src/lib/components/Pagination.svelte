@@ -55,6 +55,11 @@
   const resolvedPaginationLabel = $derived(labels?.nav ?? i18n.t('pagination.label'))
 
   const PAGE_JUMP_DELTA = 2
+  // The page-size picker sits at the bottom edge of the page, so its phone sheet
+  // follows the common mobile-layout breakpoint (`sm`, 40rem) instead of the
+  // narrower shared phone token; a viewport that still shows a mobile bottom bar
+  // gets the sheet rather than a popover squeezed against the footer.
+  const PAGE_SIZE_SHEET_MAX = '39.999rem'
 
   // Continuous chrome: every metric is a fixed ratio of the size dimension
   // (calibrated at the md default), so numeric sizes scale smoothly instead
@@ -288,6 +293,8 @@
           buttonLabel={String(pageSize)}
           activeValue={String(pageSize)}
           ariaLabel={resolvedPageSizeLabel}
+          phoneSheetTitle={resolvedPageSizeLabel}
+          phoneSheetMax={PAGE_SIZE_SHEET_MAX}
           {size}
           options={pageSizeOptions.map(option => ({ value: String(option), label: String(option) }))}
           onSelect={handlePageSizeChange}

@@ -403,7 +403,7 @@
             parentIsArray={Array.isArray(value)} />
         {:else if editValue.key === entry.key && onChange && editable}
           <div class={`${STRUCTURE_ROW_BASE_CLASS} ${leafRowClass || DEFAULT_LEAF_ROW_CLASS}`}>
-            <span class="w-[var(--tree-gutter)] shrink-0 max-phone:w-12"></span>
+            <span class="w-[var(--tree-gutter)] shrink-0"></span>
             <span class="shrink-0 text-slate-300">{entry.key}</span>
             <span class="shrink-0 text-slate-600">:</span>
             <div class="flex-1">
@@ -434,7 +434,7 @@
           </div>
         {:else if editName.key === entry.key && onRenameKey && editable}
           <div class={`${STRUCTURE_ROW_BASE_CLASS} ${leafRowClass || DEFAULT_LEAF_ROW_CLASS}`}>
-            <span class="w-[var(--tree-gutter)] shrink-0 max-phone:w-12"></span>
+            <span class="w-[var(--tree-gutter)] shrink-0"></span>
             <input
               bind:this={editName.input}
               bind:value={editName.text}
@@ -460,7 +460,7 @@
           </div>
         {:else}
           <div class={`${STRUCTURE_ROW_BASE_CLASS} ${leafRowClass || DEFAULT_LEAF_ROW_CLASS}`}>
-            <span class="w-[var(--tree-gutter)] shrink-0 max-phone:w-12"></span>
+            <span class="w-[var(--tree-gutter)] shrink-0"></span>
             {#if onRenameKey && editable}
               <button
                 type="button"

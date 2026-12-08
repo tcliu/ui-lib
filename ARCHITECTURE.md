@@ -170,9 +170,10 @@ byte-identically by the consuming apps through the parity gate's server list.
   does not focus a button), so the arrow keys always drive the listbox instead
   of scrolling the page behind it.
   `SelectDropdown`, `TagInput`, and `AutoComplete` share the panel chrome through
-  `ListboxPanel.svelte` (positioning, option rows, empty row, the `leading`
-  element rendered before the default label, and the `option` snippet for row
-  content). `use-listbox-selection-sync.svelte.ts` keeps a surface's highlight in
+  `ListboxPanel.svelte` (positioning and the `role="listbox"` container), and the
+  panel and the phone sheet render the same rows through `ListboxRows.svelte`
+  (option rows, empty row, the `leading` element rendered before the default
+  label, and the `option` snippet for row content). `use-listbox-selection-sync.svelte.ts` keeps a surface's highlight in
   step with its visible options: reset to the top when the list identity changes
   (or run the surface's own `syncToActive`), then clamp when it shrinks so
   `aria-activedescendant` never dangles.
@@ -362,14 +363,20 @@ of building a parallel control.
   re-declaring them), `FIELD_RATIOS` the
   tunable text ratios a field's `ratios` prop overrides — font, radius, and both
   paddings, with the font taken from `FONT_RATIO` — and `INPUT_RATIOS` the same
-  set plus the line box derived through `INPUT_LEADING`). `text-input-metrics.ts`
+  set plus the line box derived through `INPUT_LEADING`). The field font is the
+  size step's font on every pointer: no coarse-pointer 16px bump, so a field —
+  text, line, clear cross, and gutter — renders identically on desktop and
+  mobile (the iOS focus auto-zoom that the bump would prevent is the accepted
+  trade-off). `text-input-metrics.ts`
   carries the field's independent ratio set: `TEXT_INPUT_RATIOS` spreads
   `FIELD_RATIOS` and `CLEAR_RATIOS` (the clear affordance's trimmed button, its
   reserved slot, and the gutter) and adds the trailer gap, and `TextInput` merges
   a caller's partial `ratios` override over it, with the line box derived from
   `font` and the clear inset from `padX`. A composite that renders the same clear
   cross on its own edge spreads `CLEAR_RATIOS` too (`TAG_INPUT_RATIOS`,
-  `AUTOCOMPLETE_RATIOS`), so one definition sizes every clear cross. Three
+  `AUTOCOMPLETE_RATIOS`), so one definition sizes every clear cross. Every clear
+  cross keeps that size step's box at every pointer and breakpoint (no phone-only
+  floor widens it), so the glyph's inset matches desktop. Three
   helpers own the shared derivation and forwarding so no component repeats them:
   `resolveClearMetrics` resolves the button, slot, gutter, and the padX-derived
   inset for a control's own clear cross;
@@ -465,8 +472,8 @@ of building a parallel control.
   as a sibling (`outside`, chosen automatically when a `trailing` adornment
   already owns that edge; override with `clearPlacement`), and the field reserves
   a size-scaled gutter so text never runs under the inside button. The outside
-  row reserves a matching slot while empty — the cross's own box (`--clear-box`
-  plus its touch floor) — so the input keeps the same width empty and filled.
+  row reserves a matching slot while empty — the cross's own box (`--clear-box`)
+  — so the input keeps the same width empty and filled.
   A multi-row field (`TextArea`) keeps the same clear affordance but anchors its
   cross to the first line, not the field's height, so growing or resizing the
   field never moves it.
@@ -542,7 +549,9 @@ of building a parallel control.
   a bordered icon-only box (`icon + 2·iconPad`) is the same height as a text
   button's (`line + 2·padY`) and never goes stale when `padY`/`line` are tuned;
   the icon-only shape also floors its box at the text line height, so the
-  paddingless `ghost` glyph matches the ghost text row too. An interrelated
+  paddingless `ghost` glyph matches the ghost text row too. The box is the size
+  step's on every pointer and breakpoint — no phone-only 44px floor — so an
+  icon-only control renders the same on desktop and mobile. An interrelated
   metric is derived from its base rather than tuned beside it: `TextInput`'s
   in-field clear cross sits at `padX` (`--clear-inset`), so retuning the field
   padding carries the cross with it instead of shifting it by a constant
@@ -661,6 +670,12 @@ of building a parallel control.
   `AutoComplete`, and `Menu` sit on the shared listbox interaction core (Key
   patterns, Shared listbox interactions); `SelectDropdown` derives its trigger
   label from the committed value (options are bare strings or `{ value, label? }`).
+  A `phoneSheetTitle` opts a select into the same phone bottom sheet as `Menu`
+  (`PhoneSheet`), so `Pagination`'s page-size picker presents as a titled sheet
+  on phones while a compact select keeps its anchored popover. The select
+  defaults its cutoff to `PHONE_SHEET_MAX`; `phoneSheetMax` widens it when the
+  host layout switches to mobile later, as `Pagination` does for its
+  bottom-edge picker.
 - **AutoComplete** — a free-text field composing `TextInput` + `useListbox` +
   `ListboxPanel`: picking an option writes its label to the bindable `value` and
   reports the option's `value` via `onSelect`, filtering through
@@ -679,7 +694,7 @@ of building a parallel control.
   `triggerClass` never restates the trigger's padding or variant. The panel is a
   `role="menu"` listbox over the shared interaction core, with rows taking
   focus (unlike the never-focused listbox rows) and the phone sheet as the
-  narrow-viewport presentation (`MenuSheet` is that sheet).
+  narrow-viewport presentation (`PhoneSheet` is that sheet).
 - **TagInput** — models `string[]` and colours tags from the shared chip color
   tokens in a built-in per-tag palette (override with `palette` or `chipClass`,
   whose function form overrides per tag and owns the whole chip class string,
@@ -1110,7 +1125,12 @@ A page composes shared pieces from `src/app/showcase/`:
   pages render it bare with no wrapper. Both tables share declared column
   widths, keeping them aligned; the body flexes into the leftover height.
   `bordered={false}` keeps it borderless on the page canvas, and long
-  name/type tokens wrap instead of spilling into the next column. It
+  name/type tokens wrap instead of spilling into the next column. Its column
+  shares reserve 28% of the table's 40rem floor for the Value column, enough
+  for a select trigger (`min-width: 7rem`), its clear cross, and the apply eye;
+  an enum/size toggle row wraps the eye under the select when a narrow cell has
+  no room (a phone, or a visible clear cross), because a fixed-layout cell does
+  not clip and would otherwise paint the controls over the Note column. It
   renders each row's Value cell from its `editor`
   (`text` → `TextInput`, `textarea` → `TextArea`, `number` → `NumberInput`,
   `enum`/`size` → `SelectDropdown`, `boolean` → `Checkbox`, `options-json`/

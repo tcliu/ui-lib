@@ -16,7 +16,7 @@
   import { PHONE_SHEET_QUERY, type DropdownPanelProps } from '#lib/dropdown-chrome.js'
   import type { SizeInput } from '#lib/size-scale.js'
   import Button from './Button.svelte'
-  import MenuSheet from './MenuSheet.svelte'
+  import PhoneSheet from './PhoneSheet.svelte'
 
   interface MenuBaseProps extends DropdownPanelProps {
     items: T[]
@@ -310,11 +310,11 @@
   {@render triggerButton()}
   {#if open}
     {#if usePhoneSheet}
-      <MenuSheet
+      <PhoneSheet
         {containerRef}
         bind:overlayRef
         bind:dialogRef
-        {menuId}
+        panelId={menuId}
         {sheetTitleId}
         {ariaLabel}
         {phoneSheetTitle}

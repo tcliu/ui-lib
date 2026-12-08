@@ -64,3 +64,16 @@ test('showcase: the TextInput trailer cell adds content outside the field', asyn
   await expect(dialog).toHaveCount(0)
   await expect(demo.getByText('USD')).toBeVisible()
 })
+
+test.describe('touch pointers', () => {
+  // `hasTouch` makes Chromium report `pointer: coarse`. The field used to bump
+  // its own font to 16px there, so a phone rendered larger text and a smaller
+  // clear cross than desktop; both now keep the size step's font.
+  test.use({ hasTouch: true, viewport: { width: 640, height: 900 } })
+
+  test('showcase: a text field keeps its desktop font on a touch pointer', async ({ page }) => {
+    await page.goto('/components/text-input')
+    await page.waitForLoadState('networkidle')
+    await expect(showcaseDemo(page).getByRole('textbox', { name: 'Apply' })).toHaveCSS('font-size', '14px')
+  })
+})

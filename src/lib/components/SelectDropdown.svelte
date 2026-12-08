@@ -1,17 +1,19 @@
 <script lang="ts">
-  import { flushSync, tick, type Snippet } from 'svelte'
+  import { flushSync, onMount, tick, type Snippet } from 'svelte'
   import { useListbox } from '#lib/actions/use-listbox.svelte.js'
   import { useListboxSelectionSync } from '#lib/actions/use-listbox-selection-sync.svelte.js'
   import { normalizeOptions, optionLabel } from '#lib/actions/option-index.js'
   import { handleListboxNavKey } from '#lib/actions/listbox-keynav.js'
   import Button from '#lib/components/Button.svelte'
   import ListboxPanel from '#lib/components/ListboxPanel.svelte'
+  import ListboxRows from '#lib/components/ListboxRows.svelte'
+  import PhoneSheet from '#lib/components/PhoneSheet.svelte'
   import TextInput from '#lib/components/TextInput.svelte'
   import { useCaretAtEnd } from './use-caret-at-end.svelte'
   import { useSelectFilter } from './use-select-filter.svelte'
   import ChevronDownIcon from '#lib/icons/ChevronDownIcon.svelte'
   import CloseIcon from '#lib/icons/CloseIcon.svelte'
-  import type { DropdownPanelProps } from '#lib/dropdown-chrome.js'
+  import { PHONE_SHEET_MAX, type DropdownPanelProps } from '#lib/dropdown-chrome.js'
   import { ICON_RATIO, type SizeInput } from '#lib/size-scale.js'
   import {
     DEFAULT_PANEL_CLASS,
@@ -55,6 +57,13 @@
     // existing callers are unchanged.
     allowCustomValue?: boolean
     size?: SizeInput
+    // A sheet title opts into the phone bottom-sheet presentation; omitted, the
+    // list keeps its anchored popover at every width.
+    phoneSheetTitle?: string
+    // Viewport cutoff for the phone sheet, as a CSS length. Defaults to the
+    // shared phone breakpoint; a surface whose app switches to its mobile layout
+    // at a wider breakpoint passes that width so the sheet and the layout agree.
+    phoneSheetMax?: string
     // Partial override of the trigger's metric ratios (font, both paddings, the
     // chevron's own gutter, min-width, gap, and icon slot); omitted keys keep
     // the shared defaults. The line box follows `font`.
@@ -97,6 +106,8 @@
     allowCustomValue = false,
     onSelect,
     size = 'md',
+    phoneSheetTitle,
+    phoneSheetMax = PHONE_SHEET_MAX,
     ratios,
     variant = 'bordered',
     hideOutline = false,
@@ -224,6 +235,43 @@
   let inputRef = $state<HTMLInputElement | null>(null)
   let controlRef = $state<HTMLButtonElement | null>(null)
   let panelRef = $state<HTMLDivElement | null>(null)
+  let overlayRef = $state<HTMLDivElement | null>(null)
+  let sheetDialogRef = $state<HTMLDivElement | null>(null)
+  let isPhoneViewport = $state(false)
+  let drag = $state<{ offset: number; active: boolean }>({ offset: 0, active: false })
+  let reduceMotion = $state(false)
+  const sheetTitleId = `${panelId}-title`
+  // The phone sheet is opt-in per surface: only a surface that supplies a title
+  // presents as a bottom sheet, so a compact select in a table row keeps its
+  // anchored popover.
+  const usePhoneSheet = $derived(phoneSheetTitle !== undefined && isPhoneViewport)
+  const sheetCloseLabel = $derived(i18n.t('common.close'))
+  const sheetTransition = $derived(drag.active || reduceMotion ? 'none' : undefined)
+  const sheetDrag = $derived({ offset: drag.offset, active: drag.active, transition: sheetTransition })
+
+  // isPhoneViewport only resolves via matchMedia after mount, so phones first
+  // paint the popover branch before swapping to the sheet — the same accepted
+  // flash as `Menu`, with no SSR viewport guess.
+  onMount(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return
+    const viewportQuery = window.matchMedia(`(max-width: ${phoneSheetMax})`)
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const syncViewport = () => {
+      isPhoneViewport = viewportQuery.matches
+    }
+    const syncMotion = () => {
+      reduceMotion = motionQuery.matches
+    }
+    syncViewport()
+    syncMotion()
+    viewportQuery.addEventListener('change', syncViewport)
+    motionQuery.addEventListener('change', syncMotion)
+    return () => {
+      viewportQuery.removeEventListener('change', syncViewport)
+      motionQuery.removeEventListener('change', syncMotion)
+    }
+  })
+
   // Option elements by index, registered by the shared panel so the listbox
   // core can reveal the active row (never queried from the DOM).
   let optionEls = $state<(HTMLElement | null)[]>([])
@@ -402,21 +450,21 @@
     void tick().then(() => (inputRef ?? controlRef)?.focus())
   }
 
-  // Shared commit tail: close the panel and hand focus back to the filterable
-  // input (the option never receives focus, so the input keeps the caret).
+  // Shared commit/dismiss tail: close the panel and hand focus back to the
+  // control. The option never receives focus (aria-activedescendant), so the
+  // input keeps (or regains) the caret; a phone-sheet dismissal (backdrop,
+  // close button, drag) also returns focus to the trigger.
   async function closeAndRestoreFocus(): Promise<void> {
     close()
-    // Always restore focus for a filterable control: the option never receives
-    // focus (aria-activedescendant), so the input keeps (or regains) the caret.
-    if (filterable && inputRef !== null) {
-      suppressOpenOnFocus = true
-      await tick()
-      inputRef?.focus()
-      // `focus()` is a no-op when the input already holds focus, so no focus
-      // event consumes the guard; clear it either way or the next real focus
-      // would be swallowed and the panel would not reopen.
-      suppressOpenOnFocus = false
-    }
+    const restore = inputRef ?? controlRef
+    if (!restore) return
+    if (filterable) suppressOpenOnFocus = true
+    await tick()
+    restore.focus()
+    // `focus()` is a no-op when the control already holds focus, so no focus
+    // event consumes the guard; clear it either way or the next real focus
+    // would be swallowed and the panel would not reopen.
+    suppressOpenOnFocus = false
   }
 
   async function select(value: string) {
@@ -559,7 +607,8 @@
     options: () => filteredOptions,
     optionLabel: option => option.label,
     getContainer: () => containerRef,
-    getPanel: () => panelRef,
+    getPanel: () => (usePhoneSheet ? overlayRef : panelRef),
+    getFocusOutPanel: () => (usePhoneSheet ? sheetDialogRef : panelRef),
     getOptionEl: index => optionEls[index],
     typeahead: true,
     onOutsideClick: close,
@@ -570,7 +619,11 @@
       close()
       blurControl()
     },
-    onScrollClose: close,
+    onScrollClose: () => {
+      // The phone sheet is an overlay, not an anchored panel; keep it open
+      // until an explicit dismissal.
+      if (!usePhoneSheet) close()
+    },
   })
 
   // Reset the highlight to the top of the visible list whenever it changes
@@ -671,13 +724,9 @@
   {:else}
     {@render triggerControl()}
   {/if}
-  {#if open}
-    <ListboxPanel
-      bind:panelEl={panelRef}
-      id={panelId}
-      {ariaLabel}
-      panelClass={`fixed top-0 left-0 z-40 will-change-transform ${resolvedPanelClass}`}
-      panelStyle={style}
+  {#snippet sheetOptions()}
+    <ListboxRows
+      idPrefix={panelId}
       optionRowClass={resolvedOptionRowClass}
       optionRowStyle={resolvedOptionRowStyle}
       options={filteredOptions}
@@ -688,10 +737,6 @@
         if (listbox.selection.peek() !== index) listbox.selection.set(index)
       }}
       {setOptionEl}
-      getTrigger={() => containerRef}
-      getOpen={() => open}
-      {align}
-      {autoPlace}
       {emptyLabel}
       emptyRowClass={resolvedEmptyRowClass}
       emptyRowStyle={resolvedEmptyRowStyle}
@@ -699,5 +744,55 @@
       idleClass="text-slate-300"
       labelOf={option => option.label}
       matchParts={option => labelParts(option.label)} />
+  {/snippet}
+  {#if open}
+    {#if usePhoneSheet}
+      <PhoneSheet
+        {containerRef}
+        bind:overlayRef
+        bind:dialogRef={sheetDialogRef}
+        {panelId}
+        {sheetTitleId}
+        ariaLabel={ariaLabel ?? phoneSheetTitle ?? resolvedButtonLabel}
+        panelRole="listbox"
+        {phoneSheetTitle}
+        {sheetCloseLabel}
+        drag={sheetDrag}
+        onClose={() => void closeAndRestoreFocus()}
+        onDragUpdate={(offset, active) => {
+          drag = { offset, active }
+        }}
+        onPanelKeydown={handleControlKeydown}
+        onFocusOut={listbox.handleFocusOut}
+        options={sheetOptions} />
+    {:else}
+      <ListboxPanel
+        bind:panelEl={panelRef}
+        id={panelId}
+        {ariaLabel}
+        panelClass={`fixed top-0 left-0 z-40 will-change-transform ${resolvedPanelClass}`}
+        panelStyle={style}
+        optionRowClass={resolvedOptionRowClass}
+        optionRowStyle={resolvedOptionRowStyle}
+        options={filteredOptions}
+        highlightFlags={listbox.highlight.flags}
+        isActive={option => option.value === activeValue}
+        onSelect={option => void select(option.value)}
+        onActivate={index => {
+          if (listbox.selection.peek() !== index) listbox.selection.set(index)
+        }}
+        {setOptionEl}
+        getTrigger={() => containerRef}
+        getOpen={() => open}
+        {align}
+        {autoPlace}
+        {emptyLabel}
+        emptyRowClass={resolvedEmptyRowClass}
+        emptyRowStyle={resolvedEmptyRowStyle}
+        activeClass="bg-slate-800 text-cyan-200"
+        idleClass="text-slate-300"
+        labelOf={option => option.label}
+        matchParts={option => labelParts(option.label)} />
+    {/if}
   {/if}
 </div>

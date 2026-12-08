@@ -135,11 +135,10 @@ describe('TextInput clearable', () => {
     const rowFilled = target.querySelector(':scope > span')!
     expect(clearEl()).toBeDefined()
     expect(rowFilled.children.length).toBe(rowEmpty.children.length)
-    // The spacer and the cross reserve the same box (`--clear-box`, plus the
-    // button's touch floor), which is what keeps the input's width fixed.
+    // The spacer and the cross reserve the same box (`--clear-box`), which is
+    // what keeps the input's width fixed.
     expect(spacer!.className).toContain('w-[var(--clear-box)]')
     expect(spacer!.className).toContain('h-[var(--clear-box)]')
-    expect(spacer!.className).toContain('max-phone:w-11')
     expect(clearEl()!.className).toContain('size-[var(--clear-box)]')
     expect(clearEl()!.style.getPropertyValue('--btn-icon')).toBe('10px')
   })

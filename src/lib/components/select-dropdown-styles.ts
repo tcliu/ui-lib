@@ -88,5 +88,5 @@ export const TRIGGER_NO_OUTLINE = `${TRIGGER_LAYOUT} bg-slate-950 text-slate-100
 // shared embedded text field.
 export const TRIGGER_EMBEDDED = `${TRIGGER_LAYOUT} bg-transparent`
 export const OPTION_BASE =
-  'flex w-full cursor-pointer items-center justify-between gap-[var(--sel-option-gap,0.5rem)] rounded-[var(--sel-option-radius,0.375rem)] text-left outline-none transition-none max-phone:min-h-11'
+  'flex w-full cursor-pointer items-center justify-between gap-[var(--sel-option-gap,0.5rem)] rounded-[var(--sel-option-radius,0.375rem)] text-left outline-none transition-none'
 export const EMPTY_BASE = 'text-slate-400'

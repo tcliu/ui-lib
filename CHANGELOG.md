@@ -7,6 +7,18 @@ version has one section, newest first; the format follows
 
 ## [0.4.9] - 2026-12-04
 
+### Added
+
+- `ArrowUpIcon`, `ArrowDownIcon`, `ArrowLeftIcon`, and `ArrowRightIcon` add the
+  set's shaft-and-head direction marks for reordering and navigation; the Icons
+  index and snippet playground list them with the set.
+- `SelectDropdown` accepts `phoneSheetTitle` to present its list as a titled
+  phone bottom sheet (and `phoneSheetMax` to widen the cutoff when the host
+  layout stays mobile past the shared phone breakpoint), and `Pagination` uses
+  it so the page-size picker opens as a sheet through the mobile layout's
+  breakpoint instead of a narrow popover; the sheet and the anchored panel share
+  their option rows through `ListboxRows`.
+
 ### Fixed
 
 - `colorThemeExtensions` follows the widened theme roster: `graphite` and

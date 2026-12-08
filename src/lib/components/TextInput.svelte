@@ -288,7 +288,7 @@
     {:else if outsideField}
       <span
         aria-hidden="true"
-        class="h-[var(--clear-box)] w-[var(--clear-box)] shrink-0 max-phone:h-11 max-phone:w-11"></span>
+        class="h-[var(--clear-box)] w-[var(--clear-box)] shrink-0"></span>
     {/if}
     {#if copyFieldValue}
       <CopyButton value={value} {size} />
@@ -298,14 +298,3 @@
 {:else}
   {@render field()}
 {/if}
-
-<style>
-  /* 16px on touch pointers so iOS Safari does not auto-zoom on focus. Plain
-     scoped CSS on purpose: a stacked Tailwind variant inside a class
-     expression never reaches the scanner, so it would silently not exist. */
-  @media (pointer: coarse) {
-    input {
-      font-size: 1rem;
-    }
-  }
-</style>

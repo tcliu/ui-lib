@@ -513,7 +513,7 @@
     {:else}
       <span
         aria-hidden="true"
-        class="h-[var(--clear-box)] w-[var(--clear-box)] shrink-0 max-phone:h-11 max-phone:w-11"
+        class="h-[var(--clear-box)] w-[var(--clear-box)] shrink-0"
         style="margin-top:calc(var(--tag-pad-y) + 1px)"></span>
     {/if}
   </div>
@@ -537,7 +537,7 @@
     id={listboxId}
     ariaLabel={i18n.t('tagInput.suggestions')}
     panelClass={DEFAULT_CHIP_PANEL_CLASS}
-    optionRowClass="flex w-full cursor-pointer items-center gap-[var(--tag-option-gap)] rounded-[var(--tag-option-radius)] px-[var(--tag-pad-x)] py-[var(--tag-pad-y)] text-left text-[length:var(--tag-font)] leading-[var(--tag-line)] transition-none outline-none max-phone:min-h-11"
+    optionRowClass="flex w-full cursor-pointer items-center gap-[var(--tag-option-gap)] rounded-[var(--tag-option-radius)] px-[var(--tag-pad-x)] py-[var(--tag-pad-y)] text-left text-[length:var(--tag-font)] leading-[var(--tag-line)] transition-none outline-none"
     panelStyle={style}
     optionRowStyle={style}
     options={suggestions}

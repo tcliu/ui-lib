@@ -8,9 +8,12 @@
     containerRef: HTMLElement | null
     overlayRef: HTMLElement | null
     dialogRef: HTMLElement | null
-    menuId: string
+    panelId: string
     sheetTitleId: string
     ariaLabel: string
+    // Role of the scrolling panel inside the sheet. Menus expose `menu`; the
+    // listbox surfaces (a select's phone presentation) expose `listbox`.
+    panelRole?: 'menu' | 'listbox'
     phoneSheetTitle: string | undefined
     sheetCloseLabel: string
     drag: { offset: number; active: boolean; transition?: string }
@@ -25,9 +28,10 @@
     containerRef,
     overlayRef = $bindable(),
     dialogRef = $bindable(),
-    menuId,
+    panelId,
     sheetTitleId,
     ariaLabel,
+    panelRole = 'menu',
     phoneSheetTitle,
     sheetCloseLabel,
     drag,
@@ -58,7 +62,7 @@
     style:transition={drag.transition}
     style:animation={drag.active ? 'none' : undefined}
     style:will-change={drag.active ? 'transform' : undefined}
-    class="menu-sheet-enter relative flex max-h-[min(75dvh,32rem)] w-full flex-col overflow-hidden rounded-t-2xl border border-x-0 border-b-0 border-slate-800 bg-slate-900/95 shadow-2xl shadow-slate-950/60 backdrop-blur transition-transform duration-200 ease-out motion-reduce:transition-none">
+    class="phone-sheet-enter relative flex max-h-[min(75dvh,32rem)] w-full flex-col overflow-hidden rounded-t-2xl border border-x-0 border-b-0 border-slate-800 bg-slate-900/95 shadow-2xl shadow-slate-950/60 backdrop-blur transition-transform duration-200 ease-out motion-reduce:transition-none">
     <div
       class="relative flex flex-none cursor-grab touch-pan-x items-start justify-between gap-3 border-b border-slate-800 px-4 pt-4 pb-3 active:cursor-grabbing"
       use:dragCloseDown={{
@@ -81,8 +85,8 @@
       </button>
     </div>
     <div
-      id={menuId}
-      role="menu"
+      id={panelId}
+      role={panelRole}
       tabindex="-1"
       aria-label={ariaLabel}
       onkeydown={onPanelKeydown}
@@ -93,7 +97,7 @@
 </div>
 
 <style>
-  @keyframes menu-sheet-up {
+  @keyframes phone-sheet-up {
     from {
       transform: translateY(1.5rem);
       opacity: 0;
@@ -103,11 +107,11 @@
       opacity: 1;
     }
   }
-  .menu-sheet-enter {
-    animation: menu-sheet-up 180ms ease-out;
+  .phone-sheet-enter {
+    animation: phone-sheet-up 180ms ease-out;
   }
   @media (prefers-reduced-motion: reduce) {
-    .menu-sheet-enter {
+    .phone-sheet-enter {
       animation: none;
     }
   }

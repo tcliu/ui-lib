@@ -161,5 +161,6 @@ object in localStorage under `ui-lib:web-settings`.
   paint is correct on mobile and desktop
 - `AppShell` pane presentation derives from one container-measured `floating`
   boolean (768px container breakpoint), never viewport breakpoint classes
-- Overlays clamp to the viewport and flip when crowded; touch targets stay
-  tappable on coarse pointers
+- Overlays clamp to the viewport and flip when crowded; controls keep their
+  desktop box on coarse pointers and at every breakpoint, so mobile and desktop
+  align

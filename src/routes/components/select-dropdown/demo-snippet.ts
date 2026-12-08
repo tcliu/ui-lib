@@ -42,6 +42,8 @@ export interface SelectDropdownSnippetState {
   align: Staged<string>
   autoPlace: Staged<TriState>
   panelClass: Staged<string>
+  phoneSheetTitle: Staged<string>
+  phoneSheetMax: Staged<string>
 }
 
 // Option-JSON parsing, tag-attribute extraction, and script-value reads live in
@@ -49,7 +51,7 @@ export interface SelectDropdownSnippetState {
 // sibling demos reuse them; this builder only emits source.
 
 export function buildSelectDropdownSnippet(state: SelectDropdownSnippetState): string {
-  const { ariaLabel, buttonLabel, value, defaultValue, size, ratios, variant, filterable, allowCustomValue, hideOutline, leading, trailer, buttonClass, controlClass, optionClass, emptyLabel, clearable, clearLabel, align, autoPlace, panelClass } = state
+  const { ariaLabel, buttonLabel, value, defaultValue, size, ratios, variant, filterable, allowCustomValue, hideOutline, leading, trailer, buttonClass, controlClass, optionClass, emptyLabel, clearable, clearLabel, align, autoPlace, panelClass, phoneSheetTitle, phoneSheetMax } = state
   const appliedLeading = applied(leading) ?? ''
   const appliedTrailer = applied(trailer) ?? ''
   const hasSnippets = appliedLeading !== '' || appliedTrailer !== ''
@@ -83,6 +85,8 @@ export function buildSelectDropdownSnippet(state: SelectDropdownSnippetState): s
     ...enumAttrLine('align', align, 'left', indent),
     ...boolAttrLine('autoPlace', autoPlace, 'yes', indent),
     ...textAttrLine('panelClass', panelClass, indent),
+    ...textAttrLine('phoneSheetTitle', phoneSheetTitle, indent),
+    ...textAttrLine('phoneSheetMax', phoneSheetMax, indent),
     `${indent}options={options}`,
     `${indent}onSelect={next => (value = next)}${hasSnippets ? '>' : ' />'}`,
     ...(appliedLeading

@@ -7,6 +7,10 @@ import { escapeAttr } from '#showcase/playground/snippet-build.js'
 import { sizeAttributeFragment } from '#showcase/playground/size-input.js'
 import type { Staged } from '#showcase/playground/staged.js'
 import { VARIANT_LADDERS } from '#lib/icons/icon-variants.js'
+import ArrowDownIcon from '#lib/icons/ArrowDownIcon.svelte'
+import ArrowLeftIcon from '#lib/icons/ArrowLeftIcon.svelte'
+import ArrowRightIcon from '#lib/icons/ArrowRightIcon.svelte'
+import ArrowUpIcon from '#lib/icons/ArrowUpIcon.svelte'
 import AutoRefreshIcon from '#lib/icons/AutoRefreshIcon.svelte'
 import BrowseIcon from '#lib/icons/BrowseIcon.svelte'
 import CalendarIcon from '#lib/icons/CalendarIcon.svelte'
@@ -99,6 +103,10 @@ export interface IconEntry {
 // One entry per glyph; the list covers every `src/lib/icons` component, and the
 // directory-parity spec in `demo-snippet.test.ts` fails when one is missing.
 export const ICON_ENTRIES: IconEntry[] = [
+  { name: 'ArrowDown' },
+  { name: 'ArrowLeft' },
+  { name: 'ArrowRight' },
+  { name: 'ArrowUp' },
   { name: 'AutoRefresh' },
   { name: 'Browse' },
   { name: 'Calendar' },
@@ -214,6 +222,10 @@ export function iconLabel(entry: IconEntry): string {
 // One component per `ICON_ENTRIES.name`; the gallery and its parity test read
 // this single map so a new glyph cannot ship without a component behind it.
 export const ICON_COMPONENTS: Record<string, Component> = {
+  ArrowDown: ArrowDownIcon,
+  ArrowLeft: ArrowLeftIcon,
+  ArrowRight: ArrowRightIcon,
+  ArrowUp: ArrowUpIcon,
   AutoRefresh: AutoRefreshIcon,
   Browse: BrowseIcon,
   Calendar: CalendarIcon,

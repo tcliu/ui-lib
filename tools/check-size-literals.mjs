@@ -28,7 +28,6 @@ const SIZED = /size\??:\s*SizeInput|size\s*=\s*['"]md['"]/
 export const COMPANIONS = {
   'src/lib/components/select-dropdown-styles.ts': [
     { tokens: ['max-h-[min(50vh,20rem)]'], reason: 'panel viewport clamp' },
-    { tokens: ['min-h-11'], reason: 'phone touch target' },
   ],
   'src/lib/components/grid-styles.ts': [],
   'src/lib/components/input-chrome.ts': [],
@@ -50,9 +49,7 @@ export const ALLOWED = {
   'AppShell.svelte': [
     { tokens: ['inset-0'], reason: 'drawer backdrop covers the shell; it carries no control metric' },
   ],
-  'Button.svelte': [
-    { tokens: ['min-h-11', 'min-w-11'], reason: 'phone touch target, constant by design' },
-  ],
+  'Button.svelte': [],
   'ColumnChooser.svelte': [
     { tokens: ['max-h-[50dvh]'], reason: 'viewport clamp on the floating panel' },
   ],
@@ -72,7 +69,7 @@ export const ALLOWED = {
       tokens: ['gap-3', 'gap-4', 'rounded-md', 'px-3', 'py-2', 'text-xs'],
       reason: 'props-table editor dialog chrome, not the table rows',
     },
-    { tokens: ['min-w-[36rem]'], reason: 'props-table column floor; narrower would overflow' },
+    { tokens: ['min-w-[40rem]'], reason: 'props-table column floor; the Value column needs the width for a select trigger, its clear cross, and the eye' },
     { tokens: ['h-96'], reason: 'code editor dialog height' },
   ],
   'LazyCodeEditor.svelte': [
@@ -85,7 +82,7 @@ export const ALLOWED = {
     },
     { tokens: ['min-h-11'], reason: 'phone touch target on the sheet row' },
   ],
-  'NumberInput.svelte': [{ tokens: ['min-h-6'], reason: 'coarse-pointer stepper floor' }],
+  'NumberInput.svelte': [],
   'StructureNode.svelte': [
     {
       tokens: ['gap-3', 'rounded-md', 'px-3', 'py-2', 'text-xs'],
@@ -93,7 +90,6 @@ export const ALLOWED = {
     },
     { tokens: ['h-96'], reason: 'inline editor height' },
     { tokens: ['min-w-[2ch]'], reason: 'font-relative floor, so it scales with the text' },
-    { tokens: ['w-12'], reason: 'phone gutter override' },
   ],
   'Tabs.svelte': [
     {
@@ -105,9 +101,9 @@ export const ALLOWED = {
       reason: 'strip keeps its single-line width so the toolbar wraps; layout, not a control metric',
     },
   ],
-  'TagInput.svelte': [{ tokens: ['h-11', 'min-h-11', 'w-11'], reason: 'phone touch target' }],
-  'TextArea.svelte': [{ tokens: ['h-11', 'w-11'], reason: 'phone touch target' }],
-  'TextInput.svelte': [{ tokens: ['h-11', 'w-11'], reason: 'phone touch target' }],
+  'TagInput.svelte': [],
+  'TextArea.svelte': [],
+  'TextInput.svelte': [],
   'Toast.svelte': [
     {
       tokens: ['top-4', 'right-4', 'bottom-4', 'inset-x-4', 'w-96'],

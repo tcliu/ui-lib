@@ -128,6 +128,9 @@ Project-specific development conventions for the UI Library web app.
   Its `size` scales cell text, padding, the selection count, and the table's own
   column floors; `dense` is its own ratio set, not a multiplier of the normal
   cell.
+- `FieldTable`'s Value column keeps room for a select trigger, its clear cross,
+  and the apply eye at the table's minimum width; an enum/size toggle row wraps
+  its eye under the select rather than spilling into the Note column.
 - Sticky columns are `DataTable`'s per-column `sticky: 'left' | 'right'`; the
   selection column pins with the left run, never a second table. Pinned headers
   outrank the sticky header band and pinned body cells keep an opaque base under
@@ -335,11 +338,17 @@ Project-specific development conventions for the UI Library web app.
 - Use the fewest elements: put borders and spacing on existing elements instead of adding `hr`/`div` wrappers, and merge a single-child wrapper into its parent.
 - Keep responsive layout decisions in CSS (no JS `matchMedia` for initial
   layout) so the first paint is correct on mobile and desktop.
+- A text-like field keeps its size step's font on touch as well as desktop: no
+  coarse-pointer 16px bump, so the field — text, line, clear cross, and gutter —
+  renders identically on both (iOS focus auto-zoom is the accepted trade-off).
+- Controls keep their desktop box on touch and at every breakpoint: no phone-only
+  floors on icon-only `Button`s, option rows, the `StructureTree` action gutter,
+  or clear slots, so mobile and desktop align.
 - Keep focusable controls keyboard reachable with explicit focus styles and accessible names; keep non-interactive scroll wrappers out of the tab order (`tabindex="-1"`).
 - `AppShell` fills its container (`h-full`), the app supplying the viewport box (`h-dvh` wrapper); never `min-h-screen`, `overflow-hidden` clipping, or chasing mobile keyboard gaps (see `cross-browser.md`).
 - Icon-only `Button` padding is the same fixed ratio of its size dimension as every other metric; text buttons keep `px`/`py` distinction. Mechanism in `ARCHITECTURE.md`.
 - The `ghost` variant deliberately carries no padding for icons or text, so it stays compact; it is the one variant outside the field-frame height rule, its box being its line rather than a control box.
-- A ghost text button restores breathing room through `className`; a ghost on a touch surface still owes the mobile target (`~/.agents/references/responsive-design.md`).
+- A ghost text button restores breathing room through `className`; its box stays the shared size step on touch too.
 - `ConfirmDialog` routes dismiss affordances to `onCancel` when passed; a discard confirm passes `confirmOnDismiss` so Escape/overlay/close perform the confirm, while destructive confirms keep the safe cancel.
 - A dialog's action row sits `gap-4` below its scrolling body (the panel's own header-to-body gap), never flush against it.
 
@@ -368,7 +377,7 @@ Project-specific development conventions for the UI Library web app.
 - Follow `~/.agents/references/js-ts.md` for module design (coherent responsibility, one-way dependency flow, domain helpers split from presentation).
 - Follow `~/.agents/references/tailwind.md` for literal utility classes and attribute-driven palette remapping.
 - Follow `~/.agents/references/accessibility.md` for focus management, keyboard access, labels, and reduced motion.
-- Follow `~/.agents/references/responsive-design.md` for breakpoints, touch targets, and overlay drawers.
+- Follow `~/.agents/references/responsive-design.md` for breakpoints and overlay drawers; this project keeps desktop control boxes on touch, overriding the 44px phone floors.
 - Follow `~/.agents/references/portals.md` for portal and overlay positioning, viewport clamping, and flip-when-crowded placement.
 - Follow `~/.agents/references/ui-patterns.md` for dialogs, form dialogs, icons, comboboxes, and the two-arrow table sort pattern.
 - Follow `~/.agents/references/svelte-i18n.md` for the locale store, the message-key tree, and label resolution.

@@ -19,9 +19,10 @@ export interface DropdownPanelProps extends DropdownPositionProps {
 }
 
 /**
- * Phone-sheet viewport cutoff shared by `Menu` bottom sheets and the
- * `SelectDropdown` phone row-height variant (single shared value: keep the
- * `max-[…]` class in `SelectDropdown` on `PHONE_SHEET_MAX`).
+ * Default phone-sheet viewport cutoff shared by `Menu` bottom sheets, the
+ * `SelectDropdown` phone row-height variant, and an opt-in select sheet
+ * (`SelectDropdown` defaults its `phoneSheetMax` to this value; a surface whose
+ * layout turns mobile later may pass a wider cutoff).
  * Mirrors `BaseDialog` sheet mode (Tailwind container token `md` = 28rem);
  * keep the two in sync or phone menus and phone dialogs diverge.
  */

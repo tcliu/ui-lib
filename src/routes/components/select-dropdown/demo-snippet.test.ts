@@ -26,6 +26,8 @@ function state(overrides: Partial<SelectDropdownSnippetState> = {}): SelectDropd
     align: staged('', true),
     autoPlace: staged('', true),
     panelClass: staged('', true),
+    phoneSheetTitle: staged('', true),
+    phoneSheetMax: staged('', true),
     ...overrides,
   }
 }
@@ -204,6 +206,25 @@ describe('buildSelectDropdownSnippet', () => {
     expect(off).not.toContain('{#snippet trailer()}')
     expect(off).not.toContain('</SelectDropdown>')
     expect(off).toContain('onSelect={next => (value = next)} />')
+  })
+
+  it('emits the phone sheet props while their eyes are on', () => {
+    const source = buildSelectDropdownSnippet(
+      state({
+        phoneSheetTitle: staged('Page size', true),
+        phoneSheetMax: staged('39.999rem', true),
+      }),
+    )
+    expect(source).toContain('phoneSheetTitle="Page size"')
+    expect(source).toContain('phoneSheetMax="39.999rem"')
+  })
+
+  it('omits the phone sheet props while their eyes are off', () => {
+    const off = buildSelectDropdownSnippet(
+      state({ phoneSheetTitle: staged('Page size'), phoneSheetMax: staged('39.999rem') }),
+    )
+    expect(off).not.toContain('phoneSheetTitle')
+    expect(off).not.toContain('phoneSheetMax')
   })
 
   it('compiles the generated snippet', { timeout: 30000 }, async () => {

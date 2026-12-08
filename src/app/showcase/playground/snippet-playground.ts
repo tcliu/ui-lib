@@ -45,6 +45,10 @@ import TextArea from '#lib/components/TextArea.svelte'
 import TextInput from '#lib/components/TextInput.svelte'
 import Toast from '#lib/components/Toast.svelte'
 import Tooltip from '#lib/components/Tooltip.svelte'
+import ArrowDownIcon from '#lib/icons/ArrowDownIcon.svelte'
+import ArrowLeftIcon from '#lib/icons/ArrowLeftIcon.svelte'
+import ArrowRightIcon from '#lib/icons/ArrowRightIcon.svelte'
+import ArrowUpIcon from '#lib/icons/ArrowUpIcon.svelte'
 import AutoRefreshIcon from '#lib/icons/AutoRefreshIcon.svelte'
 import BrowseIcon from '#lib/icons/BrowseIcon.svelte'
 import CalendarIcon from '#lib/icons/CalendarIcon.svelte'
@@ -186,6 +190,10 @@ const MODULE_REGISTRY: Record<string, unknown> = {
   'ui/TextInput.svelte': { default: TextInput },
   'ui/Toast.svelte': { default: Toast },
   'ui/Tooltip.svelte': { default: Tooltip },
+  'ui/ArrowDownIcon.svelte': { default: ArrowDownIcon },
+  'ui/ArrowLeftIcon.svelte': { default: ArrowLeftIcon },
+  'ui/ArrowRightIcon.svelte': { default: ArrowRightIcon },
+  'ui/ArrowUpIcon.svelte': { default: ArrowUpIcon },
   'ui/AutoRefreshIcon.svelte': { default: AutoRefreshIcon },
   'ui/BrowseIcon.svelte': { default: BrowseIcon },
   'ui/CalendarIcon.svelte': { default: CalendarIcon },

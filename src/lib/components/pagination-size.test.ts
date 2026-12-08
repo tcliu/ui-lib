@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushSync, mount, unmount } from 'svelte'
+import { flushSync, mount, tick, unmount } from 'svelte'
 import Pagination from './Pagination.svelte'
 import { INPUT_LEADING } from './input-chrome'
 import { SELECT_RATIOS } from './select-dropdown-styles'
@@ -134,5 +134,42 @@ describe('Pagination page-size options', () => {
     })
     flushSync()
     expect(openPageSizeOptions()).toEqual(['5', '15', '30'])
+  })
+})
+
+describe('Pagination page-size phone sheet', () => {
+  it('presents the page-size picker as a titled listbox sheet on phones', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 39.999rem)',
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }))
+    instance = mount(Pagination, {
+      target,
+      props: { total: 100, pageSize: 10, currentPage: 1, onPageChange: () => {}, onPageSizeChange: () => {} },
+    })
+    flushSync()
+    await tick()
+    target.querySelector('[aria-label="Page size"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    flushSync()
+
+    const dialog = document.querySelector('[role="dialog"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog?.getAttribute('aria-labelledby')).toBeTruthy()
+    expect(dialog?.textContent).toContain('Page size')
+    // The sheet's scrolling panel is the listbox, with the same option rows.
+    const listbox = dialog?.querySelector('[role="listbox"]')
+    expect(listbox).not.toBeNull()
+    expect([...(listbox?.querySelectorAll('[role="option"]') ?? [])].map(option => option.textContent?.trim())).toEqual([
+      '10',
+      '20',
+      '50',
+      '100',
+    ])
   })
 })

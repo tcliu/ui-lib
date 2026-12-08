@@ -171,7 +171,7 @@ export const BUTTON_METRICS = {
     // the icon-only box floors at the text line height: the bordered padding
     // already fills the row, while a paddingless ghost glyph still matches it.
     const shape = isIconOnly
-      ? `${BOX_BASE} min-h-[var(--btn-line)] min-w-[var(--btn-line)] rounded-[var(--btn-radius)] max-phone:min-h-11 max-phone:min-w-11 before:absolute before:-inset-2 before:content-['']`
+      ? `${BOX_BASE} min-h-[var(--btn-line)] min-w-[var(--btn-line)] rounded-[var(--btn-radius)] before:absolute before:-inset-2 before:content-['']`
       : `${BOX_BASE} text-[length:var(--btn-font)] leading-[var(--btn-line)] rounded-[var(--btn-radius)] before:absolute before:-inset-1.5 before:content-['']`
     const pad =
       variant === 'ghost' ? '' : isIconOnly ? 'p-[var(--btn-icon-pad)]' : 'py-[var(--btn-pad-y)] px-[var(--btn-pad-x)]'

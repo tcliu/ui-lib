@@ -71,6 +71,8 @@
     align: staged('left'),
     autoPlace: staged('yes' as TriState),
     panelClass: staged(''),
+    phoneSheetTitle: staged(''),
+    phoneSheetMax: staged(''),
     trailer: staged('', true),
     stageWidth: SELECT_STAGE_DEFAULT_WIDTH,
   }
@@ -98,6 +100,8 @@
   const demoDefaultValue = $derived(applied(pg.defaultValue) || undefined)
   const demoClearLabel = $derived(applied(pg.clearLabel) || undefined)
   const demoPanelClass = $derived(applied(pg.panelClass) || undefined)
+  const demoPhoneSheetTitle = $derived(applied(pg.phoneSheetTitle) || undefined)
+  const demoPhoneSheetMax = $derived(applied(pg.phoneSheetMax) || undefined)
 
   const alignOptions = [
     { value: 'left', label: 'left' },
@@ -136,6 +140,8 @@
       align: pg.align,
       autoPlace: pg.autoPlace,
       panelClass: pg.panelClass,
+      phoneSheetTitle: pg.phoneSheetTitle,
+      phoneSheetMax: pg.phoneSheetMax,
     }),
   )
 
@@ -184,6 +190,8 @@
       toggle: eyeResetToggle(pg.options, () => (pg.options.value = DEFAULT_OPTIONS)),
     }),
     textField({ name: 'panelClass', type: 'string?', defaultValue: 'built-in', note: 'Replaces the floating panel classes.', clearable: true, ...eye(pg.panelClass) }),
+    textField({ name: 'phoneSheetTitle', type: 'string?', defaultValue: '—', note: 'Opts into a phone bottom sheet with this title; omitted, the list keeps its anchored popover.', clearable: true, ...eye(pg.phoneSheetTitle) }),
+    textField({ name: 'phoneSheetMax', type: 'string?', defaultValue: "'27.999rem'", note: 'Viewport cutoff for the phone sheet; widen it when the surrounding layout switches to its mobile presentation later.', clearable: true, ...eye(pg.phoneSheetMax) }),
     componentRatiosField({
       base: SELECT_RATIOS,
       type: 'SelectRatioOverrides?',
@@ -251,6 +259,8 @@
       align={demoAlign}
       {autoPlace}
       panelClass={demoPanelClass}
+      phoneSheetTitle={demoPhoneSheetTitle}
+      phoneSheetMax={demoPhoneSheetMax}
       trailer={applied(pg.trailer) ? demoTrailer : undefined}
       options={pg.options.value}
       onSelect={next => (pg.value.value = next)} />
