@@ -326,6 +326,7 @@ Project-specific development conventions for the UI Library web app.
 - Wide and container-sensitive demos follow the stage rules in `ARCHITECTURE.md`; a demo frame carries no inline-start or top padding, matching the settings panel's left edge.
 - A stage frame clips with the shared clip margin, never at its edge, so a flush control keeps its focus ring or border.
 - The stage's resize handles stay out of the tab order.
+- A paginated demo keeps its footer on screen at phone widths by capping the table body's scrollport to the leftover viewport height, so the page chrome above it cannot push the footer below the fold.
 
 ## UI behavior
 

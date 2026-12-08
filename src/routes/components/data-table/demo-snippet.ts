@@ -79,8 +79,15 @@ export function parseChooserColumnsJson(
 
 // Stage pane classes: `fillHeight` needs a bounded flex column so the table
 // fills it and its pagination pins to the bottom; otherwise the pane is a plain
-// full-width block.
-export const TABLE_STAGE_PANE = 'w-full'
+// full-width block whose scrollport keeps the component's `70vh` cap. On a
+// phone the title row, related chips, and search row above the table plus the
+// pagination row below leave less than `70vh` for the body, so the default pane
+// caps the scrollport to the leftover viewport height and keeps the footer on
+// screen. The reserve token is that chrome (19rem at 390px, 21rem at 320px,
+// including the wrapped chips and pagination row) with slack for wrapping; the
+// fill pane supplies its own bounded height instead.
+export const TABLE_STAGE_PANE =
+  'w-full max-sm:[&_[data-table-scroll]]:max-h-[calc(100dvh-var(--stage-phone-reserve))]'
 export const TABLE_STAGE_PANE_FILL = 'flex h-[28rem] w-full flex-col'
 
 export interface DemoRow {

@@ -626,3 +626,24 @@ test('showcase: DataTable column filters open from the header and narrow the dem
   await page.locator('[role="group"]').getByRole('button', { name: 'Clear Name' }).click()
   await expect(demo.getByRole('navigation').getByText('75 rows')).toBeVisible()
 })
+
+test('showcase: the pagination footer stays on screen at a phone viewport', async ({ page }) => {
+  // The demo's stage caps its scrollport to the leftover phone viewport height,
+  // so the page chrome above it plus the pagination row cannot push the footer
+  // below the fold while the body keeps its own scrollport.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+
+  const scrollport = demo.locator('[data-table-scroll]').first()
+  await expect
+    .poll(async () => scrollport.evaluate(el => el.scrollHeight > el.clientHeight))
+    .toBe(true)
+
+  const footer = demo.getByRole('navigation', { name: 'Pagination' })
+  await expect(footer).toBeVisible()
+  await expect
+    .poll(async () => footer.evaluate(el => Math.round(el.getBoundingClientRect().bottom)))
+    .toBeLessThanOrEqual(844)
+})

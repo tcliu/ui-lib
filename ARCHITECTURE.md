@@ -1179,9 +1179,14 @@ Show-code builder emits only the demo content, never the frame. A frame that is
 the demo's own subject stays in the snippet: AppShell's self-measuring
 `Resizable` (width and height),
 and the `showHandle={false}` static pane (DataTable, Splitter) whose bounded pane
-is the demo. The `ShowcaseStage` builder emits its stage from the shared literals
-(`resizable-stage.ts`, or the AppShell `SHELL_STAGE_*` constants) so static demo
-and Show-code stay identical.
+is the demo. The DataTable demo's default pane caps the table body's scrollport
+to the leftover phone viewport height (`max-sm`, minus `--stage-phone-reserve`):
+its page chrome above the
+table plus the pagination row leave less than the body's `70vh` default, so the
+footer would otherwise fall below the fold; the fill-height pane supplies its
+own bounded height instead. The `ShowcaseStage` builder emits its stage from the
+shared literals (`resizable-stage.ts`, or the AppShell `SHELL_STAGE_*` constants)
+so static demo and Show-code stay identical.
 
 **Converted-page rows.** Each editable row's editor and its write-back shape are
 declared once as a `SyncableFieldConfig` and the table is derived with
