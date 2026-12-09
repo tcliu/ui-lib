@@ -1,12 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
-
-// Controls rendered inside the demo region, so a route that only renders its
-// shared chrome fails instead of passing vacuously.
-export const DEMO_CONTROLS = 'button, a[href], input, select, textarea, [role="button"], [role="combobox"], [role="tab"]'
-
-// The Spinner demo is purely presentational and renders no interactive
-// control of its own, so it asserts the SVG it renders instead.
-export const PRESENTATIONAL_SLUGS = new Set(['spinner', 'icons'])
+import { expect, type Locator, type Page } from '@playwright/test'
 
 // The showcase shell's own hooks (ShowcasePage.svelte). Anchor every shell
 // locator on these rather than on the element nesting around them, so a layout
@@ -34,6 +26,25 @@ export function showcaseProps(page: Page): Locator {
   return page.locator(SHOWCASE_PROPS)
 }
 
+// A phone-width component picker floats over the page and makes the main column
+// inert; close it before interacting with the demo or props table.
+export async function dismissPicker(page: Page): Promise<void> {
+  const toggle = page.getByRole('button', { name: 'Toggle component picker' })
+  if ((await toggle.getAttribute('aria-expanded')) === 'true') await toggle.click()
+}
+
+// The tabbed showcase layout's Demo/Props switch. It is absent on stacked
+// pages, so a helper call there is a no-op.
+export function showcaseTab(page: Page, name: 'Demo' | 'Snippet' | 'Props' | 'Related'): Locator {
+  return page.getByRole('button', { name, exact: true })
+}
+
+export async function openShowcaseTab(page: Page, name: 'Demo' | 'Snippet' | 'Props' | 'Related'): Promise<void> {
+  const tab = showcaseTab(page, name)
+  if ((await tab.count()) === 0) return
+  if ((await tab.getAttribute('aria-pressed')) !== 'true') await tab.click()
+}
+
 // Title-row code toggle; the shell renders it in the demo block's titlebar.
 export function showCodeToggle(page: Page): Locator {
   return showcaseTitlebar(page).getByRole('button', { name: 'Show code', exact: true })
@@ -41,6 +52,31 @@ export function showCodeToggle(page: Page): Locator {
 
 export function hideCodeToggle(page: Page): Locator {
   return showcaseTitlebar(page).getByRole('button', { name: 'Hide code', exact: true })
+}
+
+// Open the code view on either layout: a tabbed page exposes the Snippet tab
+// in place of the title-row code toggle, while a stacked page keeps the toggle.
+export async function openSnippet(page: Page): Promise<void> {
+  const tab = page.getByRole('button', { name: 'Snippet', exact: true })
+  if ((await tab.count()) > 0) {
+    await openShowcaseTab(page, 'Snippet')
+    return
+  }
+  // A stacked page toggles the same editor: already open, the title row offers
+  // Hide code instead, so the open call is a no-op.
+  if ((await hideCodeToggle(page).count()) > 0) return
+  await showCodeToggle(page).click()
+}
+
+// Leave the code view: a tabbed page returns to Demo, a stacked page hides the
+// editor with the title-row toggle.
+export async function closeSnippet(page: Page): Promise<void> {
+  const tab = page.getByRole('button', { name: 'Snippet', exact: true })
+  if ((await tab.count()) > 0) {
+    await openShowcaseTab(page, 'Demo')
+    return
+  }
+  await hideCodeToggle(page).click()
 }
 
 // Title-row playground reset; distinct from the code region's draft reset and
@@ -75,6 +111,27 @@ export async function replaceSnippet(page: Page, source: string, section?: Locat
   await page.keyboard.press('ControlOrMeta+A')
   await page.evaluate(text => navigator.clipboard.writeText(text), source)
   await page.keyboard.press('ControlOrMeta+V')
+}
+
+// The page demo owns the panel until the editor text differs from the generated
+// seed, so a reproduction check appends one inert newline to compile that seed.
+// A failed compile keeps the page demo and shows its alert, so wait on either
+// signal and surface the alert instead of timing out on the live marker alone.
+export async function compileSnippet(page: Page): Promise<void> {
+  const editor = snippetEditor(page)
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.press('Enter')
+  await expect
+    .poll(
+      async () =>
+        (await page.locator('[data-showcase-live]').count()) > 0 ||
+        (await snippetError(page).count()) > 0,
+      { timeout: 15000 },
+    )
+    .toBe(true)
+  await expect(snippetError(page)).toHaveCount(0)
+  await expect(page.locator('[data-showcase-live]')).toHaveCount(1)
 }
 
 export function normalizeDemoText(text: string | null): string {
