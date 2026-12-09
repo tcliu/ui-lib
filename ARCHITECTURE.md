@@ -1108,18 +1108,39 @@ A page composes shared pieces from `src/app/showcase/`:
   `code`, the `scope`/`sync` it builds its own `SnippetPreview` from (a
   caller-owned `preview` still wins), `scopeRefresh`/`scopeRefreshWhen`,
   `configPanel`, `stage`/
-  `stageWidth`, an optional `onReset`, and the `fields` rows it renders as the
-  shared `FieldTable`. The page fills the viewport (`h-full`) with the demo
-  block (title row, `RelatedNav`, demo, editor, config panel) fixed in a
-  `flex-none` wrapper; the Props section below holds the only
-  scrollport, so the header band (including the thead bottom border) never
-  scrolls. It tags its demo row `data-showcase-demo` and its props section
-  `data-showcase-props` (named "Props", no visible heading). The title row
-  owns the demo-visibility eye toggle (on by default; hiding keeps the demo
-  mounted with `display:none` so a live instance survives), the code toggle
-  when a `code` seed is present, and the `Reset` that fires `onReset` — so a
-  converted page renders no header chrome or props table of its own. The
-  container caps at `max-w-7xl`.
+  `stageWidth`, an
+  optional `onReset`, and the `fields` rows it renders as the
+  shared `FieldTable`. The page fills the viewport (`h-full`) and renders one
+  tree for both presentations: a title row, the related row (stacked only), and
+  a tab host whose panes are Demo, Snippet, Props, and Related. The props
+  section is the table's only scrollport while stacked, so its header band
+  (including the thead bottom border) never scrolls; the demo's body is a
+  scrollport too, so a demo taller than the room the column leaves scrolls
+  instead of being compressed. It tags its demo row `data-showcase-demo`, its
+  demo content block `data-showcase-demo-content`, its props section
+  `data-showcase-props` (named "Props", no visible heading), and its container
+  `data-showcase-layout` with the effective mode. A container query on its own
+  box (`container-type: size`, 768px wide or 640px tall of *content*) decides
+  whether that tree reads as stacked or as tabs — so the first paint already
+  matches the container, and an embedded or picker-narrowed page follows its
+  content width rather than the viewport. That size container also applies
+  `contain: layout`, so the block is the containing block for absolutely and
+  fixed positioned descendants: an overlay rendered inside a demo must portal to
+  `document.body` (as every shared overlay does) instead of anchoring to the
+  viewport. A measured mirror (`ResizeObserver` on
+  the same content box) only picks the landing pane and reports
+  `data-showcase-layout`; no layout waits on it. Every pane stays mounted in
+  both modes, so a demo's own state, the editor, and focus survive a mode
+  change. The title row
+  owns the demo-visibility eye toggle on stacked pages (on by default; hiding
+  the demo sets `data-demo-hidden`, whose rule applies only in the stacked
+  container query so a live instance survives and a Demo pane always shows it),
+  the code
+  toggle on a stacked page when a `code` seed is present (a tabbed page puts the
+  editor in its Snippet tab instead), and the `Reset` that fires `onReset` —
+  so a converted page renders no header chrome or props table of its own. The
+  container caps at `max-w-7xl` and reserves `pb-3` so a bottom-flush control
+  keeps its frame inside the page.
 - `FieldTable` — the props table, split into a fixed header band with a
   body-only scrollport (`bodyScroll` + `fillHeight` on its `DataTable`), so
   pages render it bare with no wrapper. Both tables share declared column
@@ -1145,18 +1166,75 @@ A page composes shared pieces from `src/app/showcase/`:
   committing empty).
 - `SnippetPreview` (`use-snippet-preview.svelte.ts`) + `snippet-playground.ts` —
   the live Show-code playground (its `sync` option runs the write-back through
-  `snippet-sync.ts`); `use-scope-refresh.svelte.ts` recompiles over scope keys;
-  `snippet-source.ts` splits a leading `<script>`.
+  `snippet-sync.ts`); it compiles a draft only once it diverges from the
+  generated seed, so an untouched panel keeps the page demo mounted;
+  `use-scope-refresh.svelte.ts` recompiles over scope keys; `snippet-source.ts`
+  splits a leading `<script>`.
 - `ShowcaseStage.svelte` and `resizable-stage.ts` — the resizable stage for wide
   and container-sensitive demos.
 - A colocated `demo-snippet.ts` (+ `.test.ts`) builder regenerates the Show-code
   source from the page's `pg*` state.
 
+**Tabbed pages.** Every page follows one rule, with no per-page opt-in: while its
+own container is narrower than 768px or shorter than 640px it presents its
+sections as tabs, so a phone, a portrait tablet, and a landscape window give the
+props table the pane height instead of the floor. Width there is only the
+pre-layout small-screen signal a container query can read — both modes give the
+table the same width, so it is not a content ruler. A wider container tabs
+through the measured fit rule instead: once the demo's rendered content height
+plus the open editor (if any), the props table's floor, and the visible panes'
+gaps no longer fit the container height, the same four sections move to tabs
+(`data-showcase-tabs-forced`). Every one of those sizes is read back from the
+rendered panes — the demo content block, the editor pane, the props pane's own
+`min-height`, the tab host's `row-gap` — and the chrome above them is the page's
+content box minus the tab host, so script only compares measured values and no
+size is restated. The fit half is interaction state, so it never affects the
+first paint; its numbers stay frozen while the tabs are forced, and the live
+container height releases the page when the container grows enough. A wide,
+tall container stacks the same sections; there the demo keeps its natural
+height, with a shrink fallback for content that changes after the measurement
+(the demo pane is `flex: 0 1 auto` and its body scrolls), while the props pane
+keeps a `10rem` floor and takes the leftover, so the page column never scrolls.
+The fixed threshold lives in the shell's container query, not in script, so the
+first paint picks the right presentation. The title row
+stays fixed, and a shared `Tabs` fills the rest with Demo, Snippet, Props, and
+Related panes; each pane gets the whole remaining height, so the demo, the
+source, the props table, and the related chips are never squeezed against each
+other. All panes
+stay mounted (`Tabs`' `keepMounted` renders every pane and hides the inactive
+one), so a live demo instance, the editor, or a table's own state survives a
+switch; the Demo pane scrolls when its content still exceeds the pane. A hidden
+pane carries the `hidden` display utility rather than the attribute, because the
+attribute's UA rule is `!important` and the stacked mode has to re-present the
+same panes. The
+Snippet tab replaces the title-row code toggle: its editor mounts on the first
+visit, takes the pane's leftover height, and follows the page demo until the
+draft diverges, so a page that never opens the source pays nothing. The Related tab holds the related chips, minus
+their row label (the tab already names the relation, so the nav carries its own
+accessible name). The stacked layout keeps those chips in a row of their own
+above the tab host, so the row is a real DOM sibling rather than an `order`
+move: exactly one `RelatedNav` is exposed per mode, and visual order matches
+traversal order. The title area is then only the heading and its actions in
+either mode. The demo-visibility eye is omitted in this
+layout (the Props pane already hides the demo, and a stacked hide is scoped to
+the stacked query). A short demo keeps the stacked
+layout at desktop sizes, where the props table's scrollport owns the leftover
+height, the title row keeps the code toggle, and the related chips stay under
+the title. Crossing the responsive threshold maps the stacked editor state onto
+the panes: entering tabs with the editor open selects Snippet, otherwise Demo;
+leaving tabs changes nothing, because a visited Snippet tab leaves `preview.open`
+true, which is the stacked editor-open state. Nothing remounts at the threshold.
+DataGrid's stage sizes to the grid's own content up to `min(70vh, 44rem)`, so a
+small grid does not reserve the space the props table could use, while a tall
+one caps and scrolls inside its own body.
+
 **Page shape.** Every page is converted. It owns the `SnippetPreview` and passes
-its `fields`, keeps the title row, demo, and editor fixed above the props
-scrollport, lets the shell host the code toggle and `Reset` (fired through
+its `fields`, lets the shell host the code view and `Reset` (fired through
 `onReset`), and appends an editable Value column so the props table drives the
-live demo.
+live demo. A stacked page at desktop sizes keeps the title row, related chips,
+demo, and editor fixed above the props scrollport; a tabbed container moves the
+demo, editor, and related chips into the Demo, Snippet, and Related panes and
+gives the Props pane its own full height.
 
 **Props coverage gate.** `tools/check-showcase-props.mjs` (run by `npm run check`)
 compares each registered page's `fields` rows against the props its component
@@ -1197,14 +1275,14 @@ tab order entirely (the `Resizable` demo, whose subject is keyboard resizing,
 leaves it off). Because that frame is chrome, the page's
 Show-code builder emits only the demo content, never the frame. A frame that is
 the demo's own subject stays in the snippet: AppShell's self-measuring
-`Resizable` (width and height),
-and the `showHandle={false}` static pane (DataTable, Splitter) whose bounded pane
-is the demo. The DataTable demo's default pane caps the table body's scrollport
-to the leftover phone viewport height (`max-sm`, minus `--stage-phone-reserve`):
-its page chrome above the
-table plus the pagination row leave less than the body's `70vh` default, so the
-footer would otherwise fall below the fold; the fill-height pane supplies its
-own bounded height instead. The `ShowcaseStage` builder emits its stage from the
+`Resizable` (width and height), capped at `maxHeight="parent"` so the tabbed
+Demo pane shrinks it to the available height instead of clipping the shell's
+bottom, and the `showHandle={false}` static pane (DataTable, Splitter) whose bounded pane
+is the demo. The DataTable page is tabbed: the Demo pane bounds the demo block
+at every width, the stage pane becomes a flex column, and the table root fills
+it while the body shrinks below its `70vh` cap, so the pagination footer fits
+the Demo pane; the Props tab takes the same full height. The fill-height pane
+supplies its own bounded height instead. The `ShowcaseStage` builder emits its stage from the
 shared literals (`resizable-stage.ts`, or the AppShell `SHELL_STAGE_*` constants)
 so static demo and Show-code stay identical.
 
@@ -1274,10 +1352,15 @@ render identically — no expressions, component tags, directives, comments,
 scripts, or event handlers — and renders and emits it verbatim.
 
 **Snippet playground.** A section passes the page bindings its snippet
-references through `scope`. A snippet must reproduce its static demo exactly —
-same structure, full class strings, localized text via `scope`, same props — so
-default Show-code is pixel-identical to the demo. Compile and render failures show inline and keep the
-previous render. The live demo row carries no paint containment: containment clips
+references through `scope`. The page demo owns the panel while the editor text
+matches the generated seed: a demo edit is a page-state edit, so the seed and
+the editor follow it wherever the seed embeds that state. Only a diverged draft
+compiles into the live instance, and the code pane's Reset returns to the page
+demo. A snippet
+must reproduce its static demo exactly — same structure, full class strings,
+localized text via `scope`, same props — so the compiled seed is
+pixel-identical to the demo. Compile and render failures show inline and keep
+the previous render. The live demo row carries no paint containment: containment clips
 at the box edge, so a control flush there would lose its focus ring, which means a
 snippet that renders a fixed overlay can cover the page. A
 snippet may declare local values (data arrays, column defs) in a single leading

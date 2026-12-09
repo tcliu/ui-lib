@@ -23,7 +23,8 @@ The app shell's top bar has:
 - **Theme** and **language** icon-button menus on the right
 - Wrapping header row (`flex-wrap`) on the shared `p-3` band, so the shell
   itself is a `flex h-full min-h-0 flex-col` column inside an app-supplied
-  `h-dvh` box, with the main region scrolling (`overflow-y-auto`)
+  `h-dvh` box; the main region hosts the page (`overflow-y-auto` is only the
+  fallback scroll)
 - One inset for the whole chrome at every width: the picker's first row and list
   share the header's `px-3` (its content starts at `pt-2`), so the toggle box and
   the field below share a left edge without a negative margin
@@ -36,18 +37,21 @@ The showcase is an `AppShell` two-pane view:
 - **Left pane**: a search box (case-insensitive name filter) above the list of
   components; selecting one routes to its page and marks it active
   (`aria-current="page"`).
-- **Right pane**: the selected component's showcase page, which scrolls.
-- **Component page**: the page title is followed by a **Related** row of tag
-  chips linking to components that share a browsing group (declared once in
-  `SHOWCASE_COMPONENT_GROUPS`; relatedness is symmetric by construction).
-- **Every page is converted**: the shell hosts the Show-code toggle and Reset
-  beside the page title, and the props table appends an editable
-  **Value** column that shows and sets each prop's current value; every prop
-  the component declares has a row — primitives edit inline, snippets through
-  their dialog, and functions stay read-only (`options` edits as JSON through
-  an edit dialog; a snippet edits as text or, when its own markup is the demo
-  content, through a markup dialog, and a snippet row also carries an eye
-  toggle that applies or unapplies it).
+- **Right pane**: the selected component's showcase page, which fills its pane;
+  the sections carry their own scroll (the props body while stacked, the active
+  tab's pane while tabbed), never the page column itself.
+- **Component page**: a stacked page follows the title with a **Related** row of
+  tag chips linking to components that share a browsing group (declared once in
+  `SHOWCASE_COMPONENT_GROUPS`; relatedness is symmetric by construction); a
+  tabbed page moves the chips into its **Related** tab.
+- **Every page is converted**: the shell hosts Reset beside the page title (the
+  Show-code toggle while stacked, a Snippet tab while tabbed), and the props
+  table appends an editable **Value** column that shows and sets each prop's
+  current value; every prop the component declares has a row — primitives edit
+  inline, snippets through their dialog, and functions stay read-only
+  (`options` edits as JSON through an edit dialog; a snippet edits as text or,
+  when its own markup is the demo content, through a markup dialog, and a
+  snippet row also carries an eye toggle that applies or unapplies it).
   Single-prop editing lives in that column, so the config panel keeps only
   Reset plus editors for demo data no single prop covers. An overlay or
   placement demo renders inside a resizable stage so its placement can be
@@ -55,11 +59,36 @@ The showcase is an `AppShell` two-pane view:
   control flush at its edge keeps its focus ring, and the frame's invisible
   resize handles stay out of the tab order (keyboard resizing belongs to the
   Resizable demo).
+- **One presentation rule for every page.** A wide, tall page stacks **Related**,
+  the demo, **Snippet**, and **Props**, with the code toggle beside the title so
+  the props table can drive the live demo in place; the demo keeps its natural
+  height but gives way when the column is short, so the table always keeps room
+  and the page itself does not scroll. A narrow (under 768px), short (under
+  640px), or content-bound container instead presents the four as **Demo**,
+  **Snippet**, **Props**, and **Related** tabs: each tab takes the full content
+  height, the demo and editor stay mounted while you switch, and the Demo tab
+  scrolls when the demo is still taller than its pane. A wide page tabs when what
+  it must show no longer fits above the table — the demo, plus the code panel
+  when it is open, plus the props table's floor — so width alone never decides a
+  roomy window. The Snippet tab replaces the title-row code toggle;
+  its editor fills the pane from the first visit, and the title row keeps Reset.
+  Opening the code panel keeps the demo interactive: changes made in the demo
+  appear in the code (where the generated source carries that state) until the
+  code itself is edited; an edited snippet runs in its place, and the code pane's
+  Reset returns to the demo-driven source.
+  The Related tab holds the related-component chips that sit under the title on a
+  stacked page, without the row's own label since the tab already names it. The
+  switch is part of the page's own styling, so a small screen is laid out
+  correctly on its first paint, and the demo, its editor, and keyboard focus
+  carry across the switch because nothing in the page is rebuilt.
 
 In `auto` mode the picker floats as an overlay above the dimmed content when
 the shell container narrows below the 768px container breakpoint, and docks
 beside the content at/above it; `docked`/`floating` pin one behavior at every
-width.
+width. A floating picker closes itself once you pick a component, so the page it
+opens is never left behind the overlay; the docked pane stays open as the
+persistent browser it is, and that navigation close is not remembered as a
+visibility preference.
 
 ## Component interaction
 

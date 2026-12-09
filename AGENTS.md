@@ -208,6 +208,9 @@ Project-specific development conventions for the UI Library web app.
 - `AppShell` pane presentation derives from one container-measured `floating`
   boolean, never viewport breakpoint classes; docked and floating are the only
   presentations. Mechanics are in `ARCHITECTURE.md`.
+- A floating showcase picker dismisses itself on a route change, so a component
+  picked from the overlay reveals the page it opened; the docked pane stays put,
+  and the dismissal writes no preference because only the user's own toggle does.
 - An `AppShell` slide reveals the pane by clipping it, never by reflowing it:
   the pane body keeps one settled width (`--pane-fit`) while the wrapper's width
   animates, so its line boxes and container queries never move mid-slide.
@@ -235,7 +238,7 @@ Project-specific development conventions for the UI Library web app.
 - `Chip` owns its size-scaled spacing (padding, font, line, gap) on the shared axis; `chipClass` supplies color and the static pill's shape (radius), so a caller passes `size` instead of baking padding/font into the class.
 - A chip color is a named `variant` (`cyan` default, sky/violet/amber/fuchsia/emerald/rose/neutral) with `appearance` (`soft` default, `solid`, `outline`) from `chip-variants.ts`; `chipClass` stays the full override for a custom pill, and `TagInput`'s default palette cycles the same tokens instead of keeping a second palette.
 - `FormField` and `Tabs` scale their own chrome on the shared axis — `FormField`: label, gaps, and inline label column; `Tabs`: nav/tab text, padding, and radius; the controls slotted into a `FormField` stay the caller's to size.
-- `Tabs` takes `variant` (`underline` default baseline strip, `segmented` pill row) instead of a second tab component; both presentations ride the shared size axis. `activePath` + `onSelect` make the caller own the selection, so a switch can be refused or paired with side effects.
+- `Tabs` takes `variant` (`underline` default baseline strip, `segmented` pill row) instead of a second tab component; both presentations ride the shared size axis. `activePath` + `onSelect` make the caller own the selection, so a switch can be refused or paired with side effects. `keepMounted` renders every pane and hides the inactive one, for a pane whose live state must survive a switch; leave it off when a pane has no such state.
 - `Toast` takes a presentation `variant` (`soft` default, `solid`, `outline`) beside its severity `type`; soft tints, solid fills with the type's `--toast-*` bg/fg tokens (never a remapped slate grade), and outline keeps the page surface with a type-colored frame.
 - The date input is one control: a single `DateField` owns the shared `TextInput` field and the calendar, and `DateInput` composes one field or a `range` pair with a separator — each field behaving as the single field, so a range and a time coexist — so the calendar, the `size` axis, the dayjs `format` pattern, and the `theme` live in the one field.
 - A range pair hands the focus to the empty end when the other one is filled and keeps its two instants in order (a commit on the wrong side exchanges the ends); mechanism in `ARCHITECTURE.md`.
@@ -288,8 +291,12 @@ Project-specific development conventions for the UI Library web app.
   `size` resolves `EDITOR_RATIOS` into the colour-theme extension and changes
   through `colorThemeCompartment.reconfigure`, never by recreating the view;
   `LazyCodeEditor` forwards it and scales its loading text.
-- The showcase's code panel is a live playground: a Show-code snippet must reproduce its static demo exactly, never including a shell-owned resize frame.
+- The showcase's code panel is a live playground: while the editor text matches the generated seed the page demo stays mounted, so demo edits update page state and the source follows them; only a changed draft compiles into the live instance, and Reset returns to the page demo. A Show-code snippet must still reproduce its static demo exactly, never including a shell-owned resize frame.
 - `ShowcasePage` pins everything above the props `tbody` so only the `FieldTable` body scrolls and the header band never scrolls away; mechanism in `ARCHITECTURE.md`.
+- Every page gets the same presentation: a wide, tall container stacks Related, Demo, Snippet, and Props; a narrow or short one tabs them, with all panes staying mounted and the Demo tab's content scrolling if it still overflows. No page pins its own layout. The Snippet tab replaces the title-row code toggle; its editor mounts on first visit and fills the pane, and the Related tab holds the chips that sit under the title on a stacked page, without the row's label (the tab names it). The stacked row is its own element above the tab host, never an `order` move, so exactly one row is exposed and reading order matches what is shown.
+- A tall demo never starves the props table in the stacked layout: the props pane holds a `10rem` floor and takes the leftover, the demo keeps its natural height, and content that does not fit at all tabs the page (see the fit rule below). The demo pane's `flex: 0 1 auto` shrink is the fallback for content that changes after the measurement, so the page column never scrolls and an outgrown demo scrolls (or its stage caps to it) instead.
+- A stacked page presents those tabs on its own while its own container is narrower than 768px (the pre-layout small-screen signal a container query can read) or shorter than 640px. Width is not a content ruler: both modes give the table the same width, so a wide container tabs through the measured fit rule instead — once the demo's rendered content height plus the open editor (if any), the props table's floor, and the visible panes' gaps no longer fit the container height. Every one of those sizes is read from the rendered panes (the demo content block, the editor pane, the props pane's own `min-height`, the tab host's `row-gap` and its visible panes), never restated as a constant. The mode is a container query on the page block, so the first paint already matches the container; the fit half is interaction state and never affects it. Every pane stays mounted in both modes, so a demo's own state, the editor, and focus survive the switch; the measured mirror only picks the landing pane (Snippet when the stacked editor was open) and reports `data-showcase-layout`.
+- An overlay a demo renders portals to `document.body`, never inline: the page block is a size container for its layout query, so it is the containing block for absolutely and fixed positioned descendants and would anchor an inline overlay to itself.
 - When a component's props change, update its showcase page in the same change (playground state, props-table rows, snippet builder, tests), or the change is incomplete.
 - A snippet passes page bindings through `scope`; its own data lives in a single leading `<script>` block, local names overriding `scope` keys. Mechanism in `ARCHITECTURE.md`.
 - Never assign a constructed collection (`new Set()`/`new Map()`) to snippet state; the compiler emits a legacy `init()` that throws at root mount.
@@ -329,7 +336,7 @@ Project-specific development conventions for the UI Library web app.
 - Wide and container-sensitive demos follow the stage rules in `ARCHITECTURE.md`; a demo frame carries no inline-start or top padding, matching the settings panel's left edge.
 - A stage frame clips with the shared clip margin, never at its edge, so a flush control keeps its focus ring or border.
 - The stage's resize handles stay out of the tab order.
-- A paginated demo keeps its footer on screen at phone widths by capping the table body's scrollport to the leftover viewport height, so the page chrome above it cannot push the footer below the fold.
+- A paginated demo keeps its footer on screen at phone widths: the tabbed Demo pane bounds the stage and the table body shrinks under the page's flex layout, so the page chrome above it cannot push the footer below the fold.
 
 ## UI behavior
 

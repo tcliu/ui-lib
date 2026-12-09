@@ -5,6 +5,56 @@ version has one section, newest first; the format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `Tabs` accepts `keepMounted`: every pane stays rendered and the inactive ones
+  are hidden, so a pane's live state (an editor, a table's scroll) survives a
+  switch instead of being recreated. A hidden pane uses the `hidden` display
+  utility rather than the attribute, so a host can re-present the same panes
+  (the showcase stacks them on a wide container).
+- Every showcase page follows one presentation rule: a wide, tall container
+  stacks Related, Demo, Snippet, and Props, and a container narrower than 768px
+  or shorter than 640px presents them as Demo, Snippet, Props, and Related tabs.
+  Width is only the pre-layout small-screen signal a container query can read; on
+  a wider container the measured fit decides, so a demo (plus an open editor)
+  that no longer fits above the props table's floor tabs the same sections
+  instead of squeezing them. No page pins a layout of its own: DataGrid,
+  DataTable, Icons, and AppShell now follow the same rule. The Snippet tab
+  replaces the title-row code toggle and fills the pane with the editor, and the
+  Related tab holds the related-component chips that sit under the title on a
+  stacked page, without its redundant label. The mode is one container query on
+  the page block, so the first paint is right before any script runs, and every
+  pane stays mounted, so a demo's state, its editor, and focus survive the
+  switch.
+- In the stacked layout the demo never starves the props table: the props table
+  keeps a 10rem floor and takes the leftover height, while the demo keeps its
+  natural height with a shrink fallback for content that changes after the
+  measurement (its pane scrolls, or its stage caps to the pane). Content that
+  does not fit at all — the demo or an open editor above the table's floor —
+  moves the page to tabs, released again when the container grows enough.
+
+### Changed
+
+- The Show-code panel keeps the page demo interactive until the editor text
+  differs from the generated seed, so demo edits (a DataGrid cell, a typed
+  value, a tree edit) now update the snippet source wherever the generated
+  source carries that state; a page whose source reads the value from `scope`
+  has nothing to rewrite. An edited draft still compiles in place, and the code
+  pane's Reset returns to the demo-driven source.
+- The AppShell showcase frame caps at its parent height, so a short tabbed Demo
+  pane shrinks the shell to fit instead of clipping its bottom; the page block
+  now reserves bottom padding for the same edge, and the showcase's
+  `--stage-phone-reserve` sizing token is gone because the tabbed Demo pane
+  bounds the stage instead.
+- DataGrid's Show-code seeds the current cell data as local `$state`, so the
+  snippet is self-contained and its controlled editing works without a scope
+  binding, matching DataTable's rows.
+- DataGrid's demo stage sizes to the grid's own content, capped at
+  `min(70vh, 44rem)`: a short grid no longer reserves `70vh` of empty space at
+  the props table's expense, and a tall one scrolls inside its body.
+
 ## [0.4.9] - 2026-12-04
 
 ### Added
