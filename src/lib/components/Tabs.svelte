@@ -29,6 +29,16 @@
     // `segmented` is the pill row inside a bordered nav.
     variant?: 'segmented' | 'underline'
     size?: SizeInput
+    // Render every pane and hide the inactive ones instead of unmounting
+    // them, so a pane's live state (an editor, a table's own scroll) survives
+    // a switch. Off by default: a pane with no live state should not stay
+    // mounted. The per-tab toolbar still follows the selection; live toolbar
+    // state belongs outside its snippet. A hidden pane carries the `hidden`
+    // display utility rather than the attribute: the attribute's UA rule is
+    // `!important`, so a host could not re-present the panes (the showcase
+    // stacks them on a wide container). Like every utility here, that hide
+    // needs the package stylesheet.
+    keepMounted?: boolean
   }
 
   let {
@@ -41,6 +51,7 @@
     className = '',
     variant = 'underline',
     size = 'md',
+    keepMounted = false,
   }: Props<TState> = $props()
 
   // Fixed ratios of the size dimension, calibrated so `md` reproduces the
@@ -110,7 +121,7 @@
   }
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col" style={tabsStyle}>
+<div data-tabs-root class="flex min-h-0 flex-1 flex-col" style={tabsStyle}>
   <div class={headerRowClass} data-tabs-header>
     <nav aria-label={resolvedAriaLabel} class={isUnderline ? UNDERLINE_NAV_CLASS : NAV_CLASS}>
       {#each tabs as tab}
@@ -144,8 +155,18 @@
     {/if}
   </div>
   {#if activeTab}
-    <div class="flex min-h-0 flex-1 flex-col">
-      {@render activeTab.content(tabState)}
-    </div>
+    {#if keepMounted}
+      {#each tabs as tab (tab.path)}
+        <div
+          data-tabs-pane={tab.path}
+          class={tab.path === activeTab.path ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+          {@render tab.content(tabState)}
+        </div>
+      {/each}
+    {:else}
+      <div data-tabs-pane={activeTab.path} class="flex min-h-0 flex-1 flex-col">
+        {@render activeTab.content(tabState)}
+      </div>
+    {/if}
   {/if}
 </div>

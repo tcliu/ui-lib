@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { staged } from '#showcase/playground/staged.js'
+import type { TriState } from '#showcase/playground/snippet-build.js'
 import { STYLED_HEADER, buildTabsSnippet, type TabsSnippetState } from './demo-snippet'
 
 function state(overrides: Partial<TabsSnippetState> = {}): TabsSnippetState {
@@ -7,6 +8,7 @@ function state(overrides: Partial<TabsSnippetState> = {}): TabsSnippetState {
     routeMode: '',
     activePath: staged(''),
     className: staged(''),
+    keepMounted: staged('' as TriState),
     ariaLabel: staged('', true),
     pathname: staged(''),
     size: staged(''),
@@ -98,6 +100,12 @@ describe('buildTabsSnippet', () => {
     expect(buildTabsSnippet(state({ variant: staged('segmented', true) }))).toContain('  variant="segmented"')
     expect(buildTabsSnippet(state({ variant: staged('underline', true) }))).not.toContain('variant=')
     expect(buildTabsSnippet(state({ variant: staged('segmented') }))).not.toContain('variant=')
+  })
+
+  it('emits keepMounted only while applied', () => {
+    expect(buildTabsSnippet(state({ keepMounted: staged('yes' as TriState, true) }))).toContain('  keepMounted')
+    expect(buildTabsSnippet(state({ keepMounted: staged('yes' as TriState) }))).not.toContain('keepMounted')
+    expect(buildTabsSnippet(state({ keepMounted: staged('no' as TriState, true) }))).not.toContain('keepMounted')
   })
 
   it('reads the scope label while the staged ariaLabel eye is off', () => {

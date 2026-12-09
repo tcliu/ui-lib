@@ -2,13 +2,15 @@
 // playground form state: the section regenerates the editor text from this, so
 // the editor always shows the markup behind the demo above.
 
-import { enumAttrLine, sizeAttrLine, textAttrLine } from '#showcase/playground/snippet-build.js'
+import { boolAttrLine, enumAttrLine, sizeAttrLine, textAttrLine } from '#showcase/playground/snippet-build.js'
+import type { TriState } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
 
 export interface TabsSnippetState {
   routeMode: string
   activePath: Staged<string>
   className: Staged<string>
+  keepMounted: Staged<TriState>
   ariaLabel: Staged<string>
   pathname: Staged<string>
   size: Staged<string>
@@ -17,7 +19,7 @@ export interface TabsSnippetState {
 
 export const STYLED_HEADER = 'flex w-full items-center gap-2 rounded-lg border border-cyan-500/40 p-2'
 
-export function buildTabsSnippet({ routeMode, activePath, className, ariaLabel, pathname, size, variant }: TabsSnippetState): string {
+export function buildTabsSnippet({ routeMode, activePath, className, keepMounted, ariaLabel, pathname, size, variant }: TabsSnippetState): string {
   const overviewPath = routeMode ? '#overview' : 'overview'
   const detailsPath = routeMode ? '#details' : 'details'
   const pathnameAttr = textAttrLine('pathname', pathname)
@@ -42,6 +44,7 @@ export function buildTabsSnippet({ routeMode, activePath, className, ariaLabel, 
     // A literal pathname wins; unset, route mode reads the path from scope.
     ...(pathnameAttr.length ? pathnameAttr : routeMode ? ['  pathname={routePath}'] : []),
     ...textAttrLine('className', className),
+    ...boolAttrLine('keepMounted', keepMounted, 'no'),
     // The variant row prefills its `underline` default; the builder omits it.
     ...enumAttrLine('variant', variant, 'underline'),
     // The size row prefills its `md` default; the builder omits it.

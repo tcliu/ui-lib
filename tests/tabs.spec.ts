@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { showcaseDemo, showCodeToggle } from './helpers'
+import { compileSnippet, editorContains, showcaseDemo, showCodeToggle, snippetEditor } from './helpers'
 
 test('showcase: the Tabs ariaLabel Value cell renames the nav', async ({ page }) => {
   await page.goto('/components/tabs')
@@ -100,10 +100,11 @@ test('showcase: the activePath Value cell controls the selection', async ({ page
   const demo = showcaseDemo(page)
   const pathField = page.getByRole('textbox', { name: 'activePath value', exact: true })
 
-  // Opening Show-code compiles a seed that omits the unapplied prop; the eye
-  // must stay off instead of staging an empty path back into the row.
+  // A compiled seed that omits the unapplied prop must keep the eye off instead
+  // of staging an empty path back into the row.
   await showCodeToggle(page).click()
-  await expect(page.locator('[data-showcase-live]')).toBeVisible()
+  await expect(snippetEditor(page)).toBeVisible()
+  await compileSnippet(page)
   await expect(page.getByRole('button', { name: 'Apply activePath', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Hide code', exact: true }).click()
 
@@ -130,4 +131,33 @@ test('showcase: the Tabs variant Value cell switches to the segmented pill row',
   await page.getByRole('combobox', { name: 'variant value', exact: true }).click()
   await page.getByRole('option', { name: 'segmented' }).click()
   await expect(activeTab).toHaveCSS('border-bottom-width', '0px')
+})
+
+test('showcase: the Tabs keepMounted Value cell keeps the inactive pane mounted', async ({ page }) => {
+  await page.goto('/components/tabs')
+  await page.waitForLoadState('networkidle')
+
+  const demo = showcaseDemo(page)
+  const overview = demo.getByText(/overview content/)
+  const customized = demo.getByRole('button', { name: 'Customized', exact: true })
+  const defaultTab = demo.getByRole('button', { name: 'Default', exact: true })
+
+  // Default: switching away unmounts the first pane.
+  await expect(overview).toBeVisible()
+  await customized.click()
+  await expect(overview).toHaveCount(0)
+  await defaultTab.click()
+
+  // Applying keepMounted renders both panes and hides the inactive one.
+  const keepMounted = page.getByRole('checkbox', { name: 'keepMounted value' })
+  await keepMounted.focus()
+  await page.keyboard.press('Space')
+  await customized.click()
+  await expect(overview).toHaveCount(1)
+  await expect(overview).toBeHidden()
+
+  // The regenerated snippet carries the applied attribute.
+  await showCodeToggle(page).click()
+  await expect(snippetEditor(page)).toBeVisible()
+  expect(await editorContains(page, 'keepMounted')).toBe(true)
 })

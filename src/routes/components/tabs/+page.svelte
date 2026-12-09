@@ -7,8 +7,9 @@
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
-  import { applied, eye, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
-  import { enumField, textField, sizeField } from '#showcase/playground/snippet-field.js'
+  import { applied, appliedFlag, eye, eyeFlag, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
+  import { enumField, textField, boolField, sizeField } from '#showcase/playground/snippet-field.js'
+  import { type TriState } from '#showcase/playground/snippet-build.js'
   import { buildTabsSnippet } from './demo-snippet'
 
   const i18n = getI18nContext()
@@ -30,6 +31,7 @@
     routeMode: '',
     activePath: staged(''),
     className: staged(''),
+    keepMounted: staged('no' as TriState),
     ariaLabel: staged('Components', true),
     pathname: staged(''),
     size: staged('md'),
@@ -64,7 +66,7 @@
   }
 
   const code = $derived.by(() =>
-    buildTabsSnippet({ routeMode: pg.routeMode, activePath: pg.activePath, className: pg.className, ariaLabel: pg.ariaLabel, pathname: pg.pathname, size: pg.size, variant: pg.variant }),
+    buildTabsSnippet({ routeMode: pg.routeMode, activePath: pg.activePath, className: pg.className, keepMounted: pg.keepMounted, ariaLabel: pg.ariaLabel, pathname: pg.pathname, size: pg.size, variant: pg.variant }),
   )
 
   // The page owns the preview so the shell can host the code toggle (and the
@@ -99,6 +101,7 @@
     }),
     { name: 'ariaLabel', type: 'string?', defaultValue: "'Tabs'", editorDefaultValue: 'Tabs', note: 'Accessible name for the nav.', editor: 'text', clearable: true, ...eye(pg.ariaLabel), onChange: value => stage(pg.ariaLabel, value), placeholder: 'Tabs', toggle: eyeToggle(pg.ariaLabel), sync: { kind: 'scopeText', scopeRef: 'componentsLabel' } },
     textField({ name: 'className', type: 'string?', defaultValue: "''", note: 'Extra classes appended to the header row.', editorDefaultValue: '', clearable: true, ...eye(pg.className) }),
+    boolField({ name: 'keepMounted', defaultValue: 'false', note: 'Render every pane and hide the inactive ones, so pane state survives a switch instead of unmounting.', ...eyeFlag(pg.keepMounted) }),
     textField({ name: 'pathname', type: 'string?', defaultValue: '—', note: 'Route mode: active path drives link rendering.', clearable: true, ...eye(pg.pathname) }),
     sizeField({ note: 'Control scale; numbers are icon-scale pixels. Scales the nav and tab text and chrome.', ...eye(pg.size) }),
     enumField({ name: 'variant', type: "'segmented' | 'underline'", defaultValue: "'underline'", note: 'Presentation: a baseline strip with a bottom accent per active tab, or a pill row in a bordered nav.', options: variants.map(value => ({ value, label: value })), placeholder: 'underline', clearLabel: 'Clear variant', ...eye(pg.variant) }),
@@ -200,5 +203,6 @@
       className={applied(pg.className) || undefined}
       ariaLabel={applied(pg.ariaLabel) || i18n.t('showcase.components')}
       variant={demoVariant}
-      size={demoSize} />
+      size={demoSize}
+      keepMounted={appliedFlag(pg.keepMounted)} />
   </ShowcasePage>
