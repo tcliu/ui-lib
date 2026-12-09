@@ -19,7 +19,12 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL,
-    viewport: { width: 1280, height: 800 },
+    // A wide, tall desktop baseline so the default page presents its stacked
+    // layout: the page switches to tabs under 768px of content (or 640px tall)
+    // and, on a wider container, once the demo plus an open editor no longer fit
+    // above the props table's floor. Specs that exercise the tabbed mode set
+    // their own viewport.
+    viewport: { width: 1600, height: 900 },
     locale: 'en-US',
     timezoneId: 'UTC',
     trace: 'on-first-retry',

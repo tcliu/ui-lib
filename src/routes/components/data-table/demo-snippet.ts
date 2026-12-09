@@ -6,7 +6,7 @@
 // so no escaping.
 
 import { boolAttrLine, enumAttrLine, escapeText, sizeAttrLine, textAttrLine, type TriState } from '#showcase/playground/snippet-build.js'
-import { stageStaticCloseLines, stageStaticOpenLines } from '#showcase/shell/resizable-stage.js'
+import { stageStaticCloseLines, stageStaticOpenLines, STAGE_ROW_FILL } from '#showcase/shell/resizable-stage.js'
 import type { Staged } from '#showcase/playground/staged.js'
 
 // Validate unknown data into a search-key list (every entry a string).
@@ -79,15 +79,12 @@ export function parseChooserColumnsJson(
 
 // Stage pane classes: `fillHeight` needs a bounded flex column so the table
 // fills it and its pagination pins to the bottom; otherwise the pane is a plain
-// full-width block whose scrollport keeps the component's `70vh` cap. On a
-// phone the title row, related chips, and search row above the table plus the
-// pagination row below leave less than `70vh` for the body, so the default pane
-// caps the scrollport to the leftover viewport height and keeps the footer on
-// screen. The reserve token is that chrome (19rem at 390px, 21rem at 320px,
-// including the wrapped chips and pagination row) with slack for wrapping; the
+// full-width block whose scrollport keeps the component's `70vh` cap. The tabbed
+// Demo pane bounds this pane at every width, so the table root fills it and the
+// body shrinks below the cap until the pagination footer fits the pane; the
 // fill pane supplies its own bounded height instead.
 export const TABLE_STAGE_PANE =
-  'w-full max-sm:[&_[data-table-scroll]]:max-h-[calc(100dvh-var(--stage-phone-reserve))]'
+  'h-full w-full flex flex-col [&>div]:flex-auto [&>div]:min-h-0 [&_[data-table-scroll]]:min-h-0'
 export const TABLE_STAGE_PANE_FILL = 'flex h-[28rem] w-full flex-col'
 
 export interface DemoRow {
@@ -424,7 +421,7 @@ export function buildDataTableSnippet({
           '{/snippet}',
         ]
       : []),
-    ...stageStaticOpenLines('', paneClass),
+    ...stageStaticOpenLines('', paneClass, STAGE_ROW_FILL),
     '    <DataTable',
     '      rows={visibleRows(rows, pgQuery, pgFilters, pgSortKey, pgSortDirection, pgPage, demoPageSize)}',
     '      columns={columns.filter(column => !hidden.has(column.key))}',

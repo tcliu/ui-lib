@@ -138,9 +138,8 @@
     { name: 'onChange', type: '(rows: string[][]) => void', defaultValue: '—', note: 'Called with the whole grid after every edit.' },
   ])
 
-  // The seed covers every override except the cell data (the snippet reads it
-  // from scope), so only grid edits need a scope refresh; everything else
-  // reseeds. The refresh preserves the editor text by recompiling the draft.
+  // The seed covers every override including the cell data, so grid edits
+  // reseed the editor; the snippet carries the data in its own script block.
   </script>
 
 <ShowcasePage
@@ -148,12 +147,10 @@
     title="DataGrid"
     {code}
     onReset={clearPlayground}
-    scope={{ value: pg.value.value }}
 
     sync={{ tag: 'DataGrid' }}
-    scopeRefresh={() => [pg.value.value]}
   >
-    <ShowcaseStage paneClass="h-72 w-full">
+    <ShowcaseStage paneClass="h-auto max-h-[min(70vh,44rem)] w-full">
       <DataGrid value={applied(pg.value)} onChange={next => (pg.value.value = next)} {editable} {showHeaders} {hideHeaderToggle} columnLabels={demoColumnLabels} initialColumnWidths={demoInitialColumnWidths} maxColumns={demoMaxColumns} storageKey={applied(pg.storageKey) || undefined} storagePrefix={applied(pg.storagePrefix) || undefined} size={demoSize} />
     </ShowcaseStage>
   </ShowcasePage>

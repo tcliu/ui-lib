@@ -20,3 +20,10 @@ export function setPickerOpen(next: boolean): void {
   open = next
   writeWebSetting('showcasePickerOpen', next)
 }
+
+// Navigation dismisses a floating picker without recording a preference: the
+// stored value stays the user's own toggle, so a later desktop visit keeps the
+// docked pane they chose instead of inheriting a phone-driven close.
+export function dismissPicker(): void {
+  open = false
+}

@@ -1,5 +1,16 @@
 import { expect, test } from '@playwright/test'
-import { editorContains, hideCodeToggle, replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
+import {
+  compileSnippet,
+  dismissPicker,
+  editorContains,
+  hideCodeToggle,
+  openShowcaseTab,
+  replaceSnippet,
+  showCodeToggle,
+  showcaseDemo,
+  snippetEditor,
+  snippetError,
+} from './helpers'
 
 // Menu follows the converted showcase layout: the code toggle sits beside the
 // component title, the demo sits in a borderless resizable frame, and the
@@ -22,10 +33,12 @@ test('showcase: Menu hosts its code toggle in the title row beside a resizable d
   // The props table appends a Value column.
   await expect(page.getByRole('columnheader', { name: 'Value' })).toBeVisible()
 
-  // Opening Show code compiles the stage snippet, which reproduces the demo.
+  // Opening Show code keeps the page demo; an inert edit compiles the stage
+  // snippet, which reproduces the demo.
   const before = (await demo.innerText()).replace(/\s+/g, ' ').trim()
   await toggle.click()
   await expect(snippetEditor(page)).toBeVisible()
+  await compileSnippet(page)
   await expect.poll(async () => (await demo.innerText()).replace(/\s+/g, ' ').trim(), { timeout: 15000 }).toBe(before)
   await expect(snippetError(page)).toHaveCount(0)
 })
@@ -138,7 +151,7 @@ test('showcase: Menu snippet items edits flow back into playground state', async
   await toggle.click()
   const editor = snippetEditor(page)
   await expect(editor).toBeVisible()
-  // Wait out the initial compile so the live instance is mounted.
+  // The page demo stays mounted behind the open code panel.
   await expect.poll(async () => (await demo.innerText()).replace(/\s+/g, ' ').trim(), { timeout: 15000 }).not.toBe('')
 
   // Editing the script-local items writes them back into playground state, so
@@ -281,14 +294,17 @@ test('showcase: the Menu phone sheet renders its title and closes', async ({ pag
   await page.waitForLoadState('networkidle')
   // At phone width the shell floats its left pane over the demo and makes the
   // main column inert; dismiss the drawer so the page is interactive.
-  await page.keyboard.press('Escape')
+  await dismissPicker(page)
   await expect(page.getByRole('button', { name: 'Toggle component picker' })).toHaveAttribute(
     'aria-expanded',
     'false',
   )
 
+  // A phone presents tabs; the props row lives in the Props pane.
+  await openShowcaseTab(page, 'Props')
   // The title opts into the sheet; committing it applies the prop.
   await page.getByRole('textbox', { name: 'phoneSheetTitle value', exact: true }).fill('Actions')
+  await openShowcaseTab(page, 'Demo')
 
   const demo = showcaseDemo(page)
   await demo.getByRole('button', { name: 'More actions' }).focus()

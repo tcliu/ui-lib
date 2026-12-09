@@ -1,5 +1,14 @@
 import { expect, test } from '@playwright/test'
-import { editorContains, hideCodeToggle, replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor } from './helpers'
+import {
+  closeSnippet,
+  editorContains,
+  openShowcaseTab,
+  openSnippet,
+  replaceSnippet,
+  showcaseDemo,
+  showcaseProps,
+  snippetEditor,
+} from './helpers'
 
 test('showcase: DataTable toolbar hosts search plus column selector and reset', async ({ page }) => {
   await page.goto('/components/data-table')
@@ -60,26 +69,32 @@ test('showcase: DataTable Value cells drive the demo table', async ({ page }) =>
 
   // The selectable Value cell (default off) adds the row checkboxes. Its input
   // is clipped, so toggle from the keyboard like a keyboard user would.
+  await openShowcaseTab(page, 'Props')
   const selectableBox = page.getByRole('checkbox', { name: 'selectable value' })
   await selectableBox.focus()
   await page.keyboard.press('Space')
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('tbody input[type="checkbox"]')).toHaveCount(20)
 
   // Clearing it back restores the pristine table.
+  await openShowcaseTab(page, 'Props')
   await selectableBox.focus()
   await page.keyboard.press('Space')
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('tbody input[type="checkbox"]')).toHaveCount(0)
 
   // Placeholder text flows into the demo and the regenerated snippet source.
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('textbox', { name: 'searchPlaceholder value', exact: true }).fill('Find rows')
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByRole('searchbox', { name: 'Search' })).toHaveAttribute(
     'placeholder',
     'Find rows',
   )
-  await showCodeToggle(page).click()
+  await openSnippet(page)
   await expect(snippetEditor(page)).toBeVisible()
   expect(await editorContains(page, 'searchPlaceholder="Find rows"')).toBe(true)
-  await hideCodeToggle(page).click()
+  await closeSnippet(page)
 
   // Reset returns every field to unset (the localized search placeholder).
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
@@ -104,14 +119,16 @@ test('showcase: the DataTable searchAriaLabel Value cell renames the search fiel
 
   // Unset renders the component default label.
   await expect(demo.getByRole('searchbox', { name: 'Search' })).toBeVisible()
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('textbox', { name: 'searchAriaLabel value', exact: true }).fill('Find rows')
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByRole('searchbox', { name: 'Find rows' })).toBeVisible()
 
   // The regenerated snippet carries the literal.
-  await page.getByRole('button', { name: 'Show code', exact: true }).click()
+  await openSnippet(page)
   await expect(snippetEditor(page)).toBeVisible()
   expect(await editorContains(page, 'searchAriaLabel="Find rows"')).toBe(true)
-  await page.getByRole('button', { name: 'Hide code', exact: true }).click()
+  await closeSnippet(page)
 
   // Reset restores the component default label.
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
@@ -124,6 +141,7 @@ test('showcase: the DataTable searchKeys dialog feeds the snippet', async ({ pag
   await page.waitForLoadState('networkidle')
 
   // The searchKeys dialog seeds a script-local list behind the snippet.
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Edit searchKeys' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit searchKeys' })
   await expect(dialog).toBeVisible()
@@ -131,11 +149,11 @@ test('showcase: the DataTable searchKeys dialog feeds the snippet', async ({ pag
   await replaceSnippet(page, '[\n  "name"\n]', dialog)
   await dialog.getByRole('button', { name: 'OK', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  await showCodeToggle(page).click()
+  await openSnippet(page)
   await expect(snippetEditor(page)).toBeVisible()
   expect(await editorContains(page, 'searchKeys={searchKeys}')).toBe(true)
   expect(await editorContains(page, 'let searchKeys = $state(["name"]);')).toBe(true)
-  await hideCodeToggle(page).click()
+  await closeSnippet(page)
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
 })
 
@@ -148,6 +166,7 @@ test('showcase: the DataTable rows cell edits demo data through a dialog', async
   await expect(demo.locator('tbody tr').first()).toContainText('Catalog')
 
   // Invalid JSON blocks OK behind an inline error.
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Edit rows' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit rows' })
   await expect(dialog).toBeVisible()
@@ -162,6 +181,7 @@ test('showcase: the DataTable rows cell edits demo data through a dialog', async
   await expect(dialog.getByRole('alert')).toHaveCount(0)
   await ok.click()
   await expect(dialog).toHaveCount(0)
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('tbody tr')).toHaveCount(1)
   await expect(demo.locator('tbody tr').first()).toContainText('Test row')
 
@@ -179,6 +199,7 @@ test('showcase: the DataTable chooserColumns dialog drives column visibility', a
   await page.waitForLoadState('networkidle')
   const demo = showcaseDemo(page)
 
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Edit chooserColumns' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit chooserColumns' })
   await expect(dialog).toBeVisible()
@@ -219,6 +240,7 @@ test('showcase: the DataTable chooserColumns dialog drives column visibility', a
   await expect(dialog.getByRole('alert')).toHaveCount(0)
   await ok.click()
   await expect(dialog).toHaveCount(0)
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByRole('columnheader', { name: 'Status' })).toHaveCount(0)
 
   // The demo's own reset restores the hidden column.
@@ -237,15 +259,21 @@ test('showcase: the DataTable sortKey and sortDirection Value cells drive sortin
   await expect(demo.locator('tbody tr').first()).toContainText('Catalog')
 
   // sortKey=name sorts ascending (Access first); desc flips it (Workflows first).
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('textbox', { name: 'sortKey value', exact: true }).fill('name')
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('tbody tr').first()).toContainText('Access')
+  await openShowcaseTab(page, 'Props')
   const direction = page.getByRole('combobox', { name: 'sortDirection value' })
   await direction.press('ArrowDown')
   await page.getByRole('option', { name: 'desc' }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('tbody tr').first()).toContainText('Workflows')
 
   // Clearing sortKey restores insertion order.
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Clear sortKey' }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('tbody tr').first()).toContainText('Catalog')
 })
 
@@ -256,18 +284,23 @@ test('showcase: the DataTable rows eye resets and the searchKeys eye omits', asy
   const demo = showcaseDemo(page)
 
   // Commit a custom row through the dialog.
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Edit rows' }).click()
   const rowsDialog = page.getByRole('dialog', { name: 'Edit rows' })
   await expect(rowsDialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '[{"id": "t1", "name": "Test row", "status": "Active", "owner": "Avery Chen", "region": "EMEA", "updated": "2026-01-01", "amount": "$1.00", "notes": "Ready"}]', rowsDialog)
   await rowsDialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('tbody tr').first()).toContainText('Test row')
 
   // Unapplying resets to the default rows.
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Unapply rows' }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('tbody tr').first()).toContainText('Catalog')
 
   // Committing searchKeys applies the eye; unapplying omits the prop.
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Edit searchKeys' }).click()
   const keysDialog = page
     .getByRole('dialog')
@@ -288,9 +321,11 @@ test('showcase: a DataTable column resize handle widens its column', async ({ pa
 
   // Resizable is off by default; the settings-panel checkbox (its input is
   // screen-reader-only, so toggle from the keyboard) enables the splitters.
+  await openShowcaseTab(page, 'Props')
   const resizableBox = page.getByRole('checkbox', { name: 'resizable value' })
   await resizableBox.focus()
   await page.keyboard.press('Space')
+  await openShowcaseTab(page, 'Demo')
   const handles = demo.getByRole('button', { name: /^Resize / })
   await expect(handles).toHaveCount(8)
 
@@ -333,8 +368,10 @@ test('showcase: the DataTable variant Value cell switches to the docs layout', a
   await expect(header).toHaveCSS('position', 'sticky')
   await expect(demo.getByRole('table')).toHaveCSS('border-collapse', 'separate')
 
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('combobox', { name: 'variant value', exact: true }).click()
   await page.getByRole('option', { name: 'docs' }).click()
+  await openShowcaseTab(page, 'Demo')
 
   // Docs table: no sticky band, collapsed borders, no row hover.
   await expect(header).toHaveCSS('position', 'static')
@@ -348,9 +385,11 @@ test('showcase: DataTable sticky columns pin to both edges while scrolling', asy
 
   // The demo marks ID `sticky: 'left'` and Notes `sticky: 'right'`. Turn the
   // selection column on: it pins with the left run, so ID must sit after it.
+  await openShowcaseTab(page, 'Props')
   const selectionBox = page.getByRole('checkbox', { name: 'selectable value' })
   await selectionBox.focus()
   await page.keyboard.press('Space')
+  await openShowcaseTab(page, 'Demo')
 
   const firstRow = demo.getByRole('row').nth(1)
   const selectHeader = demo.getByRole('columnheader').first()
@@ -469,8 +508,10 @@ test('showcase: DataTable sticky columns pin in the docs layout', async ({ page 
   await page.goto('/components/data-table')
   await page.waitForLoadState('networkidle')
   const demo = showcaseDemo(page)
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('combobox', { name: 'variant value', exact: true }).click()
   await page.getByRole('option', { name: 'docs' }).click()
+  await openShowcaseTab(page, 'Demo')
 
   const scrollport = demo.locator('[data-table-scroll]').first()
   const firstRow = demo.getByRole('row').nth(1)
@@ -520,9 +561,11 @@ test('showcase: DataTable sticky columns hold in the split header band', async (
 
   // Fill height implies the fixed header band: the header lives in its own
   // table outside the body scrollport, and the band mirrors its scroll.
+  await openShowcaseTab(page, 'Props')
   const fillHeightBox = page.getByRole('checkbox', { name: 'fillHeight value' })
   await fillHeightBox.focus()
   await page.keyboard.press('Space')
+  await openShowcaseTab(page, 'Demo')
   const tables = demo.getByRole('table')
   await expect(tables).toHaveCount(2)
 
@@ -565,11 +608,13 @@ test('showcase: the DataTable searchKeys cell narrows the searched columns', asy
   await expect(demo.getByRole('cell', { name: 'Avery Chen' })).toHaveCount(10)
 
   // Narrowing searchKeys to `name` removes the owner match for the same text.
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Edit searchKeys' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit searchKeys' })
   await expect(dialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '["name"]', dialog)
   await dialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByRole('cell', { name: 'Avery Chen' })).toHaveCount(0)
   await expect(demo.getByText('No rows')).toBeVisible()
   await search.fill('Catalog')
@@ -586,9 +631,11 @@ test('showcase: DataTable column filters open from the header and narrow the dem
 
   // The columnFilters Value cell (its input is clipped, so toggle from the
   // keyboard) turns the triggers on.
+  await openShowcaseTab(page, 'Props')
   const columnFiltersBox = page.getByRole('checkbox', { name: 'columnFilters value' })
   await columnFiltersBox.focus()
   await page.keyboard.press('Space')
+  await openShowcaseTab(page, 'Demo')
   const statusFilter = demo.getByRole('button', { name: 'Filter Status' })
   await expect(statusFilter).toBeVisible()
   await expect(demo.getByRole('button', { name: 'Filter Name' })).toBeVisible()
@@ -628,22 +675,48 @@ test('showcase: DataTable column filters open from the header and narrow the dem
 })
 
 test('showcase: the pagination footer stays on screen at a phone viewport', async ({ page }) => {
-  // The demo's stage caps its scrollport to the leftover phone viewport height,
-  // so the page chrome above it plus the pagination row cannot push the footer
-  // below the fold while the body keeps its own scrollport.
+  // The shell lets the demo shrink under the page's flex layout on phones, so
+  // the table body gives up height until the pagination footer fits the Demo
+  // tab; the Props tab then takes the same full height on its own.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/components/data-table')
   await page.waitForLoadState('networkidle')
+  // The layout's component picker is a floating drawer at phone width and
+  // starts open, which makes the main column inert; close it before using the
+  // page's own tabs.
+  const picker = page.getByRole('button', { name: 'Toggle component picker' })
+  if ((await picker.getAttribute('aria-expanded')) === 'true') await picker.click()
   const demo = showcaseDemo(page)
-
   const scrollport = demo.locator('[data-table-scroll]').first()
-  await expect
-    .poll(async () => scrollport.evaluate(el => el.scrollHeight > el.clientHeight))
-    .toBe(true)
-
   const footer = demo.getByRole('navigation', { name: 'Pagination' })
+  const props = showcaseProps(page)
+  const bottomOf = (locator: typeof props) =>
+    locator.evaluate(el => Math.round(el.getBoundingClientRect().bottom))
+  const bodyHeight = () =>
+    scrollport.evaluate(el => Math.round(el.getBoundingClientRect().height))
+  const bodyScrolls = () =>
+    scrollport.evaluate(el => el.scrollHeight > el.clientHeight)
+
+  await openShowcaseTab(page, 'Demo')
   await expect(footer).toBeVisible()
-  await expect
-    .poll(async () => footer.evaluate(el => Math.round(el.getBoundingClientRect().bottom)))
-    .toBeLessThanOrEqual(844)
+  await expect.poll(() => bottomOf(footer)).toBeLessThanOrEqual(844)
+  // The body shrank below the component's 70vh default to make room, while
+  // still scrolling its rows.
+  await expect.poll(bodyHeight).toBeLessThan(0.7 * 844)
+  await expect.poll(bodyScrolls).toBe(true)
+
+  // The Props pane takes the whole height without pushing past the viewport.
+  await openShowcaseTab(page, 'Props')
+  await expect(props).toBeVisible()
+  await expect.poll(() => bottomOf(props)).toBeLessThanOrEqual(844)
+
+  // A shorter viewport reflows the same chain.
+  await page.setViewportSize({ width: 390, height: 667 })
+  await openShowcaseTab(page, 'Demo')
+  await expect.poll(() => bottomOf(footer)).toBeLessThanOrEqual(667)
+  await expect.poll(bodyHeight).toBeLessThan(0.7 * 667)
+  await expect.poll(bodyScrolls).toBe(true)
+
+  await openShowcaseTab(page, 'Props')
+  await expect.poll(() => bottomOf(props)).toBeLessThanOrEqual(667)
 })

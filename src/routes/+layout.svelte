@@ -12,7 +12,7 @@
   import ThemeMenu from './_chrome/ThemeMenu.svelte'
   import { createAppI18n, setI18nContext } from '#lib/i18n/store.svelte.js'
   import { SHOWCASE_COMPONENTS } from '#showcase/index/showcase-components.js'
-  import { getPickerOpen, setPickerOpen } from '#showcase/index/showcase-picker.svelte.js'
+  import { getPickerOpen, setPickerOpen, dismissPicker } from '#showcase/index/showcase-picker.svelte.js'
   import type { LayoutData } from './$types'
 
   // One i18n store per app instance; children read it through the context.
@@ -38,6 +38,38 @@
   })
 
   const currentPath = $derived(page.url.pathname)
+
+  // Below the shell's desktop breakpoint the picker floats over the page, so a
+  // component link opens its target behind an overlay. Navigation dismisses it
+  // to reveal the new page; a docked pane on desktop stays as the persistent
+  // browser it is. The shell reports its resolved presentation (the same
+  // container ruler it lays the pane out with) instead of a second breakpoint.
+  let floating = $state(false)
+  let seenPath: string | undefined = undefined
+  $effect(() => {
+    if (seenPath === undefined) {
+      seenPath = currentPath
+      return
+    }
+    if (currentPath === seenPath) return
+    seenPath = currentPath
+    if (floating) dismissPicker()
+  })
+
+  function handleLayoutModeChange(next: boolean): void {
+    floating = next
+  }
+
+  // A floating picker covers the page its link opens, so activating a link
+  // dismisses it even when the target is the page already on screen (the route
+  // effect cannot see that case). A docked pane stays put, and a modifier click
+  // opens elsewhere, so it leaves this page's pane alone.
+  function handleComponentLinkClick(event: MouseEvent): void {
+    if (!floating) return
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+    dismissPicker()
+  }
+
   const filteredComponents = $derived.by(() => {
     const needle = query.trim().toLowerCase()
     if (needle === '') return SHOWCASE_COMPONENTS
@@ -46,7 +78,7 @@
 </script>
 
 <div class="h-dvh">
-  <AppShell left={layoutLeft} classNames={{ header: 'flex-wrap' }}>
+  <AppShell left={layoutLeft} classNames={{ header: 'flex-wrap' }} onLayoutModeChange={handleLayoutModeChange}>
     {#snippet header(api: AppShellHeaderApi)}
       <div class="flex flex-none items-center gap-[var(--shell-title-gap)]">
         <Button
@@ -76,10 +108,7 @@
       <div class="px-3 pt-2">
         <SearchInput bind:value={query} ariaLabel={i18n.t('showcase.searchComponents')} clearable />
       </div>
-      <nav
-        class="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
-        tabindex="-1"
-        aria-label={i18n.t('showcase.components')}>
+      <nav class="min-h-0 flex-1 overflow-y-auto px-3 pb-3" tabindex="-1" aria-label={i18n.t('showcase.components')}>
         <ul class="flex flex-col gap-1">
           {#each filteredComponents as component (component.slug)}
             {@const active = currentPath === `/components/${component.slug}`}
@@ -87,6 +116,7 @@
               <a
                 href={`/components/${component.slug}`}
                 aria-current={active ? 'page' : undefined}
+                onclick={handleComponentLinkClick}
                 class={`block rounded-md px-3 py-2 text-sm transition outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40 motion-reduce:transition-none ${
                   active ? 'bg-cyan-500/15 text-cyan-200' : 'text-slate-300 hover:bg-slate-800 hover:text-cyan-200'
                 }`}>

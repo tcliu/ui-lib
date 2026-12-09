@@ -202,12 +202,19 @@ describe('buildDataGridSnippet', () => {
     expect(source).not.toContain('resizeLabel')
     expect(source).not.toContain('<Splitter')
     expect(source).toContain(`<div class="${STAGE_ROW}">`)
-    expect(source).toContain(`<div class="${STAGE_PANE} h-72 w-full">`)
+    expect(source).toContain(`<div class="${STAGE_PANE} h-auto max-h-[min(70vh,44rem)] w-full">`)
     expect(source).toContain('onChange={next => (value = next)}')
   })
 
-  it('omits the script block while no list is seeded', () => {
-    expect(buildDataGridSnippet(state())).not.toContain('<script>')
+  it('seeds the grid data as script-local state so the snippet is self-contained', () => {
+    const source = buildDataGridSnippet(state({ value: staged([['Name', 'Role'], ['Ada', 'Engineer']], true) }))
+    expect(source).toContain('let value = $state([["Name","Role"],["Ada","Engineer"]]);')
+    expect(source).toContain('value={value}')
+    expect(source).toContain('onChange={next => (value = next)}')
+  })
+
+  it('omits the script block when the data eye is off and no list is seeded', () => {
+    expect(buildDataGridSnippet(state({ value: staged(DEMO_VALUE, false) }))).not.toContain('<script>')
   })
 })
 

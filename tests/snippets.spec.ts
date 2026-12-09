@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { SHOWCASE_COMPONENTS } from '../src/app/showcase/index/showcase-components'
 import {
-  hideCodeToggle,
+  closeSnippet,
+  compileSnippet,
   normalizeDemoText,
-  showCodeToggle,
+  openShowcaseTab,
+  openSnippet,
   showcaseBlock,
   showcaseDemo,
   showcaseProps,
@@ -13,11 +15,12 @@ import {
 } from './helpers'
 
 // Every registered page is a converted page: opening the shell's title-row
-// code toggle live-compiles the seed, which must reproduce the static demo
-// with no error, and closing it restores the static demo and tears the editor
-// down. Anchor on the shell's stable hooks (`data-showcase-block`,
-// `data-showcase-titlebar`, `data-showcase-demo`) rather than DOM nesting, so
-// a layout restructure cannot silently match nothing.
+// code toggle keeps the page demo mounted and seeds the editor from it; an
+// inert edit then compiles that seed, which must reproduce the page demo with
+// no error. Closing restores the static demo and tears the editor down. Anchor
+// on the shell's stable hooks (`data-showcase-block`, `data-showcase-titlebar`,
+// `data-showcase-demo`) rather than DOM nesting, so a layout restructure cannot
+// silently match nothing.
 for (const { slug, name } of SHOWCASE_COMPONENTS) {
   test(`showcase: ${name} snippets reproduce their static demos`, async ({ page }) => {
     await page.goto(`/components/${slug}`)
@@ -31,30 +34,37 @@ for (const { slug, name } of SHOWCASE_COMPONENTS) {
 
     // The props table appends a Value column (scoped: a docs demo like
     // FieldTable may render its own Value column in the demo region), and the
-    // title row hosts the code toggle.
+    // title row hosts the code toggle. A tabbed page keeps the table in its
+    // Props pane, so reveal it for the check and return to the demo.
+    await openShowcaseTab(page, 'Props')
     await expect(
       showcaseProps(page).getByRole('columnheader', { name: 'Value' }),
     ).toBeVisible()
-    const toggle = showCodeToggle(page)
-    await expect(toggle).toHaveCount(1)
-
-    // Opening Show code compiles the seed, which reproduces the static demo
-    // with no inline error. Wait for the live marker first: the demo shows the
-    // static seed until the debounced compile mounts, so checking the alert
-    // before the swap would pass on a snippet that never compiled.
+    await openShowcaseTab(page, 'Demo')
+    // Opening the code view keeps the interactive page demo and seeds the
+    // editor from it. A stacked page opens it from the title-row toggle; a
+    // tabbed page selects its Snippet tab. Compile the seed with an inert edit:
+    // the live marker then proves the swap landed, and the text must match the
+    // demo.
     const before = normalizeDemoText(await demo.textContent())
-    await toggle.click()
+    await openSnippet(page)
     await expect(snippetEditor(page)).toBeVisible()
-    await expect(block.locator('[data-showcase-live]')).toHaveCount(1)
+    await expect(block.locator('[data-showcase-live]')).toHaveCount(0)
+    await compileSnippet(page)
     await expect.poll(async () => normalizeDemoText(await demo.textContent()), { timeout: 15000 }).toBe(before)
     await expect(snippetError(page)).toHaveCount(0)
 
-    // Closing restores the static demo and tears the code editor down. Scope
-    // to the shell's Code region: a code-editor demo renders its own
-    // `.cm-content` inside the demo and would defeat a page-wide count. Poll
-    // the restored text: a lazy demo remounts its editor asynchronously.
-    await hideCodeToggle(page).click()
-    await expect(snippetRegion(page)).toHaveCount(0)
+    // Closing restores the static demo on a stacked page; a tabbed page keeps
+    // the live pane and its editor mounted behind the Demo tab. Scope to the
+    // shell's Code region: a code-editor demo renders its own `.cm-content`
+    // inside the demo and would defeat a page-wide count. Poll the restored
+    // text: a lazy demo remounts its editor asynchronously.
+    await closeSnippet(page)
+    if ((await page.getByRole('button', { name: 'Snippet', exact: true }).count()) > 0) {
+      await expect(snippetRegion(page)).toBeHidden()
+    } else {
+      await expect(snippetRegion(page)).toHaveCount(0)
+    }
     await expect.poll(async () => normalizeDemoText(await demo.textContent()), { timeout: 15000 }).toBe(before)
   })
 }

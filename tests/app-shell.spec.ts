@@ -1,33 +1,39 @@
 import { expect, test } from '@playwright/test'
-import { editorContains, normalizeDemoText, replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
+import { compileSnippet, editorContains, normalizeDemoText, openShowcaseTab, openSnippet, replaceSnippet, showcaseDemo, snippetEditor, snippetError } from './helpers'
 
-// AppShell hosts its code toggle in the title row beside a resizable demo. The
+// AppShell follows the shared presentation rule: a narrow or short container
+// presents its Demo, Snippet, Props, and Related tabs, a wide one stacks them.
+// This case pins a narrow container so the tab strip itself is under test. The
 // scalar props edit through the props table's Value column; the class-name
 // map and the pane configs edit as JSON through their own Value-cell dialogs
 // with an apply eye. The page has no settings panel.
-test('showcase: AppShell hosts its code toggle in the title row beside a Value column', async ({ page }) => {
+test('showcase: AppShell hosts its Snippet tab beside the props table', async ({ page }) => {
+  // Under 768px of page content, so the container query presents the tabs.
+  await page.setViewportSize({ width: 1024, height: 800 })
   await page.goto('/components/app-shell')
   await page.waitForLoadState('networkidle')
 
-  const toggle = showCodeToggle(page)
+  const snippetTab = page.getByRole('button', { name: 'Snippet', exact: true })
 
   await expect(page.getByRole('heading', { level: 2, name: 'AppShell' })).toBeVisible()
-  await expect(toggle).toHaveCount(1)
+  await expect(snippetTab).toHaveCount(1)
+  await openShowcaseTab(page, 'Props')
   await expect(page.getByRole('region', { name: 'Props' }).getByRole('columnheader', { name: 'Value' })).toBeVisible()
 
-  // Opening Show code compiles the stage snippet, which reproduces the demo.
+  // Opening the Snippet tab keeps the page demo; an inert edit compiles the
+  // stage snippet, which reproduces the demo.
+  await openShowcaseTab(page, 'Demo')
   const demo = showcaseDemo(page)
   const before = normalizeDemoText(await demo.textContent())
   const handle = await demo.elementHandle()
-  await toggle.click()
+  await snippetTab.click()
   await expect(snippetEditor(page)).toBeVisible()
-  // Wait until the compile swaps the static demo node for the live instance, so
+  await compileSnippet(page)
+  // The compile swaps the static demo node for the live instance, so the
   // assertions below run after `onCompiled` fired (not merely at open time).
   await expect
     .poll(
-      async () =>
-        (await snippetError(page).count()) > 0 ||
-        (handle ? await handle.evaluate(element => !element.isConnected) : false),
+      async () => (handle ? await handle.evaluate(element => !element.isConnected) : false),
       { timeout: 15000 },
     )
     .toBe(true)
@@ -36,6 +42,7 @@ test('showcase: AppShell hosts its code toggle in the title row beside a Value c
 
   // Opening the editor must not write the emitted default class back into the
   // Value column: the form stays pristine (unset renders the stage default).
+  await openShowcaseTab(page, 'Props')
   await expect(page.getByRole('textbox', { name: 'className value', exact: true })).toHaveValue('')
 })
 
@@ -106,12 +113,14 @@ test('showcase: the AppShell demo opens a floating right drawer', async ({ page,
 
   // Enabling the right pane docks it beside the demo content (desktop): the
   // right config edits as JSON through its Value-cell dialog.
+  await openShowcaseTab(page, 'Props')
   const props = page.getByRole('region', { name: 'Props' })
   await props.getByRole('button', { name: 'Edit right', exact: true }).click()
   const rightDialog = page.getByRole('dialog', { name: 'Edit right', exact: true })
   await expect(rightDialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '{\n  "open": true\n}', rightDialog)
   await rightDialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(rightPane()).toBeVisible()
   await expect(demo.locator('[data-drawer-presentation="docked"]')).toHaveCount(2)
 
@@ -162,8 +171,10 @@ test('showcase: the AppShell demo opens a floating right drawer', async ({ page,
   expect(await paneLeft()).toBeGreaterThan(homeLeft + 5)
 
   // Pinning floating mode overlays both drawers behind one backdrop.
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('combobox', { name: 'mode value', exact: true }).click()
   await page.getByRole('option', { name: 'floating', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByRole('button', { name: 'Close pane' })).toBeVisible()
   // The docked panes slide out (200ms); wait until they detach so later
   // assertions never catch a mid-transition duplicate.
@@ -207,22 +218,30 @@ test('showcase: the AppShell Value column edits the live demo', async ({ page, c
 
   // The eye toggle applies the footer snippet, which renders the footer row;
   // toggling it off removes the row again.
+  await openShowcaseTab(page, 'Props')
   const props = page.getByRole('region', { name: 'Props' })
   await props.getByRole('button', { name: 'Apply footer' }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('footer')).toBeVisible()
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Unapply footer' }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('footer')).toHaveCount(0)
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Apply footer' }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('footer')).toBeVisible()
 
   // Closing the left pane through its JSON dialog hides the pane.
   // The footer shown above reuses the same "Components" text, so assert on
   // the pane landmark instead of the text.
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Edit left', exact: true }).click()
   const leftDialog = page.getByRole('dialog', { name: 'Edit left', exact: true })
   await expect(leftDialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '{\n  "open": false\n}', leftDialog)
   await leftDialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByRole('complementary', { name: 'Left pane' })).toBeHidden()
 })
 
@@ -234,13 +253,16 @@ test('showcase: the AppShell content-snippet Value cells edit the demo', async (
 
   // The children block edits through its markup dialog; the left and right
   // pane texts edit through their own markup dialogs.
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('region', { name: 'Props' }).getByRole('button', { name: 'Edit children' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit children' })
   await expect(dialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '<p class="p-4 text-sm text-slate-300">Main copy</p>', dialog)
   await dialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByText('Main copy', { exact: true })).toBeVisible()
 
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('region', { name: 'Props' }).getByRole('button', { name: 'Edit leftPane' }).click()
   const leftDialog = page
     .getByRole('dialog')
@@ -257,8 +279,10 @@ test('showcase: the AppShell content-snippet Value cells edit the demo', async (
     leftDialog,
   )
   await leftDialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByText('Nav', { exact: true })).toBeVisible()
 
+  await openShowcaseTab(page, 'Props')
   const props = page.getByRole('region', { name: 'Props' })
   await props.getByRole('button', { name: 'Edit right', exact: true }).click()
   // The dialog node is reused across opens with a stale accessible name, so
@@ -269,7 +293,9 @@ test('showcase: the AppShell content-snippet Value cells edit the demo', async (
   await expect(rightOpenDialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '{\n  "open": true\n}', rightOpenDialog)
   await rightOpenDialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByRole('complementary', { name: 'Right pane' })).toBeVisible()
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Edit rightPane' }).click()
   const rightDialog = page
     .getByRole('dialog')
@@ -277,6 +303,7 @@ test('showcase: the AppShell content-snippet Value cells edit the demo', async (
   await expect(rightDialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '<p class="px-3 py-2 text-sm text-slate-300">Aside copy</p>', rightDialog)
   await rightDialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByText('Aside copy', { exact: true })).toBeVisible()
 })
 
@@ -286,6 +313,7 @@ test('showcase: the AppShell header eye omits and restores the header', async ({
   const demo = showcaseDemo(page)
 
   // The fixed header shape documents itself through the edit dialog.
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('region', { name: 'Props' }).getByRole('button', { name: 'Edit header' }).click()
   const dialog = page
     .getByRole('dialog')
@@ -297,11 +325,16 @@ test('showcase: the AppShell header eye omits and restores the header', async ({
   // Unapplying omits the header snippet, removing the whole header element
   // (not a blank bar); re-applying restores it.
   const headerToggle = () => demo.getByRole('button', { name: 'Hide pane' })
+  await openShowcaseTab(page, 'Demo')
   await expect(headerToggle()).toBeVisible()
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Unapply header', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(headerToggle()).toHaveCount(0)
   await expect(demo.locator('header')).toHaveCount(0)
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Apply header', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('header')).toBeVisible()
   await expect(headerToggle()).toBeVisible()
 })
@@ -322,8 +355,10 @@ test('showcase: the AppShell size row scales the top bar, not the panes', async 
   const mdToggle = await toggle.boundingBox()
 
   const size = page.getByRole('region', { name: 'Props' }).getByRole('combobox', { name: 'size value', exact: true })
+  await openShowcaseTab(page, 'Props')
   await size.click()
   await page.getByRole('option', { name: 'lg', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
 
   // lg = 18px → 13.5px padding, a 20.25px title, and a taller toggle and band.
   await expect(header).toHaveCSS('padding-left', '13.5px')
@@ -337,7 +372,7 @@ test('showcase: the AppShell size row scales the top bar, not the panes', async 
   await expect(aside).toHaveCSS('row-gap', '8px')
 
   // The seed carries the step on the shell tag.
-  await showCodeToggle(page).click()
+  await openSnippet(page)
   await expect(snippetEditor(page)).toBeVisible()
   expect(await editorContains(page, 'size="lg"')).toBe(true)
 })
@@ -350,11 +385,13 @@ test('showcase: the AppShell rail pane shows a compact rail variant', async ({ p
 
   // Rail collapse with a closed pane narrows the drawer to the rail strip:
   // the left config edits as JSON through its Value-cell dialog.
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('region', { name: 'Props' }).getByRole('button', { name: 'Edit left', exact: true }).click()
   const leftDialog = page.getByRole('dialog', { name: 'Edit left', exact: true })
   await expect(leftDialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '{\n  "collapseMode": "rail",\n  "open": false\n}', leftDialog)
   await leftDialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
 
   // The closed rail keeps its strip width instead of shrinking to the content.
   const pane = demo.getByRole('complementary', { name: 'Left pane' })
@@ -393,19 +430,21 @@ test('showcase: the AppShell left editor updates the demo and snippet', async ({
   const editLeft = page.getByRole('region', { name: 'Props' }).getByRole('button', { name: 'Edit left', exact: true })
 
   // Dialog -> demo + snippet: a size override lands verbatim in the editor.
+  await openShowcaseTab(page, 'Props')
   await editLeft.click()
   const dialog = page.getByRole('dialog', { name: 'Edit left', exact: true })
   await expect(dialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '{\n  "size": 320\n}', dialog)
   await expect(dialog.locator('.cm-content')).toContainText('320')
   await dialog.getByRole('button', { name: 'OK', exact: true }).click()
-  await showCodeToggle(page).click()
+  await openSnippet(page)
   await expect(snippetEditor(page)).toBeVisible()
   expect(await editorContains(page, 'size: 320')).toBe(true)
   expect(await editorContains(page, 'left={{')).toBe(true)
 
   // A function entry never survives the JSON editor: OK disables with
   // guidance, and Reset restores the committable draft.
+  await openShowcaseTab(page, 'Props')
   await editLeft.click()
   await expect(dialog.locator('.cm-content')).toBeVisible()
   await replaceSnippet(page, '{\n  "open": true,\n  "onOpenChange": true\n}', dialog)
@@ -415,6 +454,7 @@ test('showcase: the AppShell left editor updates the demo and snippet', async ({
   await expect(dialog.getByRole('button', { name: 'OK', exact: true })).toBeEnabled()
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByRole('complementary', { name: 'Left pane' })).toBeVisible()
 })
 
@@ -433,22 +473,29 @@ test('showcase: the AppShell pane eyes apply and unapply the configs', async ({
   const props = page.getByRole('region', { name: 'Props' })
 
   // Open the right pane through its JSON dialog, then unapply the config.
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Edit right', exact: true }).click()
   const rightDialog = page.getByRole('dialog', { name: 'Edit right', exact: true })
   await expect(rightDialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '{\n  "open": true,\n  "size": 320\n}', rightDialog)
   await rightDialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByRole('complementary', { name: 'Right pane' })).toBeVisible()
 
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Unapply right', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByRole('complementary', { name: 'Right pane' })).toBeHidden()
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Apply right', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByRole('complementary', { name: 'Right pane' })).toBeVisible()
 
   // Unapplying the left config drops the prop from the seed while the right
   // config (and its size entry) stays.
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Unapply left', exact: true }).click()
-  await showCodeToggle(page).click()
+  await openSnippet(page)
   await expect(snippetEditor(page)).toBeVisible()
   expect(await editorContains(page, 'left={{')).toBe(false)
   expect(await editorContains(page, 'size: 320')).toBe(true)
@@ -456,6 +503,7 @@ test('showcase: the AppShell pane eyes apply and unapply the configs', async ({
   // The class-names map edits the same way: committing an override lands it
   // in the demo and the seed, and the eye drops the prop while keeping the
   // JSON for re-applying.
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Edit classNames', exact: true }).click()
   const namesDialog = page
     .getByRole('dialog')
@@ -463,12 +511,19 @@ test('showcase: the AppShell pane eyes apply and unapply the configs', async ({
   await expect(namesDialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '{\n  "main": "custom-main"\n}', namesDialog)
   await namesDialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('main.custom-main')).toBeVisible()
+  await openSnippet(page)
   expect(await editorContains(page, 'main: "custom-main"')).toBe(true)
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Unapply classNames', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('main.custom-main')).toHaveCount(0)
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Apply classNames', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.locator('main.custom-main')).toBeVisible()
+  await openSnippet(page)
   expect(await editorContains(page, 'main: "custom-main"')).toBe(true)
 })
 
@@ -480,11 +535,16 @@ test('showcase: the AppShell leftPane eye omits and restores the pane', async ({
   const demo = showcaseDemo(page)
   const props = page.getByRole('region', { name: 'Props' })
 
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByText('Components', { exact: true })).toBeVisible()
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Unapply leftPane' }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByText('Components', { exact: true })).toHaveCount(0)
   await expect(demo.getByRole('complementary', { name: 'Left pane' })).toBeVisible()
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Apply leftPane' }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByText('Components', { exact: true })).toBeVisible()
 })
 
@@ -499,6 +559,7 @@ test('showcase: the AppShell rightPane eye empties and restores the drawer', asy
   const props = page.getByRole('region', { name: 'Props' })
 
   // Open the right drawer through its JSON dialog.
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Edit right', exact: true }).click()
   const rightDialog = page
     .getByRole('dialog')
@@ -506,15 +567,20 @@ test('showcase: the AppShell rightPane eye empties and restores the drawer', asy
   await expect(rightDialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '{\n  "open": true\n}', rightDialog)
   await rightDialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   const rightPane = demo.getByRole('complementary', { name: 'Right pane' })
   await expect(rightPane).toBeVisible()
   await expect(rightPane).toContainText('Canonical shared UI primitives')
 
   // Unapplying the content eye empties the drawer without closing it.
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Unapply rightPane' }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(rightPane).toBeVisible()
   await expect(rightPane).not.toContainText('Canonical shared UI primitives')
+  await openShowcaseTab(page, 'Props')
   await props.getByRole('button', { name: 'Apply rightPane' }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(rightPane).toContainText('Canonical shared UI primitives')
 })
 
@@ -533,6 +599,7 @@ test('showcase: the AppShell children and footer dialogs round-trip markup', asy
 
   // Footer: the eye toggle applies the seeded markup; committing edited labels
   // renders the footer with those labels.
+  await openShowcaseTab(page, 'Props')
   const editFooter = props.getByRole('button', { name: 'Edit footer' })
   const footerMarkup = (nav: string, title: string) =>
     [
@@ -542,18 +609,22 @@ test('showcase: the AppShell children and footer dialogs round-trip markup', asy
       '</div>',
     ].join('\n')
   await props.getByRole('button', { name: 'Apply footer' }).click()
+  await openShowcaseTab(page, 'Demo')
   const footer = demo.locator('footer')
   await expect(footer).toBeVisible()
+  await openShowcaseTab(page, 'Props')
   await editFooter.click()
   const footerDialog = page.getByRole('dialog', { name: 'Edit footer' })
   await expect(footerDialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, footerMarkup('Nav X', 'Title Y'), footerDialog)
   await footerDialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(footer.getByText('Nav X', { exact: true })).toBeVisible()
   await expect(footer.getByText('Title Y', { exact: true })).toBeVisible()
 
   // The canonical row plus trailing markup is unreproducible: OK disables and
   // the alert shows; Reset restores the seed, and the dialog detaches on Close.
+  await openShowcaseTab(page, 'Props')
   await editFooter.click()
   await expect(footerDialog.locator('.cm-content')).toBeVisible()
   await replaceSnippet(page, `${footerMarkup('Nav X', 'Title Y')}\n<div>EXTRA</div>`, footerDialog)
@@ -576,11 +647,12 @@ test('showcase: the AppShell children and footer dialogs round-trip markup', asy
   await replaceSnippet(page, '<div class="grid gap-2"><p class="p-4 text-sm text-slate-300">Round trip</p><p class="p-4 text-sm text-slate-300">Second copy</p></div>', childrenDialog)
   await expect(childrenDialog.getByRole('alert')).toHaveCount(0)
   await childrenDialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(demo.getByText('Round trip', { exact: true })).toBeVisible()
   await expect(demo.getByText('Second copy', { exact: true })).toBeVisible()
 
   // The committed footer labels land in the Show-code seed.
-  await showCodeToggle(page).click()
+  await openSnippet(page)
   await expect(snippetEditor(page)).toBeVisible()
   expect(await editorContains(page, '{#snippet footer()}')).toBe(true)
   expect(await editorContains(page, 'Nav X')).toBe(true)
@@ -595,6 +667,7 @@ test('showcase: the AppShell children and footer dialogs round-trip markup', asy
 test('showcase: the AppShell className area fills its Value cell', async ({ page }) => {
   await page.goto('/components/app-shell')
   await page.waitForLoadState('networkidle')
+  await openShowcaseTab(page, 'Props')
   const props = page.getByRole('region', { name: 'Props' })
   const area = props.getByRole('textbox', { name: 'className value', exact: true })
   await expect(area).toBeVisible()

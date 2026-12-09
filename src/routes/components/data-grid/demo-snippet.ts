@@ -1,7 +1,8 @@
 // Show-code source for the DataGrid demo section. Pure string building over the
 // playground form state: the section regenerates the editor text from this, so
-// the editor always shows the markup behind the demo above. The cell data is a
-// scope binding, so the snippet mirrors the live demo's controlled editing.
+// the editor always shows the markup behind the demo above. The cell data is
+// seeded as local state in the snippet, so the source is self-contained and
+// its controlled editing survives a copy-paste.
 
 import { boolAttrLine, sizeAttrLine, textAttrLine, type TriState } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
@@ -25,7 +26,8 @@ export interface DataGridSnippetState {
   // (off omits the seed and the attribute; committed lists stay in the dialog).
   columnLabels: Staged<string[]>
   initialColumnWidths: Staged<string[]>
-  // The cell data rides scope; the eye omits the binding while off.
+  // The cell data rides the snippet's own script block: the eye omits the
+  // binding and the seed while off, so the snippet renders an empty grid.
   value: Staged<string[][]>
   maxColumns: Staged<string>
   storageKey: Staged<string>
@@ -110,18 +112,20 @@ export function parseGridValueJson(text: string): string[][] | null {
 }
 
 export function buildDataGridSnippet({ editable, showHeaders, hideHeaderToggle, columnLabels, initialColumnWidths, value, maxColumns, storageKey, storagePrefix, size }: DataGridSnippetState): string {
-  // JSON.stringify keeps the seeded lists valid no matter what the labels
-  // hold. The lists seed script-local state only while set; unset omits both
-  // the declaration and the attribute. The script block itself is omitted
-  // while neither list is set, so the default snippet is markup only.
+  // JSON.stringify keeps the seeded lists and cell data valid no matter what
+  // the labels or cells hold. The lists seed script-local state only while set;
+  // unset omits both the declaration and the attribute. The cell data follows
+  // the same rule, but it is a controlled binding, so the local state is what
+  // its `onChange` writes back into.
   const seedList = (name: string, list: string[]): string => `  let ${name} = $state(${JSON.stringify(list)});`
   const scriptLines = [
+    ...(value.on ? [`  let value = $state(${JSON.stringify(value.value)});`] : []),
     ...(columnLabels.on && columnLabels.value.length ? [seedList('columnLabels', columnLabels.value)] : []),
     ...(initialColumnWidths.on && initialColumnWidths.value.length ? [seedList('initialColumnWidths', initialColumnWidths.value)] : []),
   ]
   return [
     ...(scriptLines.length ? ['<script>', ...scriptLines, '</script>'] : []),
-    ...stageStaticOpenLines('', 'h-72 w-full'),
+    ...stageStaticOpenLines('', 'h-auto max-h-[min(70vh,44rem)] w-full'),
     '    <DataGrid',
     ...(value.on ? ['      value={value}', '      onChange={next => (value = next)}'] : []),
     ...(columnLabels.on && columnLabels.value.length ? ['      columnLabels={columnLabels}'] : []),

@@ -29,7 +29,10 @@ export const SHELL_STAGE_DEFAULT_WIDTH = 840
 export const SHELL_STAGE_DEFAULT_HEIGHT = 420
 export const SHELL_STAGE_MIN_WIDTH = 320
 export const SHELL_STAGE_MIN_HEIGHT = 240
-export const SHELL_STAGE_MAX_HEIGHT = 720
+// Cap the frame to its container: the tabbed Demo pane can be shorter than the
+// seeded height, and clamping (rather than overflowing) keeps the whole shell
+// visible in that pane.
+export const SHELL_STAGE_MAX_HEIGHT = 'parent'
 
 // A left-pane nav item that stays legible in the rail: the icon survives and the
 // label drops out once the pane narrows to its strip. The pane aside is a query
@@ -58,6 +61,10 @@ export function shellStageStateLine(indent: string): string {
 // Show-code lines for the stage frame; the caller writes the shell between the
 // open and close lines.
 export function shellStageOpenLines(indent: string): string[] {
+  // The bound is either a pixel number or `'parent'`; emit the matching Svelte
+  // attribute form so a future numeric constant is not quoted into a string.
+  const maxHeight =
+    typeof SHELL_STAGE_MAX_HEIGHT === 'number' ? `{${SHELL_STAGE_MAX_HEIGHT}}` : `"${SHELL_STAGE_MAX_HEIGHT}"`
   return [
     `${indent}<Resizable`,
     `${indent}  className="${SHELL_STAGE_FRAME}"`,
@@ -66,7 +73,7 @@ export function shellStageOpenLines(indent: string): string[] {
     `${indent}  minWidth={${SHELL_STAGE_MIN_WIDTH}}`,
     `${indent}  minHeight={${SHELL_STAGE_MIN_HEIGHT}}`,
     `${indent}  maxWidth="parent"`,
-    `${indent}  maxHeight={${SHELL_STAGE_MAX_HEIGHT}}`,
+    `${indent}  maxHeight=${maxHeight}`,
     `${indent}  onResize={(nextWidth, nextHeight) => { stageWidth = nextWidth; stageHeight = nextHeight; }}`,
     `${indent}>`,
   ]

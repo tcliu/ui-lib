@@ -1,11 +1,14 @@
 import { expect, test } from '@playwright/test'
 import {
+  dismissPicker,
+  headerReset,
   hideCodeToggle,
   normalizeDemoText,
   replaceSnippet,
   showCodeToggle,
   showcaseBlock,
   showcaseDemo,
+  showcaseTab,
   showcaseTitlebar,
   snippetEditor,
   snippetError,
@@ -44,6 +47,45 @@ test('showcase: a deep link selects its component in the picker', async ({ page 
   await expect(page.getByRole('link', { name: 'Tabs' })).toHaveAttribute('aria-current', 'page')
 })
 
+// A phone picker floats over the page, so picking a component has to dismiss
+// the overlay to reveal the page it opened (desktop keeps the docked pane).
+test('showcase: picking a component on a phone dismisses the floating picker', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/components/base-dialog')
+  // Hydration binds the drawer handlers; wait before interacting.
+  await page.waitForLoadState('networkidle')
+  const toggle = page.getByRole('button', { name: 'Toggle component picker' })
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
+  await page.getByRole('navigation', { name: 'Components' }).getByRole('link', { name: 'Tabs' }).click()
+  await expect(page).toHaveURL(/\/components\/tabs$/)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('searchbox', { name: 'Search components' })).toBeHidden()
+  await expect(page.getByRole('heading', { level: 2, name: 'Tabs' })).toBeVisible()
+
+  // Re-picking the page already on screen leaves the route unchanged, so the
+  // overlay still has to close; otherwise it keeps covering the page it names.
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await page.getByRole('navigation', { name: 'Components' }).getByRole('link', { name: 'Tabs' }).click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('heading', { level: 2, name: 'Tabs' })).toBeVisible()
+})
+
+test('showcase: picking a component on desktop keeps the docked picker open', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/components/base-dialog')
+  await page.waitForLoadState('networkidle')
+  const toggle = page.getByRole('button', { name: 'Toggle component picker' })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
+  await page.getByRole('navigation', { name: 'Components' }).getByRole('link', { name: 'Tabs' }).click()
+  await expect(page).toHaveURL(/\/components\/tabs$/)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('searchbox', { name: 'Search components' })).toBeVisible()
+})
+
 test('showcase: an unknown slug renders the localized not-found state', async ({ page }) => {
   await page.goto('/components/nope')
   await expect(page.getByRole('heading', { level: 2, name: 'Component not found' })).toBeVisible()
@@ -74,10 +116,10 @@ test('showcase: the reset button restores a snippet demo', async ({ page, contex
   await replaceSnippet(page, '<Button variant="primary">Live demo</Button>')
   await expect(page.getByRole('button', { name: 'Live demo' })).toBeVisible({ timeout: 10000 })
 
-  // Reset restores the seed source, and the normal debounce/compile pipeline
-  // recompiles it back to the initial demo. The header hosts its own Reset
-  // beside the toggle, so scope to the editor's draft-reset inside the code
-  // region.
+  // Reset restores the seed source; a draft equal to the seed keeps the page
+  // demo mounted, so the initial demo returns without a recompile. The header
+  // hosts its own Reset beside the toggle, so scope to the editor's
+  // draft-reset inside the code region.
   await snippetRegion(page).getByRole('button', { name: 'Reset', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Apply (0)' })).toBeVisible({
     timeout: 10000,
@@ -143,14 +185,33 @@ test('showcase: the header demo toggle hides and restores the demo', async ({ pa
   await expect(page.getByRole('button', { name: 'Apply (0)' })).toBeVisible()
 })
 
-// The titlebar actions are a content-sized group, so the page chrome never
-// overflows its container at a phone width (the default `w-full` row used to
-// resolve against the group's content width and spill past the pane).
-test('showcase: the titlebar actions stay inside the page at narrow widths', async ({ page }) => {
+// A phone presents the tab strip in place of the title-row actions, and both
+// the strip and Reset stay inside the page block.
+test('showcase: the phone tab strip and Reset stay inside the page', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 900 })
   await page.goto('/components/tabs')
   await page.waitForLoadState('networkidle')
+  await dismissPicker(page)
   const block = showcaseBlock(page)
+  await expect(block).toHaveAttribute('data-showcase-layout', 'tabs')
+
+  const blockBox = (await block.boundingBox())!
+  for (const control of [showcaseTab(page, 'Demo'), showcaseTab(page, 'Props'), headerReset(page)]) {
+    await expect(control).toBeVisible()
+    const box = (await control.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(blockBox.x + blockBox.width + 1)
+  }
+})
+
+// The titlebar actions are a content-sized group, so the stacked page chrome
+// never overflows its container (the default `w-full` row used to resolve
+// against the group's content width and spill past the pane).
+test('showcase: the stacked titlebar actions stay inside the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/components/tabs')
+  await page.waitForLoadState('networkidle')
+  const block = showcaseBlock(page)
+  await expect(block).toHaveAttribute('data-showcase-layout', 'stacked')
   const titlebar = showcaseTitlebar(page)
   const blockBox = (await block.boundingBox())!
   const buttons = titlebar.getByRole('button')

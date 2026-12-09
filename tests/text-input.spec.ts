@@ -1,9 +1,29 @@
 import { expect, test } from '@playwright/test'
-import { replaceSnippet, showcaseDemo } from './helpers'
+import { editorContains, openShowcaseTab, replaceSnippet, showcaseDemo, showCodeToggle, snippetEditor } from './helpers'
 
 // TextInput follows the converted showcase layout: the code toggle sits beside
 // the component title, the props table appends an editable Value column, and a
 // `clearable` field overlays a size-scaled clear cross on the field's own edge.
+test('showcase: typing in the TextInput demo updates the open snippet', async ({ page }) => {
+  await page.goto('/components/text-input')
+  await page.waitForLoadState('networkidle')
+
+  const demo = showcaseDemo(page)
+  const field = demo.getByRole('textbox', { name: 'Apply' })
+  await showCodeToggle(page).click()
+  await expect(snippetEditor(page)).toBeVisible()
+  await openShowcaseTab(page, 'Demo')
+
+  // The page demo owns the panel and its bound value is script-local state, so
+  // the typed value lands in the generated seed.
+  await expect(page.locator('[data-showcase-live]')).toHaveCount(0)
+  await field.fill('Ada')
+  await expect
+    .poll(() => editorContains(page, 'let value = $state("Ada")'), { timeout: 10000 })
+    .toBe(true)
+  await expect(page.locator('[data-showcase-live]')).toHaveCount(0)
+})
+
 test('showcase: the TextInput clearable cell adds a clear cross that empties the field', async ({ page }) => {
   await page.goto('/components/text-input')
   // Hydration binds the toggle and compile handlers; wait before interacting.

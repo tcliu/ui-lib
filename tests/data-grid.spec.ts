@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { replaceSnippet, showcaseDemo } from './helpers'
+import { editorContains, openShowcaseTab, replaceSnippet, showcaseDemo, showCodeToggle, snippetEditor } from './helpers'
 
 // The DataGrid demo is the canonical spreadsheet control: a header row plus
 // body cells, in-place editing with history, and keyboard navigation. These
@@ -78,9 +78,11 @@ test('showcase: DataGrid editable and showHeaders Value cells drive the grid', a
 
   // The editable Value cell is a boolean toggle (default checked); clearing it
   // makes every cell read-only. Its input is clipped, so toggle from keyboard.
+  await openShowcaseTab(page, 'Props')
   const editableBox = page.getByRole('checkbox', { name: 'editable value' })
   await editableBox.focus()
   await page.keyboard.press('Space')
+  await openShowcaseTab(page, 'Demo')
   await expect(root.locator('textarea').first()).not.toBeEditable()
 
   // A read-only grid refuses keyboard mutations: arrows move the box selection
@@ -104,9 +106,11 @@ test('showcase: DataGrid editable and showHeaders Value cells drive the grid', a
   await expect(root.locator('textarea[data-col="3"]')).toHaveCount(0)
 
   // Show headers off treats the first row as data (5 data rows, no th row).
+  await openShowcaseTab(page, 'Props')
   const headersBox = page.getByRole('checkbox', { name: 'showHeaders value' })
   await headersBox.focus()
   await page.keyboard.press('Space')
+  await openShowcaseTab(page, 'Demo')
   await expect(root.locator('th textarea')).toHaveCount(0)
   await expect(root.locator('td[role="gridcell"] textarea')).toHaveCount(15)
 
@@ -140,6 +144,7 @@ test('showcase: the DataGrid columnLabels Value cell relabels the header row', a
   // Pristine: the label row falls back to column letters.
   await expect(root.getByText('A', { exact: true })).toBeVisible()
 
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Edit columnLabels' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit column labels' })
   await expect(dialog).toBeVisible()
@@ -157,6 +162,7 @@ test('showcase: the DataGrid columnLabels Value cell relabels the header row', a
   await expect(dialog.getByRole('alert')).toHaveCount(0)
   await ok.click()
   await expect(dialog).toHaveCount(0)
+  await openShowcaseTab(page, 'Demo')
   await expect(root.getByText('Alpha', { exact: true })).toBeVisible()
   await expect(root.locator('textarea[data-row="0"][data-col="0"]')).toHaveValue('Name')
 })
@@ -168,6 +174,7 @@ test('showcase: the DataGrid value Value cell edits grid data through a dialog',
   const root = page.locator('[data-testid="data-grid"]')
   await expect(root.locator('textarea[data-row="1"][data-col="0"]')).toHaveValue('Ada Lovelace')
 
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Edit value' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit grid data' })
   await expect(dialog).toBeVisible()
@@ -184,6 +191,7 @@ test('showcase: the DataGrid value Value cell edits grid data through a dialog',
   await expect(dialog.getByRole('alert')).toHaveCount(0)
   await ok.click()
   await expect(dialog).toHaveCount(0)
+  await openShowcaseTab(page, 'Demo')
   await expect(root.locator('textarea[data-row]')).toHaveCount(4)
   await expect(root.locator('textarea[data-row="1"][data-col="0"]')).toHaveValue('Ada')
 })
@@ -213,6 +221,26 @@ test('showcase: DataGrid lets Tab leave the grid at its boundary cells', async (
   await expect(await activeTagInGrid()).toBe('BUTTON')
 })
 
+test('showcase: editing the DataGrid demo updates the open snippet', async ({ page }) => {
+  await page.goto('/components/data-grid')
+  await page.waitForLoadState('networkidle')
+
+  const demo = showcaseDemo(page)
+  const root = demo.locator('[data-testid="data-grid"]')
+  await showCodeToggle(page).click()
+  await expect(snippetEditor(page)).toBeVisible()
+  await openShowcaseTab(page, 'Demo')
+
+  // The page demo owns the panel: no compiled instance replaces it, so the
+  // edit reaches the page state the seed is generated from.
+  await expect(page.locator('[data-showcase-live]')).toHaveCount(0)
+  const cell = root.locator('textarea[data-row="1"][data-col="0"]')
+  await cell.click()
+  await cell.fill('Ada Live')
+  await expect.poll(() => editorContains(page, 'Ada Live'), { timeout: 10000 }).toBe(true)
+  await expect(page.locator('[data-showcase-live]')).toHaveCount(0)
+})
+
 test('showcase: the DataGrid value eye applies and unapplies the data', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/components/data-grid')
@@ -220,16 +248,22 @@ test('showcase: the DataGrid value eye applies and unapplies the data', async ({
   const root = page.locator('[data-testid="data-grid"]')
 
   // Commit custom grid data through the dialog.
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Edit value' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit grid data' })
   await expect(dialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '[["Name", "Role"], ["Ada", "Engineer"]]', dialog)
   await dialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(root.locator('textarea[data-row="1"][data-col="0"]')).toHaveValue('Ada')
 
   // Unapplying drops the data (the grid renders empty); re-applying restores it.
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Unapply value' }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(root.locator('textarea[data-row]')).toHaveCount(0)
+  await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Apply value' }).click()
+  await openShowcaseTab(page, 'Demo')
   await expect(root.locator('textarea[data-row="1"][data-col="0"]')).toHaveValue('Ada')
 })

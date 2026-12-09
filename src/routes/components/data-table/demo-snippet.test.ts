@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STAGE_PANE, STAGE_ROW } from '#showcase/shell/resizable-stage.js'
+import { STAGE_PANE, STAGE_ROW_FILL } from '#showcase/shell/resizable-stage.js'
 import { staged } from '#showcase/playground/staged.js'
 import {
   buildDataTableSnippet,
@@ -204,7 +204,7 @@ describe('buildDataTableSnippet', () => {
 
   it('wraps the table in the handle-less static stage the page renders', () => {
     const source = buildDataTableSnippet(base)
-    expect(source).toContain(`<div class="${STAGE_ROW}">`)
+    expect(source).toContain(`<div class="${STAGE_ROW_FILL}">`)
     expect(source).toContain(`<div class="${STAGE_PANE} ${TABLE_STAGE_PANE}">`)
     expect(source).not.toContain('stageWidth')
     expect(source).not.toContain('role="separator"')

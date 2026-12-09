@@ -5,9 +5,10 @@
   import { getRelatedComponents } from '../index/showcase-components'
 
   const i18n = getI18nContext()
-  // Unique per instance so two mounted navs never collide on the label id.
-  const relatedId = $props.id()
-  const relatedLabelId = `${relatedId}-related`
+  // The nav names itself; the visible label repeats that name, so a host that
+  // already names the relation (the Related tab) hides the span and keeps the
+  // accessible name on the landmark.
+  const relatedLabel = $derived(i18n.t('showcase.related'))
 
   // Each related chip takes the next color so a page's row reads as distinct
   // pills; the palette cycles if a component ever has more relations. The
@@ -35,8 +36,8 @@
 </script>
 
 {#if related.length > 0}
-  <nav aria-labelledby={relatedLabelId} class="flex flex-wrap items-center gap-2">
-    <span id={relatedLabelId} class="text-xs text-slate-500">{i18n.t('showcase.related')}</span>
+  <nav aria-label={relatedLabel} class="flex flex-wrap items-center gap-2">
+    <span data-related-label class="text-xs text-slate-500">{relatedLabel}</span>
     {#each related as component, index (component.slug)}
       <a
         href={`/components/${component.slug}`}

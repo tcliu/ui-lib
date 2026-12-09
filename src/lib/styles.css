@@ -25,13 +25,6 @@
      outgrows it, so a control sitting flush at the frame edge paints its focus
      ring or border instead of being cut off at the edge. */
   --stage-clip-margin: 4px;
-
-  /* Vertical showcase chrome around a phone demo (page top bar, title row,
-     related chips, search row, and the pagination row), so a full-viewport cap
-     leaves the pagination footer on screen. Measured at 19rem for a 390px-wide
-     phone and 21rem at 320px (both chips and pagination wrap); the extra rem is
-     slack for another wrap. */
-  --stage-phone-reserve: 22rem;
 }
 
 @source inline("text-xs text-sm text-md text-lg text-xl");

@@ -107,9 +107,8 @@
     return value === undefined ? undefined : parseSizeValue(value)
   })
   const demoVariant = $derived((applied(pg.variant) || undefined) as 'data' | 'docs' | undefined)
-  const stagePaneClass = $derived(
-    pg.fillHeight.on && pg.fillHeight.value === 'yes' ? TABLE_STAGE_PANE_FILL : TABLE_STAGE_PANE,
-  )
+  const fillStage = $derived(pg.fillHeight.on && pg.fillHeight.value === 'yes')
+  const stagePaneClass = $derived(fillStage ? TABLE_STAGE_PANE_FILL : TABLE_STAGE_PANE)
 
   // Fill height implies the fixed header band, so enabling it fills the Body
   // scroll field too; clearing it clears Body scroll. Enabling Body scroll
@@ -674,7 +673,7 @@
     sync={{ tag: 'DataTable' }}
     scopeRefresh={() => [pg.query.value, pg.filters.value, pg.page, pg.sortKey.value, pg.sortDirection.value, pg.selected, hidden, demoPageSize]}
   >
-    <ShowcaseStage paneClass={stagePaneClass}>
+    <ShowcaseStage fill paneClass={stagePaneClass}>
       <DataTable
         rows={pageRows}
         columns={visibleColumns}

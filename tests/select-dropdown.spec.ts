@@ -1,5 +1,15 @@
 import { expect, test } from '@playwright/test'
-import { replaceSnippet, showCodeToggle, showcaseDemo, showcaseProps, snippetEditor, snippetError } from './helpers'
+import {
+  compileSnippet,
+  dismissPicker,
+  openShowcaseTab,
+  replaceSnippet,
+  showCodeToggle,
+  showcaseDemo,
+  showcaseProps,
+  snippetEditor,
+  snippetError,
+} from './helpers'
 
 // SelectDropdown is the one showcase page whose layout is driven by the shared
 // `ShowcasePage` header (code toggle beside the title) and a borderless section
@@ -23,10 +33,12 @@ test('showcase: SelectDropdown hosts its code toggle in the title row beside a r
   // The props table appends a Value column.
   await expect(page.getByRole('columnheader', { name: 'Value' })).toBeVisible()
 
-  // Opening Show code compiles the stage snippet, which reproduces the demo.
+  // Opening Show code keeps the page demo; an inert edit compiles the stage
+  // snippet, which reproduces the demo.
   const before = (await demo.innerText()).replace(/\s+/g, ' ').trim()
   await toggle.click()
   await expect(snippetEditor(page)).toBeVisible()
+  await compileSnippet(page)
   await expect.poll(async () => (await demo.innerText()).replace(/\s+/g, ' ').trim(), { timeout: 15000 }).toBe(before)
   await expect(snippetError(page)).toHaveCount(0)
 })
@@ -38,13 +50,13 @@ test('showcase: the SelectDropdown live demo follows value edits behind the open
   const demo = showcaseDemo(page)
   await showCodeToggle(page).click()
   await expect(snippetEditor(page)).toBeVisible()
-  // Wait out the initial compile so the live instance is mounted.
+  // The page demo stays mounted behind the open code panel.
   await expect
     .poll(async () => (await demo.innerText()).replace(/\s+/g, ' ').trim(), { timeout: 15000 })
     .toBe('Two value: two')
 
-  // The committed value is seeded as script-local state, so the edit reseeds
-  // and recompiles the live instance behind the open editor.
+  // The committed value is seeded as script-local state, so the page demo and
+  // the editor text both follow the Value-column edit.
   await page.getByRole('textbox', { name: 'activeValue value' }).fill('three')
   await expect
     .poll(async () => (await demo.innerText()).replace(/\s+/g, ' ').trim(), { timeout: 15000 })
@@ -63,7 +75,7 @@ test('showcase: SelectDropdown snippet edits flow back into the Value column', a
   await showCodeToggle(page).click()
   const editor = snippetEditor(page)
   await expect(editor).toBeVisible()
-  // Wait out the initial compile so the live instance is mounted.
+  // The page demo stays mounted behind the open code panel.
   const demo = showcaseDemo(page)
   await expect
     .poll(async () => (await demo.innerText()).replace(/\s+/g, ' ').trim(), { timeout: 15000 })
@@ -219,13 +231,15 @@ test('showcase: double-clicking the filterable SelectDropdown selects the whole 
 })
 
 test('showcase: the props table Value column keeps its controls out of the Note column on a phone', async ({ page }) => {
-  // A phone narrows the props table to its floor, where the Value column used
-  // to be thinner than a select trigger (`min-width: 7rem`) plus its apply eye.
-  // A fixed-layout cell does not clip, so the controls painted over the Note
-  // column instead of wrapping.
+  // A phone narrows the Value column, which used to be thinner than a select
+  // trigger (`min-width: 7rem`) plus its apply eye. A fixed-layout cell does
+  // not clip, so the controls painted over the Note column instead of wrapping.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/components/select-dropdown')
   await page.waitForLoadState('networkidle')
+  // A phone presents the tabbed layout; the props table fills the Props pane.
+  await dismissPicker(page)
+  await openShowcaseTab(page, 'Props')
 
   const props = showcaseProps(page)
   const note = props.getByText('Panel edge anchored to the trigger.')
