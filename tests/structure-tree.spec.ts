@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { editorContains, normalizeDemoText, replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
+import { compileSnippet, editorContains, normalizeDemoText, replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
 
 // StructureTree follows the converted showcase layout: the code toggle sits
 // beside the component title and the props table appends an editable Value
@@ -21,10 +21,12 @@ test('showcase: StructureTree hosts its code toggle in the title row beside a Va
   // The props table appends a Value column.
   await expect(page.getByRole('columnheader', { name: 'Value' })).toBeVisible()
 
-  // Opening Show code compiles the snippet, which reproduces the demo.
+  // Opening Show code keeps the page demo; an inert edit compiles the snippet,
+  // which reproduces the demo.
   const before = normalizeDemoText(await demo.textContent())
   await toggle.click()
   await expect(snippetEditor(page)).toBeVisible()
+  await compileSnippet(page)
   await expect.poll(async () => normalizeDemoText(await demo.textContent()), { timeout: 15000 }).toBe(before)
   await expect(snippetError(page)).toHaveCount(0)
 })

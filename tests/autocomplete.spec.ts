@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
+import { compileSnippet, editorContains, replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
 
 // AutoComplete is a converted showcase page: the code toggle sits in the page
 // title row, the demo renders inside a `Resizable` stage, and the props table
@@ -25,10 +25,12 @@ test('showcase: AutoComplete hosts its code toggle in the title row beside a res
   // The props table appends a Value column.
   await expect(page.getByRole('columnheader', { name: 'Value' })).toBeVisible()
 
-  // Opening Show code compiles the stage snippet, which reproduces the demo.
+  // Opening Show code keeps the page demo; an inert edit compiles the stage
+  // snippet, which reproduces the demo.
   const before = (await demo.innerText()).replace(/\s+/g, ' ').trim()
   await toggle.click()
   await expect(snippetEditor(page)).toBeVisible()
+  await compileSnippet(page)
   await expect.poll(async () => (await demo.innerText()).replace(/\s+/g, ' ').trim(), { timeout: 15000 }).toBe(before)
   await expect(snippetError(page)).toHaveCount(0)
 })
@@ -40,7 +42,7 @@ test('showcase: the AutoComplete live demo filters and accepts a suggestion', as
   const demo = showcaseDemo(page)
   await showCodeToggle(page).click()
   await expect(snippetEditor(page)).toBeVisible()
-  // Wait out the initial compile so the live instance is mounted.
+  // The page demo stays interactive behind the open code panel.
   await expect
     .poll(async () => (await demo.innerText()).replace(/\s+/g, ' ').trim(), { timeout: 15000 })
     .toBe('value: Two')
@@ -59,6 +61,10 @@ test('showcase: the AutoComplete live demo filters and accepts a suggestion', as
   await expect
     .poll(async () => (await demo.innerText()).replace(/\s+/g, ' ').trim(), { timeout: 15000 })
     .toBe('value: Three')
+  // The page demo drives the seed, so the accepted value reaches the source.
+  await expect
+    .poll(() => editorContains(page, 'let value = $state("Three")'), { timeout: 10000 })
+    .toBe(true)
   await expect(snippetError(page)).toHaveCount(0)
 })
 

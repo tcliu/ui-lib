@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
+import { compileSnippet, showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
 
 // DateInput follows the converted showcase layout: the code toggle sits beside
 // the component title, the demo sits in a resizable frame, and the props table
@@ -16,6 +16,7 @@ test('showcase: DateInput reproduces its demo from Show code', async ({ page }) 
   const before = (await demo.innerText()).replace(/\s+/g, ' ').trim()
   await showCodeToggle(page).click()
   await expect(snippetEditor(page)).toBeVisible()
+  await compileSnippet(page)
   await expect.poll(async () => (await demo.innerText()).replace(/\s+/g, ' ').trim(), { timeout: 15000 }).toBe(before)
   await expect(snippetError(page)).toHaveCount(0)
 })

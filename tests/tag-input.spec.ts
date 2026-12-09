@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
+import { compileSnippet, replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
 
 // TagInput follows the converted showcase layout: the code toggle sits beside
 // the component title, the demo sits in a borderless resizable frame, and the
@@ -22,10 +22,12 @@ test('showcase: TagInput hosts its code toggle in the title row beside a resizab
   // The props table appends a Value column.
   await expect(page.getByRole('columnheader', { name: 'Value' })).toBeVisible()
 
-  // Opening Show code compiles the stage snippet, which reproduces the demo.
+  // Opening Show code keeps the page demo; an inert edit compiles the stage
+  // snippet, which reproduces the demo.
   const before = (await demo.innerText()).replace(/\s+/g, ' ').trim()
   await toggle.click()
   await expect(snippetEditor(page)).toBeVisible()
+  await compileSnippet(page)
   await expect.poll(async () => (await demo.innerText()).replace(/\s+/g, ' ').trim(), { timeout: 15000 }).toBe(before)
   await expect(snippetError(page)).toHaveCount(0)
 })

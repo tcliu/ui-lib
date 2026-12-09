@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { openShowcaseTab, openSnippet, replaceSnippet, showcaseDemo, snippetEditor, snippetError } from './helpers'
 
 // The numeric-size model renders every dimension metric through CSS custom
 // properties consumed by var-driven Tailwind utilities. The vitest size tests
@@ -17,10 +17,16 @@ const SIZES = [12, 14, 16, 18, 20]
 async function applySnippet(page: Page, path: string, snippet: string, count: number, selector: string): Promise<void> {
   await page.goto(path)
   await page.waitForLoadState('networkidle')
-  await showCodeToggle(page).click()
+  await openSnippet(page)
   await expect(snippetEditor(page)).toBeVisible()
   await replaceSnippet(page, snippet)
+  // The edited draft compiles into the live instance; wait for that swap so the
+  // count below cannot match a transient state.
+  await expect(page.locator('[data-showcase-live]')).toHaveCount(1, { timeout: 20000 })
   await expect(showcaseDemo(page).locator(selector)).toHaveCount(count, { timeout: 20000 })
+  // A tabbed page opens the Snippet tab, which hides the Demo pane; surface it so
+  // every read below measures a rendered box instead of a display:none zero.
+  await openShowcaseTab(page, 'Demo')
   await expect(snippetError(page)).toHaveCount(0)
 }
 
@@ -34,8 +40,8 @@ interface Metrics {
   minWidth: number
 }
 
-function measure(page: Page, selector: string): Promise<Metrics[]> {
-  return showcaseDemo(page).locator(selector).evaluateAll(nodes =>
+function readMetrics(rows: Locator): Promise<Metrics[]> {
+  return rows.evaluateAll(nodes =>
     nodes.map(el => {
       const cs = getComputedStyle(el)
       return {
@@ -48,6 +54,42 @@ function measure(page: Page, selector: string): Promise<Metrics[]> {
         minWidth: parseFloat(cs.minWidth),
       }
     }),
+  )
+}
+
+// A scope-driven recompile can swap the live instance between the count check
+// and a metric read. A node detached in that window reports no computed style
+// (NaN) or a zero box, so poll until a snapshot carries real measurements
+// instead of asserting on a swap.
+async function readSettled<T>(
+  rows: Locator,
+  read: (rows: Locator) => Promise<T[]>,
+  settled: (values: T[]) => boolean,
+): Promise<T[]> {
+  let values: T[] = []
+  await expect
+    .poll(
+      async () => {
+        values = await read(rows)
+        return settled(values)
+      },
+      { timeout: 15000 },
+    )
+    .toBe(true)
+  return values
+}
+
+// Every ratio table in this spec indexes by `SIZES`, so a settled snapshot must
+// carry one row per size before it is asserted.
+function onePerSize<T>(values: T[], ok: (value: T) => boolean): boolean {
+  return values.length === SIZES.length && values.every(ok)
+}
+
+async function measure(page: Page, selector: string): Promise<Metrics[]> {
+  return readSettled(
+    showcaseDemo(page).locator(selector),
+    readMetrics,
+    values => onePerSize(values, row => Number.isFinite(row.font)),
   )
 }
 
@@ -92,14 +134,21 @@ test('numeric size keeps a Button on the TextInput box height', async ({ page })
   ].join('\n')
   await applySnippet(page, '/components/button', snippet, SIZES.length, '[data-row]')
 
-  const rows = await showcaseDemo(page)
-    .locator('[data-row]')
-    .evaluateAll(nodes =>
-      nodes.map(row => ({
-        size: row.getAttribute('data-row'),
-        heights: [...row.querySelectorAll('input, button')].map(el => el.getBoundingClientRect().height),
-      })),
-    )
+  const rows = await readSettled(
+    showcaseDemo(page).locator('[data-row]'),
+    rows =>
+      rows.evaluateAll(nodes =>
+        nodes.map(row => ({
+          size: row.getAttribute('data-row'),
+          heights: [...row.querySelectorAll('input, button')].map(el => el.getBoundingClientRect().height),
+        })),
+      ),
+    values =>
+      onePerSize(
+        values,
+        row => row.heights.length === 5 && row.heights.every(height => height > 0),
+      ),
+  )
   for (const { size, heights } of rows) {
     // The field, the bordered secondary button, both filled variants (which
     // carry the frame as a transparent border), and an icon-only filled button
@@ -138,9 +187,11 @@ test('numeric size scales the SearchInput box and icon by a constant ratio', asy
   await applySnippet(page, '/components/search-input', snippet, SIZES.length, 'input')
 
   const rows = await measure(page, 'input')
-  const icons = await showcaseDemo(page)
-    .locator('svg')
-    .evaluateAll(nodes => nodes.map(node => parseFloat(node.getAttribute('width') ?? '0')))
+  const icons = await readSettled(
+    showcaseDemo(page).locator('svg'),
+    rows => rows.evaluateAll(nodes => nodes.map(node => parseFloat(node.getAttribute('width') ?? '0'))),
+    values => onePerSize(values, width => width > 0),
+  )
   rows.forEach((row, i) => {
     const size = SIZES[i]!
     expect(row.font / size).toBeCloseTo(0.875, 2)
@@ -196,14 +247,17 @@ test('a SelectDropdown trigger and a TextInput render the same box height', asyn
   ].join('\n')
   await applySnippet(page, '/components/select-dropdown', snippet, SIZES.length, 'button[role=combobox]')
 
-  const boxes = await showcaseDemo(page)
-    .locator('input[aria-label^="i"], button[role=combobox]')
-    .evaluateAll(nodes =>
-      nodes.map(el => {
-        const box = el.getBoundingClientRect()
-        return { label: el.getAttribute('aria-label') ?? '', height: box.height }
-      }),
-    )
+  const boxes = await readSettled(
+    showcaseDemo(page).locator('input[aria-label^="i"], button[role=combobox]'),
+    rows =>
+      rows.evaluateAll(nodes =>
+        nodes.map(el => {
+          const box = el.getBoundingClientRect()
+          return { label: el.getAttribute('aria-label') ?? '', height: box.height }
+        }),
+      ),
+    values => values.length === SIZES.length * 2 && values.every(box => box.height > 0),
+  )
   expect(boxes).toHaveLength(SIZES.length * 2)
   SIZES.forEach(size => {
     const field = boxes.find(box => box.label === `i${size}`)
@@ -223,9 +277,11 @@ test('numeric size scales the Buttons gap by a constant ratio', async ({ page })
   // The row carries `shrink-0`; nothing else in the demo does.
   await applySnippet(page, '/components/buttons', snippet, SIZES.length, 'div.shrink-0')
 
-  const gaps = await showcaseDemo(page)
-    .locator('div.shrink-0')
-    .evaluateAll(nodes => nodes.map(node => parseFloat(getComputedStyle(node).rowGap)))
+  const gaps = await readSettled(
+    showcaseDemo(page).locator('div.shrink-0'),
+    rows => rows.evaluateAll(nodes => nodes.map(node => parseFloat(getComputedStyle(node).rowGap))),
+    values => onePerSize(values, gap => Number.isFinite(gap) && gap > 0),
+  )
   expect(gaps).toHaveLength(SIZES.length)
   gaps.forEach((gap, i) => {
     expect(gap / SIZES[i]!).toBeCloseTo(0.5, 2)
@@ -288,10 +344,11 @@ test('numeric size scales DataTable cells by a constant ratio', async ({ page })
   await applySnippet(page, '/components/data-table', snippet, SIZES.length, 'tbody td')
 
   // One cell per table, in snippet order.
-  const cells = await showcaseDemo(page)
-    .locator('tbody td')
-    .evaluateAll(nodes =>
-      nodes.map(el => {
+  const cells = await readSettled(
+    showcaseDemo(page).locator('tbody td'),
+    rows =>
+      rows.evaluateAll(nodes =>
+        nodes.map(el => {
           const cs = getComputedStyle(el)
           return {
             font: parseFloat(cs.fontSize),
@@ -300,7 +357,9 @@ test('numeric size scales DataTable cells by a constant ratio', async ({ page })
             padTop: parseFloat(cs.paddingTop),
           }
         }),
-    )
+      ),
+    values => onePerSize(values, cell => Number.isFinite(cell.font)),
+  )
   expect(cells).toHaveLength(SIZES.length)
   cells.forEach((cell, i) => {
     const size = SIZES[i]!
@@ -325,18 +384,21 @@ test('numeric size scales DataGrid cells by a constant ratio', async ({ page }) 
   ].join('\n')
   await applySnippet(page, '/components/data-grid', snippet, SIZES.length, 'tbody textarea')
 
-  const cells = await showcaseDemo(page)
-    .locator('tbody textarea')
-    .evaluateAll(nodes =>
-      nodes.map(el => {
-        const cs = getComputedStyle(el)
-        return {
-          font: parseFloat(cs.fontSize),
-          padLeft: parseFloat(cs.paddingLeft),
-          padTop: parseFloat(cs.paddingTop),
-        }
-      }),
-    )
+  const cells = await readSettled(
+    showcaseDemo(page).locator('tbody textarea'),
+    rows =>
+      rows.evaluateAll(nodes =>
+        nodes.map(el => {
+          const cs = getComputedStyle(el)
+          return {
+            font: parseFloat(cs.fontSize),
+            padLeft: parseFloat(cs.paddingLeft),
+            padTop: parseFloat(cs.paddingTop),
+          }
+        }),
+      ),
+    values => onePerSize(values, cell => Number.isFinite(cell.font)),
+  )
   expect(cells).toHaveLength(SIZES.length)
   cells.forEach((cell, i) => {
     const size = SIZES[i]!
@@ -359,18 +421,21 @@ test('numeric size scales the CodeEditor text and content padding by a constant 
   ].join('\n')
   await applySnippet(page, '/components/code-editor', snippet, SIZES.length, '.cm-content')
 
-  const content = await showcaseDemo(page)
-    .locator('.cm-content')
-    .evaluateAll(nodes =>
-      nodes.map(el => {
-        const cs = getComputedStyle(el)
-        return {
-          font: parseFloat(cs.fontSize),
-          padTop: parseFloat(cs.paddingTop),
-          padLeft: parseFloat(cs.paddingLeft),
-        }
-      }),
-    )
+  const content = await readSettled(
+    showcaseDemo(page).locator('.cm-content'),
+    rows =>
+      rows.evaluateAll(nodes =>
+        nodes.map(el => {
+          const cs = getComputedStyle(el)
+          return {
+            font: parseFloat(cs.fontSize),
+            padTop: parseFloat(cs.paddingTop),
+            padLeft: parseFloat(cs.paddingLeft),
+          }
+        }),
+      ),
+    values => onePerSize(values, cell => Number.isFinite(cell.font)),
+  )
   expect(content).toHaveLength(SIZES.length)
   content.forEach((cell, i) => {
     const size = SIZES[i]!

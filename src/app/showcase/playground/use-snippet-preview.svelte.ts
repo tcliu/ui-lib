@@ -1,4 +1,4 @@
-import { mount, onDestroy, tick, unmount } from 'svelte'
+import { mount, onDestroy, tick, unmount, untrack } from 'svelte'
 import { createSnippetComponent } from './snippet-playground'
 import { snippetErrorMessage } from './snippet-source'
 import { syncSnippetToState, type SyncField } from './snippet-sync'
@@ -22,10 +22,12 @@ interface SnippetPreviewOptions {
   sync?: { tag: string | null; getFields: () => SyncField[] }
 }
 
-// Live-playground state for one showcase section. The section renders its
-// static demo until the first successful compile, then swaps the demo row
-// with the live instance in place. Instantiate once per section at component
-// init; it registers its own effects and teardown.
+// Live-playground state for one showcase section. While the draft matches the
+// generated seed the section keeps its page demo mounted, so demo edits update
+// page state and the seed follows them; only a diverged draft (a user edit)
+// compiles into the live instance, which replaces the page demo in place.
+// Instantiate once per section at component init; it registers its own effects
+// and teardown.
 export class SnippetPreview {
   open = $state(false)
   draft = $state('')
@@ -55,10 +57,19 @@ export class SnippetPreview {
 
     // Debounce recompiles: an edit restarts the timer, so the compiler only
     // runs once the typing pauses. The cleanup clears the pending timer on
-    // the next edit and on teardown.
+    // the next edit and on teardown. A draft equal to the generated seed is
+    // not an edit: the page demo stays mounted and this effect only tears down
+    // a live instance left by an earlier custom draft.
     $effect(() => {
       if (!this.open) return
       const next = this.draft
+      // Untracked: a sync write-back changes page state and therefore the seed,
+      // but it must not schedule another compile of the same draft.
+      const seed = untrack(() => this.options.getSeed())
+      if (next === seed) {
+        this.showSeed()
+        return
+      }
       if (this.timer) clearTimeout(this.timer)
       this.timer = setTimeout(() => {
         this.timer = null
@@ -112,8 +123,20 @@ export class SnippetPreview {
     this.teardownInstance()
     this.live = false
     this.error = ''
-    // Force a reseed on the next open so each open compiles the seed.
+    // Force a reseed on the next open so the editor starts from the seed.
     this.lastSeed = undefined
+  }
+
+  // Drop pending work and a mounted live instance, surfacing the page demo.
+  private showSeed() {
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = null
+    }
+    this.generation += 1
+    this.teardownInstance()
+    this.live = false
+    this.error = ''
   }
 
   private teardownInstance() {

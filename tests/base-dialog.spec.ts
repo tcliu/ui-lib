@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { replaceSnippet, snippetEditor } from './helpers'
+import { compileSnippet, replaceSnippet, snippetEditor } from './helpers'
 
 test('showcase: BaseDialog page opens the dialog with content', async ({ page }) => {
   await page.goto('/components/base-dialog')
@@ -292,7 +292,7 @@ test('showcase: a custom title survives compiling with the header applied', asyn
   // restores the custom heading.
   await page.getByRole('button', { name: 'Show code' }).click()
   await expect(snippetEditor(page)).toBeVisible({ timeout: 15000 })
-  await page.waitForTimeout(1000)
+  await compileSnippet(page)
   await expect(page.getByRole('textbox', { name: 'title value', exact: true })).toHaveValue('Custom heading')
   await page.getByRole('button', { name: 'Hide code' }).click()
   await page.getByRole('button', { name: 'Unapply header' }).click()
