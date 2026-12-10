@@ -6,7 +6,7 @@ import { ROOT } from '../../scripts/lib/root.mjs'
 // tooling (`tools/`) and app-private code sit outside them by construction.
 export const GATED_ROOTS = ['src/lib', 'scripts']
 // A test, the fixture a test drives, and a test directory never reach the port.
-const SKIP_FILE_RE = /(\.test\.[a-z]+|\.harness\.svelte)$/
+const SKIP_FILE_RE = /(\.test\.[a-z]+|\.harness\.[a-z]+)$/
 const SKIP_DIRS = new Set(['__tests__'])
 
 // A file may own its per-app value instead of staying byte-identical. It says so
