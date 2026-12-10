@@ -70,9 +70,13 @@
     incrementLabel?: string
     decrementLabel?: string
     // Renders a range slider under the box for scrubbing a long numeric
-    // range. The track doubles from the current value on the right, and its
-    // bounds stay frozen for the whole interaction so the thumb maps linearly to the
-    // value instead of compounding on every input.
+    // range. A fully bounded field (min and max) uses its fixed range; an
+    // unbounded field starts with a half-width from its first value (zero or
+    // empty starts at ±100), keeps that window while the value stays inside it,
+    // and grows it only when a settled value reaches an edge. A floor-only field
+    // anchors at its minimum and doubles upward; a ceiling-only field anchors at
+    // zero and doubles outward, capped at max. The track freezes for the whole
+    // interaction so the thumb maps linearly instead of compounding.
     slider?: boolean
     // The steppers own the field's right edge, so `clearPlacement` `auto`
     // renders the clear outside the input (an explicit `inside` sits left of
@@ -182,6 +186,8 @@
   let focused = false
   let wheelDelta = 0
   let sliderFrozen = $state<{ min: number; max: number } | null>(null)
+  let sliderWindow = $state<{ min: number; max: number } | null>(null)
+  let sliderDomain: string | null = null
 
   // Wheel deltas arrive as pixels (deltaMode 0), lines (1), or pages (2);
   // normalize the latter two to a pixel-equivalent scale.
@@ -190,16 +196,25 @@
   // once per gesture instead of racing through values, while a single mouse
   // notch (100px) steps once.
   const WHEEL_DELTA_THRESHOLD = 50
-  // A modifier turns one Arrow or wheel gesture into ten steps and both
-  // modifiers into a hundred, so a long range is reachable without repeating
-  // it. The nudge is internal: every field steps the same way, and the
-  // accelerated value keeps the single step's clamp, snapping, and decimals.
+  // One modifier turns an Arrow, wheel, or stepper gesture into ten steps, two
+  // into a hundred, and all three into a thousand, so a long range is reachable
+  // without repeating it. The nudge is internal: every field steps the same way,
+  // and the accelerated value keeps the single step's clamp, snapping, and
+  // decimals.
   const STEP_MULTIPLIER = 10
-  const MAX_STEP_MULTIPLIER = STEP_MULTIPLIER * 10
+  const DOUBLE_STEP_MULTIPLIER = STEP_MULTIPLIER * 10
+  const MAX_STEP_MULTIPLIER = DOUBLE_STEP_MULTIPLIER * 10
 
-  function stepMultiplier(event: { altKey: boolean; shiftKey: boolean }): number {
-    if (event.altKey && event.shiftKey) return MAX_STEP_MULTIPLIER
-    return event.altKey || event.shiftKey ? STEP_MULTIPLIER : 1
+  function stepMultiplier(event: {
+    ctrlKey: boolean
+    altKey: boolean
+    shiftKey: boolean
+  }): number {
+    const modifiers =
+      Number(event.ctrlKey) + Number(event.altKey) + Number(event.shiftKey)
+    if (modifiers >= 3) return MAX_STEP_MULTIPLIER
+    if (modifiers === 2) return DOUBLE_STEP_MULTIPLIER
+    return modifiers === 1 ? STEP_MULTIPLIER : 1
   }
 
   export function focus() {
@@ -408,20 +423,84 @@
     adjust(direction, stepMultiplier(event))
   }
 
-  // Keeps a long range reachable: the track starts at the field's minimum and
-  // doubles from the current value on the right. The pair freezes from
-  // pointerdown, because recomputing the centred range on every input
-  // compounds the change and springs the thumb back to the middle.
-  const sliderBounds = $derived.by(() => {
-    if (sliderFrozen) return sliderFrozen
-    const low = min ?? 0
+  // A fully bounded field (both min and max) uses its fixed range and never
+  // re-centers. An open field starts with a half-width from its first value
+  // (±100 when that value is zero or empty) and keeps that window while the
+  // value stays inside it; it grows only when a settled value reaches or leaves
+  // an edge, so it still contains the previous range and centers the new value.
+  // A one-sided field still anchors at its configured bound and doubles the open
+  // side. The window freezes from pointerdown or the first keyboard key, because
+  // recomputing the centred range on every input compounds the change and springs
+  // the thumb back to the middle; a configured bound is the track's hard limit.
+  const OPEN_RANGE_HALF = 100
+  const openInitialRadius = $derived.by(() => {
     const unit = Number.isFinite(step) && step > 0 ? step : 1
-    const value = Number.isNaN(currentValue) ? low : currentValue
-    const top = low + Math.max(value > low ? (value - low) * 2 : unit * 100, unit)
-    return { min: low, max: max === undefined ? top : Math.max(low + unit, Math.min(max, top)) }
+    const initial = Number.isNaN(currentValue) ? 0 : currentValue
+    return initial === 0 ? OPEN_RANGE_HALF : Math.max(Math.abs(initial), unit / 2)
+  })
+  $effect(() => {
+    const domain = `${min ?? ''}|${max ?? ''}|${step ?? ''}`
+    if (domain !== sliderDomain) {
+      sliderDomain = domain
+      sliderFrozen = null
+      sliderWindow = null
+    }
+    if (min !== undefined || max !== undefined) return
+    if (sliderFrozen) return
+    const value = currentValue
+    if (Number.isNaN(value)) return
+    const previous = sliderWindow
+    if (!previous) {
+      sliderWindow = {
+        min: value - openInitialRadius,
+        max: value + openInitialRadius,
+      }
+      return
+    }
+    // Interior moves never re-center; only an edge (or an outside value) grows
+    // the window.
+    if (value > previous.min && value < previous.max) return
+    const radius = Math.max(value - previous.min, previous.max - value)
+    const next = { min: value - radius, max: value + radius }
+    if (next.min !== previous.min || next.max !== previous.max) sliderWindow = next
+  })
+  const sliderBounds = $derived.by(() => {
+    if (min !== undefined && max !== undefined) return { min, max }
+    if (sliderFrozen) return sliderFrozen
+    const unit = Number.isFinite(step) && step > 0 ? step : 1
+    const anchor = min ?? 0
+    const raw = Number.isNaN(currentValue) ? anchor : currentValue
+    if (min === undefined && max === undefined) {
+      return (
+        sliderWindow ?? {
+          min: raw - openInitialRadius,
+          max: raw + openInitialRadius,
+        }
+      )
+    }
+    if (min === undefined && raw < anchor) {
+      const low = anchor - Math.max((anchor - raw) * 2, unit)
+      return {
+        min: low,
+        max: max === undefined ? anchor : Math.max(low, Math.min(max, anchor)),
+      }
+    }
+    const value = Math.max(raw, anchor)
+    const top = anchor + Math.max(value > anchor ? (value - anchor) * 2 : unit * 100, unit)
+    return { min: anchor, max: max === undefined ? top : Math.max(anchor, Math.min(max, top)) }
+  })
+  // Keep the thumb inside the track and re-apply it when the track grows, so a
+  // stepper or wheel value that leaves the window lands on the new range instead
+  // of staying clamped at the old edge.
+  const sliderValue = $derived.by(() => {
+    const next = Number.isNaN(currentValue) ? (min ?? 0) : currentValue
+    return Math.min(sliderBounds.max, Math.max(sliderBounds.min, next))
   })
   const resolvedSliderLabel = $derived(`${ariaLabel} ${i18n.t('number.slider')}`)
 
+  // A pointer release ends its own interaction; a keyboard interaction stays
+  // frozen from focus until blur, and a keydown re-freezes a range that a prior
+  // pointer drag left focused.
   function freezeSlider() {
     sliderFrozen ??= sliderBounds
   }
@@ -430,24 +509,71 @@
     sliderFrozen = null
   }
 
+  // Commit a slider value through the text field so a caller's `oninput` sees
+  // it; the native range re-renders from the bound value in the same pass.
+  function writeSliderValue(next: number) {
+    const text = formatValue(next, value)
+    value = text
+    if (inputEl) {
+      inputEl.value = text
+      inputEl.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+  }
+
+  // A modified arrow accelerates a slider step like a stepper click; an
+  // unmodified arrow keeps the range input's native behavior.
+  function handleSliderKeydown(event: KeyboardEvent) {
+    freezeSlider()
+    const direction =
+      event.key === 'ArrowUp' || event.key === 'ArrowRight'
+        ? 1
+        : event.key === 'ArrowDown' || event.key === 'ArrowLeft'
+          ? -1
+          : 0
+    if (direction === 0) return
+    const multiplier = stepMultiplier(event)
+    if (multiplier === 1) return
+    event.preventDefault()
+    const slider = event.currentTarget as HTMLInputElement
+    const current = parseValue(slider.value)
+    const base = Number.isNaN(current) ? (min ?? 0) : current
+    let next = base + direction * step * multiplier
+    if (min !== undefined && next < min) next = min
+    if (max !== undefined && next > max) next = max
+    next = snapToStep(next)
+    if (sliderFrozen) {
+      if (min === undefined && max === undefined) {
+        if (next < sliderFrozen.min || next > sliderFrozen.max) {
+          const radius = Math.max(next - sliderFrozen.min, sliderFrozen.max - next)
+          const grown = { min: next - radius, max: next + radius }
+          sliderFrozen = grown
+          sliderWindow = grown
+        }
+      } else if (min !== undefined && max === undefined && next > sliderFrozen.max) {
+        const top = min + Math.max((next - min) * 2, step)
+        sliderFrozen = { min: sliderFrozen.min, max: Math.max(sliderFrozen.max, top) }
+      } else if (min === undefined && max !== undefined && next < sliderFrozen.min) {
+        const low = Math.min(sliderFrozen.min, 0 - Math.max((0 - next) * 2, step))
+        sliderFrozen = { min: low, max: sliderFrozen.max }
+      }
+    }
+    writeSliderValue(next)
+  }
+
   function handleSliderInput(event: Event) {
     const raw = parseValue((event.target as HTMLInputElement).value)
     if (Number.isNaN(raw)) return
     let next = raw
     if (min !== undefined && next < min) next = min
     if (max !== undefined && next > max) next = max
-    const text = formatValue(next, value)
-    value = text
-    if (inputEl) {
-      // Route through the field's own input path so a caller's `oninput` —
-      // which reads the text field — sees every slider move.
-      inputEl.value = text
-      inputEl.dispatchEvent(new Event('input', { bubbles: true }))
-    }
+    writeSliderValue(next)
   }
 </script>
 
 {#snippet steppers()}
+  <!-- The stepper overlay is a sanctioned raw-button pair: it is pointer-only
+       (`tabindex="-1"`; `Button` has no tab-order opt-out), with the field
+       arrows and the slider as its keyboard path. -->
   <!-- The column paints no border of its own: it only reserves the input's
        border ring with a transparent border and lets the input's border show
        through, so its focus/disabled color always tracks the field's. -->
@@ -525,16 +651,16 @@
         min={sliderBounds.min}
         max={sliderBounds.max}
         {step}
-        value={Number.isNaN(currentValue) ? sliderBounds.min : currentValue}
+        value={sliderValue}
         {disabled}
         oninput={handleSliderInput}
         onpointerdown={freezeSlider}
         onfocus={freezeSlider}
+        onkeydown={handleSliderKeydown}
         onpointerup={releaseSlider}
         onpointercancel={releaseSlider}
-        onchange={releaseSlider}
         onblur={releaseSlider}
-        class="block h-[var(--num-slider-height)] w-full cursor-pointer accent-cyan-500 opacity-45 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed" />
+        class="block h-[var(--num-slider-height)] w-full cursor-pointer accent-cyan-500 opacity-45 transition-opacity outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:cursor-not-allowed" />
     {/if}
   </div>
 </div>

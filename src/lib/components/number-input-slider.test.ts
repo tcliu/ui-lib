@@ -59,9 +59,209 @@ describe('NumberInput slider', () => {
     expect(input.value).toBe('100')
   })
 
+  it('centers an open zero value in a symmetric preset', async () => {
+    const input = await mountInput({ value: '0', step: 1, slider: true })
+    const slider = range()
+    expect(Number(range().min)).toBe(-100)
+    expect(Number(range().max)).toBe(100)
+    expect(input.value).toBe('0')
+
+    slider.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    flushSync()
+    dragTo(50)
+    slider.dispatchEvent(new Event('pointerup', { bubbles: true }))
+    flushSync()
+    expect(input.value).toBe('50')
+    expect(Number(range().min)).toBe(-100)
+    expect(Number(range().max)).toBe(100)
+  })
+
+  it('expands the window to keep the previous range when a slide returns to zero', async () => {
+    const input = await mountInput({ value: '5', step: 1, slider: true })
+    const slider = range()
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(10)
+
+    slider.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    flushSync()
+    dragTo(0)
+    slider.dispatchEvent(new Event('pointerup', { bubbles: true }))
+    flushSync()
+    expect(input.value).toBe('0')
+    expect(Number(range().min)).toBe(-10)
+    expect(Number(range().max)).toBe(10)
+  })
+
+  it('expands only when the value reaches an edge', async () => {
+    const input = await mountInput({ value: '5', step: 1, slider: true })
+    const slider = range()
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(10)
+
+    const slideTo = (target: number) => {
+      slider.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      flushSync()
+      dragTo(target)
+      slider.dispatchEvent(new Event('pointerup', { bubbles: true }))
+      flushSync()
+    }
+
+    slideTo(10)
+    expect(input.value).toBe('10')
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(20)
+
+    slideTo(8)
+    expect(input.value).toBe('8')
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(20)
+
+    slideTo(0)
+    expect(input.value).toBe('0')
+    expect(Number(range().min)).toBe(-20)
+    expect(Number(range().max)).toBe(20)
+  })
+
+  it('expands an open window when an accelerated keyboard step leaves it', async () => {
+    const input = await mountInput({ value: '5', step: 1, slider: true })
+    const slider = range()
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(10)
+
+    slider.dispatchEvent(new Event('focus', { bubbles: true }))
+    flushSync()
+    slider.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }),
+    )
+    flushSync()
+
+    expect(input.value).toBe('15')
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(30)
+    expect(Number(range().value)).toBe(15)
+  })
+
+  it('releases the frozen track on pointercancel', async () => {
+    await mountInput({ value: '100', min: 0, step: 1, slider: true })
+    const slider = range()
+    slider.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    flushSync()
+    dragTo(150)
+    slider.dispatchEvent(new Event('pointercancel', { bubbles: true }))
+    flushSync()
+    expect(Number(range().max)).toBe(300)
+  })
+
+  it('anchors a ceiling-only field at zero for a negative value', async () => {
+    const input = await mountInput({ value: '-10', max: 50, step: 1, slider: true })
+    expect(Number(range().min)).toBe(-20)
+    expect(Number(range().max)).toBe(0)
+    expect(input.value).toBe('-10')
+  })
+
+  it('expands a floor-only window on an accelerated step past its top', async () => {
+    const input = await mountInput({ value: '5', min: 0, step: 1, slider: true })
+    const slider = range()
+    expect(Number(range().max)).toBe(10)
+
+    slider.dispatchEvent(new Event('focus', { bubbles: true }))
+    flushSync()
+    slider.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }),
+    )
+    flushSync()
+
+    expect(input.value).toBe('15')
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(30)
+    expect(Number(range().value)).toBe(15)
+  })
+
+  it('expands a ceiling-only window on an accelerated step past its low edge', async () => {
+    const input = await mountInput({ value: '0', max: 50, step: 1, slider: true })
+    const slider = range()
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(50)
+
+    slider.dispatchEvent(new Event('focus', { bubbles: true }))
+    flushSync()
+    slider.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true }),
+    )
+    flushSync()
+
+    expect(input.value).toBe('-10')
+    expect(Number(range().min)).toBe(-20)
+    expect(Number(range().max)).toBe(50)
+    expect(Number(range().value)).toBe(-10)
+  })
+
+  it('shows an empty unbounded value at the window center', async () => {
+    await mountInput({ value: '', step: 1, slider: true })
+    expect(Number(range().min)).toBe(-100)
+    expect(Number(range().max)).toBe(100)
+    expect(Number(range().value)).toBe(0)
+  })
+
+  it('moves the slider when a stepper change leaves the window', async () => {
+    const input = await mountInput({ value: '5', step: 1, slider: true })
+    expect(Number(range().max)).toBe(10)
+
+    const increment = target.querySelector<HTMLButtonElement>('button[aria-label="Increment"]')!
+    increment.dispatchEvent(new MouseEvent('click', { bubbles: true, altKey: true, shiftKey: true }))
+    flushSync()
+
+    expect(input.value).toBe('105')
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(210)
+    expect(Number(range().value)).toBe(105)
+  })
+
   it('keeps the configured ceiling on the track', async () => {
     await mountInput({ value: '100', max: 150, slider: true })
     expect(Number(range().max)).toBe(150)
+  })
+
+  it('keeps a fully bounded track fixed across interactions', async () => {
+    const input = await mountInput({ value: '100', min: 0, max: 200, step: 1, slider: true })
+    const slider = range()
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(200)
+
+    slider.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    flushSync()
+    dragTo(150)
+    slider.dispatchEvent(new Event('pointerup', { bubbles: true }))
+    flushSync()
+    expect(input.value).toBe('150')
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(200)
+
+    slider.dispatchEvent(new Event('focus', { bubbles: true }))
+    flushSync()
+    slider.dispatchEvent(new Event('blur', { bubbles: true }))
+    flushSync()
+    expect(Number(range().max)).toBe(200)
+  })
+
+  it('never widens the track past a ceiling shorter than one step', async () => {
+    await mountInput({ value: '0', min: 0, max: 0.5, step: 1, slider: true })
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(0.5)
+  })
+
+  it('extends the track downward for a negative value with no minimum', async () => {
+    const input = await mountInput({ value: '-100', step: 1, slider: true })
+    const slider = range()
+    expect(Number(range().min)).toBe(-200)
+    expect(Number(range().max)).toBe(0)
+
+    slider.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    flushSync()
+    dragTo(-150)
+    expect(input.value).toBe('-150')
+    expect(Number(range().min)).toBe(-200)
+    expect(Number(range().max)).toBe(0)
   })
 
   it('writes the dragged value back and reports it through oninput', async () => {
@@ -100,5 +300,61 @@ describe('NumberInput slider', () => {
     slider.dispatchEvent(new Event('blur', { bubbles: true }))
     flushSync()
     expect(Number(range().max)).toBe(300)
+  })
+
+  it('keeps the keyboard track frozen after a pointer drag', async () => {
+    const input = await mountInput({ value: '100', min: 0, step: 1, slider: true })
+    const slider = range()
+
+    slider.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    flushSync()
+    dragTo(150)
+    slider.dispatchEvent(new Event('pointerup', { bubbles: true }))
+    flushSync()
+    expect(Number(range().max)).toBe(300)
+
+    const typeStep = (key: string, value: number) => {
+      slider.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      flushSync()
+      slider.value = String(value)
+      slider.dispatchEvent(new Event('input', { bubbles: true }))
+      slider.dispatchEvent(new Event('change', { bubbles: true }))
+      flushSync()
+    }
+
+    typeStep('ArrowRight', 151)
+    expect(input.value).toBe('151')
+    expect(Number(range().max)).toBe(300)
+
+    typeStep('ArrowRight', 152)
+    expect(input.value).toBe('152')
+    expect(Number(range().max)).toBe(300)
+  })
+
+  it('accelerates slider keyboard steps on modifiers', async () => {
+    const input = await mountInput({ value: '100', min: 0, max: 10000, step: 1, slider: true })
+    const slider = range()
+    slider.dispatchEvent(new Event('focus', { bubbles: true }))
+    flushSync()
+
+    const press = (modifiers: KeyboardEventInit, key = 'ArrowRight') => {
+      slider.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...modifiers }))
+      flushSync()
+    }
+
+    press({ altKey: true })
+    expect(input.value).toBe('110')
+    press({ ctrlKey: true })
+    expect(input.value).toBe('120')
+    press({ altKey: true, shiftKey: true })
+    expect(input.value).toBe('220')
+    press({ ctrlKey: true, altKey: true })
+    expect(input.value).toBe('320')
+    press({ ctrlKey: true, altKey: true, shiftKey: true })
+    expect(input.value).toBe('1320')
+    press({ shiftKey: true }, 'ArrowLeft')
+    expect(input.value).toBe('1310')
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(10000)
   })
 })

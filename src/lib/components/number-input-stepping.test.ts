@@ -35,7 +35,7 @@ async function mountInput(props: Record<string, unknown>): Promise<HTMLInputElem
 function press(
   input: HTMLInputElement,
   key: string,
-  init: Pick<KeyboardEventInit, 'altKey' | 'shiftKey'> = {},
+  init: Pick<KeyboardEventInit, 'ctrlKey' | 'altKey' | 'shiftKey'> = {},
 ): void {
   input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }))
   flushSync()
@@ -79,6 +79,20 @@ describe('NumberInput accelerated stepping', () => {
     press(input, 'ArrowUp', { altKey: true, shiftKey: true })
     expect(input.value).toBe('105')
     press(input, 'ArrowDown', { altKey: true, shiftKey: true })
+    expect(input.value).toBe('5')
+  })
+
+  it('steps ten steps on a Ctrl+ArrowUp', async () => {
+    const input = await mountInput({ value: '5' })
+    press(input, 'ArrowUp', { ctrlKey: true })
+    expect(input.value).toBe('15')
+  })
+
+  it('steps a thousand steps when all three modifiers are held', async () => {
+    const input = await mountInput({ value: '5' })
+    press(input, 'ArrowUp', { ctrlKey: true, altKey: true, shiftKey: true })
+    expect(input.value).toBe('1005')
+    press(input, 'ArrowDown', { ctrlKey: true, altKey: true, shiftKey: true })
     expect(input.value).toBe('5')
   })
 
@@ -133,6 +147,12 @@ describe('NumberInput accelerated stepping', () => {
     expect(target.querySelector('input')!.value).toBe('105')
   })
 
+  it('steps a thousand steps from a three-modifier stepper click', async () => {
+    await mountInput({ value: '5' })
+    clickStepper('up', { ctrlKey: true, altKey: true, shiftKey: true })
+    expect(target.querySelector('input')!.value).toBe('1005')
+  })
+
   it('steps one notch of the wheel without the modifier', async () => {
     const input = await mountInput({ value: '5' })
     wheel(input, -100)
@@ -164,6 +184,12 @@ describe('NumberInput accelerated stepping', () => {
   it('leaves an unmodified horizontal wheel to the browser', async () => {
     const input = await mountInput({ value: '5' })
     wheel(input, 0, { deltaX: -100 })
+    expect(input.value).toBe('5')
+  })
+
+  it('leaves a ctrl wheel notch to the browser', async () => {
+    const input = await mountInput({ value: '5' })
+    wheel(input, -100, { ctrlKey: true })
     expect(input.value).toBe('5')
   })
 })
