@@ -336,7 +336,7 @@
                   <span class="flex w-full items-center justify-center gap-[var(--grid-label-gap)] text-center">
                     <span>{columnLabels?.[ci] ?? columnLetter(ci)}</span>
                     <span
-                      class="flex flex-col gap-[var(--grid-sort-gap)] text-slate-400 transition-opacity {isSortActive
+                      class="flex flex-col gap-[var(--grid-sort-gap)] text-slate-400 transition-opacity motion-reduce:transition-none {isSortActive
                         ? 'opacity-100'
                         : '[@media(hover:hover)]:opacity-0'} group-hover:opacity-100 focus-within:opacity-100">
                       <button

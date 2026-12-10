@@ -457,7 +457,7 @@
             removeLabel={i18n.t('tagInput.remove', { name: tag })}
             onRemove={() => removeAt(index)}
             {disabled}
-            removeButtonClass="rounded-full p-[var(--tag-remove-pad)] opacity-60 transition-opacity outline-none hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:cursor-not-allowed disabled:opacity-40" />
+            removeButtonClass="rounded-full p-[var(--tag-remove-pad)] opacity-60 transition-opacity outline-none hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none" />
         {/if}
       {/each}
       <TextInput
