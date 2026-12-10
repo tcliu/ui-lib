@@ -98,6 +98,7 @@ describe('buildTabsSnippet', () => {
 
   it('emits a non-default variant and omits the underline default', () => {
     expect(buildTabsSnippet(state({ variant: staged('segmented', true) }))).toContain('  variant="segmented"')
+    expect(buildTabsSnippet(state({ variant: staged('stacked', true) }))).toContain('  variant="stacked"')
     expect(buildTabsSnippet(state({ variant: staged('underline', true) }))).not.toContain('variant=')
     expect(buildTabsSnippet(state({ variant: staged('segmented') }))).not.toContain('variant=')
   })

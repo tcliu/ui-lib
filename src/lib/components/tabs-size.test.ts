@@ -41,6 +41,7 @@ describe('Tabs dimension ratios', () => {
       expect(num(style, 'radius') / px).toBeCloseTo(0.5)
       expect(num(style, 'nav-pad') / px).toBeCloseTo(0.25)
       expect(num(style, 'nav-radius') / px).toBeCloseTo(0.75)
+      expect(num(style, 'stack-gap') / px).toBeCloseTo(0.75)
     }
   })
 

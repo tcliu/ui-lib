@@ -133,6 +133,22 @@ test('showcase: the Tabs variant Value cell switches to the segmented pill row',
   await expect(activeTab).toHaveCSS('border-bottom-width', '0px')
 })
 
+test('showcase: the Tabs variant Value cell stacks every pane without a strip', async ({ page }) => {
+  await page.goto('/components/tabs')
+  await page.waitForLoadState('networkidle')
+
+  const demo = showcaseDemo(page)
+  await page.getByRole('combobox', { name: 'variant value', exact: true }).click()
+  await page.getByRole('option', { name: 'stacked' }).click()
+
+  // No strip: the header row and its tab buttons disappear, and every pane
+  // renders in one column instead of only the active one.
+  await expect(demo.locator('[data-tabs-header]')).toHaveCount(0)
+  await expect(demo.getByRole('button', { name: 'Default', exact: true })).toHaveCount(0)
+  await expect(demo.getByText(/overview content/)).toBeVisible()
+  await expect(demo.getByText(/details content/)).toBeVisible()
+})
+
 test('showcase: the Tabs keepMounted Value cell keeps the inactive pane mounted', async ({ page }) => {
   await page.goto('/components/tabs')
   await page.waitForLoadState('networkidle')

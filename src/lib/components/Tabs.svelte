@@ -6,11 +6,26 @@
 
   const i18n = getI18nContext()
 
+  // The stacked presentation sizes each pane from its own data instead of the
+  // host styling the tab host's internals: how the pane takes the column's
+  // leftover height, the floor it keeps, and whether it belongs in the column.
+  export interface TabPane {
+    // `auto` keeps the natural height (default), `shrink` keeps it but yields
+    // to a filling pane, `fill` takes the column's leftover.
+    grow?: 'auto' | 'shrink' | 'fill'
+    // A CSS length the caller owns; the tab host never picks the floor.
+    minHeight?: string
+    // Keep the pane out of the stacked column; ignored while tabbed.
+    hidden?: boolean
+  }
+
   export interface Tab<TState> {
     label: string
     path: string
     toolbar?: Snippet<[TState]>
     content: Snippet<[TState]>
+    // Stacked presentation only; ignored while tabbed.
+    pane?: TabPane
   }
 
   interface Props<TState> {
@@ -26,8 +41,11 @@
     className?: string
     // Presentation variant. `underline` (default) is the bordered baseline
     // strip where each tab carries a bottom accent on the active one;
-    // `segmented` is the pill row inside a bordered nav.
-    variant?: 'segmented' | 'underline'
+    // `segmented` is the pill row inside a bordered nav; `stacked` drops the
+    // strip and lays every pane in one column, sized by each tab's `pane`.
+    // With no strip, `pathname`, `activePath`, `onSelect`, `toolbar`,
+    // `ariaLabel`, and `className` are inert.
+    variant?: 'segmented' | 'underline' | 'stacked'
     size?: SizeInput
     // Render every pane and hide the inactive ones instead of unmounting
     // them, so a pane's live state (an editor, a table's own scroll) survives
@@ -35,9 +53,9 @@
     // mounted. The per-tab toolbar still follows the selection; live toolbar
     // state belongs outside its snippet. A hidden pane carries the `hidden`
     // display utility rather than the attribute: the attribute's UA rule is
-    // `!important`, so a host could not re-present the panes (the showcase
-    // stacks them on a wide container). Like every utility here, that hide
-    // needs the package stylesheet.
+    // `!important`, so a host could not re-present the panes (the showcase's
+    // stacked variant shows them all on a wide container). Like every utility
+    // here, that hide needs the package stylesheet.
     keepMounted?: boolean
   }
 
@@ -57,7 +75,8 @@
   // Fixed ratios of the size dimension, calibrated so `md` reproduces the
   // original tab bar: a 14px label, 12/8 tab padding, an 8px tab radius, and the
   // nav's 4px padding and 12px radius. The underline variant's top-corner radius
-  // is its own ratio (6px at `md`), matching its reference strip.
+  // is its own ratio (6px at `md`), matching its reference strip. The stacked
+  // column reuses the tab padding's ratio as its 12px gap.
   const TABS_RATIOS = {
     font: 0.875,
     padX: 0.75,
@@ -66,12 +85,14 @@
     underlineRadius: 0.375,
     navPad: 0.25,
     navRadius: 0.75,
+    stackGap: 0.75,
   }
 
   const metrics = $derived(dimensionMetrics(size, TABS_RATIOS))
   const tabsStyle = $derived(sizeVarStyle('tabs', metrics))
 
   const isUnderline = $derived(variant === 'underline')
+  const isStacked = $derived(variant === 'stacked')
 
   // Built-in header row classes; `className` appends to these. The underline
   // strip paints its baseline across the row's *content* box (a background
@@ -105,6 +126,37 @@
     }`
   }
 
+  // `auto` keeps the natural height, `shrink` keeps it but yields to a filling
+  // pane, `fill` takes the column's leftover. A hidden pane drops the flex
+  // utilities entirely so the display utility never competes with them.
+  const STACKED_PANE_FLEX = {
+    auto: 'flex-none',
+    shrink: 'flex-[0_1_auto]',
+    fill: 'flex-1',
+  } as const
+
+  function stackedPaneClass(tab: Tab<TState>): string {
+    if (tab.pane?.hidden) return 'hidden'
+    const grow = tab.pane?.grow ?? 'auto'
+    return `flex min-h-0 flex-col gap-[var(--tabs-stack-gap)] ${STACKED_PANE_FLEX[grow]}`
+  }
+
+  function stackedPaneStyle(tab: Tab<TState>): string | undefined {
+    return tab.pane?.minHeight ? `min-height:${tab.pane.minHeight}` : undefined
+  }
+
+  // One pane element per tab in either presentation, so a variant switch moves
+  // no mounted content: only the class and the inline floor change.
+  function paneClass(tab: Tab<TState>): string {
+    if (isStacked) return stackedPaneClass(tab)
+    if (keepMounted && tab.path !== activeTab?.path) return 'hidden'
+    return 'flex min-h-0 flex-1 flex-col'
+  }
+
+  function paneStyle(tab: Tab<TState>): string | undefined {
+    return isStacked ? stackedPaneStyle(tab) : undefined
+  }
+
   // Derived (not a plain const) so locale switches re-resolve the label.
   const resolvedAriaLabel = $derived(ariaLabel ?? i18n.t('tabs.label'))
 
@@ -121,52 +173,49 @@
   }
 </script>
 
-<div data-tabs-root class="flex min-h-0 flex-1 flex-col" style={tabsStyle}>
-  <div class={headerRowClass} data-tabs-header>
-    <nav aria-label={resolvedAriaLabel} class={isUnderline ? UNDERLINE_NAV_CLASS : NAV_CLASS}>
-      {#each tabs as tab}
-        {#if pathname !== undefined}
-          <a
-            href={tab.path}
-            aria-current={tab.path === pathname ? 'page' : undefined}
-            onclick={event => {
-              if (tab.path === pathname) {
-                event.preventDefault()
-              }
-            }}
-            class={tabClass(tab.path === pathname)}>
-            {tab.label}
-          </a>
-        {:else}
-          <button
-            type="button"
-            aria-pressed={tab.path === activeTab?.path}
-            onclick={() => selectPath(tab.path)}
-            class={tabClass(tab.path === activeTab?.path)}>
-            {tab.label}
-          </button>
-        {/if}
-      {/each}
-    </nav>
-    {#if activeTab?.toolbar}
-      <div class={isUnderline ? 'flex items-center gap-2 pb-[var(--tabs-pad-y)]' : 'flex items-center gap-2'}>
-        {@render activeTab.toolbar(tabState)}
-      </div>
-    {/if}
-  </div>
-  {#if activeTab}
-    {#if keepMounted}
-      {#each tabs as tab (tab.path)}
-        <div
-          data-tabs-pane={tab.path}
-          class={tab.path === activeTab.path ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-          {@render tab.content(tabState)}
+<div
+  data-tabs-root
+  class={isStacked ? 'flex min-h-0 flex-1 flex-col gap-[var(--tabs-stack-gap)]' : 'flex min-h-0 flex-1 flex-col'}
+  style={tabsStyle}>
+  {#if !isStacked}
+    <div class={headerRowClass} data-tabs-header>
+      <nav aria-label={resolvedAriaLabel} class={isUnderline ? UNDERLINE_NAV_CLASS : NAV_CLASS}>
+        {#each tabs as tab}
+          {#if pathname !== undefined}
+            <a
+              href={tab.path}
+              aria-current={tab.path === pathname ? 'page' : undefined}
+              onclick={event => {
+                if (tab.path === pathname) {
+                  event.preventDefault()
+                }
+              }}
+              class={tabClass(tab.path === pathname)}>
+              {tab.label}
+            </a>
+          {:else}
+            <button
+              type="button"
+              aria-pressed={tab.path === activeTab?.path}
+              onclick={() => selectPath(tab.path)}
+              class={tabClass(tab.path === activeTab?.path)}>
+              {tab.label}
+            </button>
+          {/if}
+        {/each}
+      </nav>
+      {#if activeTab?.toolbar}
+        <div class={isUnderline ? 'flex items-center gap-2 pb-[var(--tabs-pad-y)]' : 'flex items-center gap-2'}>
+          {@render activeTab.toolbar(tabState)}
         </div>
-      {/each}
-    {:else}
-      <div data-tabs-pane={activeTab.path} class="flex min-h-0 flex-1 flex-col">
-        {@render activeTab.content(tabState)}
+      {/if}
+    </div>
+  {/if}
+  {#each tabs as tab (tab.path)}
+    {#if isStacked || keepMounted || tab.path === activeTab?.path}
+      <div data-tabs-pane={tab.path} class={paneClass(tab)} style={paneStyle(tab)}>
+        {@render tab.content(tabState)}
       </div>
     {/if}
-  {/if}
+  {/each}
 </div>
