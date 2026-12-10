@@ -9,34 +9,48 @@ version has one section, newest first; the format follows
 
 ### Added
 
+- `NumberInput`'s open-ended slider starts with a half-width from its first value
+  (`5` → `[0, 10]`, zero or empty → `±100`) and keeps that window while the value
+  stays inside it; it grows only at an edge, so `5 → 10` gives `[0, 20]`,
+  `10 → 8` stays `[0, 20]`, and `8 → 0` gives `[-20, 20]`.
+- `NumberInput`'s slider accelerates keyboard steps on modifiers like the
+  steppers: Ctrl, Alt, or Shift moves ten steps, any two move a hundred, and all
+  three move a thousand.
+- `NumberInput`'s slider shows the shared cyan keyboard focus ring instead of
+  the removed native outline.
 - `Tabs` accepts `keepMounted`: every pane stays rendered and the inactive ones
   are hidden, so a pane's live state (an editor, a table's scroll) survives a
   switch instead of being recreated. A hidden pane uses the `hidden` display
   utility rather than the attribute, so a host can re-present the same panes
   (the showcase stacks them on a wide container).
-- Every showcase page follows one presentation rule: a wide, tall container
-  stacks Related, Demo, Snippet, and Props, and a container narrower than 768px
-  or shorter than 640px presents them as Demo, Snippet, Props, and Related tabs.
-  Width is only the pre-layout small-screen signal a container query can read; on
-  a wider container the measured fit decides, so a demo (plus an open editor)
-  that no longer fits above the props table's floor tabs the same sections
-  instead of squeezing them. No page pins a layout of its own: DataGrid,
-  DataTable, Icons, and AppShell now follow the same rule. The Snippet tab
-  replaces the title-row code toggle and fills the pane with the editor, and the
-  Related tab holds the related-component chips that sit under the title on a
-  stacked page, without its redundant label. The mode is one container query on
-  the page block, so the first paint is right before any script runs, and every
-  pane stays mounted, so a demo's state, its editor, and focus survive the
-  switch.
+- Every showcase page follows one presentation rule: the shell stacks Related,
+  Demo, Snippet, and Props while the props table keeps its floor, and presents
+  them as Demo, Snippet, Props, and Related tabs once the table's remaining
+  runtime height would fall below it. The remaining height is the page's content
+  box minus the chrome, the demo's rendered content block, the open editor pane,
+  and the visible panes' gaps; width never decides, so a narrow but tall window
+  keeps the stacked layout while its content fits, and a demo that reflows
+  taller as it narrows flips the mode through its measured height rather than a
+  breakpoint. No page pins a layout of its own: DataGrid, DataTable, Icons, and
+  AppShell now follow the same rule. The Snippet tab replaces the title-row code
+  toggle and fills the pane with the editor, and the Related tab holds the
+  related-component chips that sit under the title on a stacked page, without
+  its redundant label. The measurement is interaction state, so the first paint
+  is the stacked base; every pane stays mounted, so a demo's state, its editor,
+  and focus survive the switch.
 - In the stacked layout the demo never starves the props table: the props table
-  keeps a 10rem floor and takes the leftover height, while the demo keeps its
+  keeps a 14rem floor and takes the leftover height, while the demo keeps its
   natural height with a shrink fallback for content that changes after the
-  measurement (its pane scrolls, or its stage caps to the pane). Content that
+  measurement (its body clips at the shared clip margin, or its stage caps to
+  the pane). Content that
   does not fit at all — the demo or an open editor above the table's floor —
   moves the page to tabs, released again when the container grows enough.
 
 ### Changed
 
+- `NumberInput`'s slider no longer re-centers when both `min` and `max` are set:
+  a fully bounded field uses the fixed `[min, max]` track, while an open-ended
+  field keeps the doubling window that re-centers after a pointer release.
 - The Show-code panel keeps the page demo interactive until the editor text
   differs from the generated seed, so demo edits (a DataGrid cell, a typed
   value, a tree edit) now update the snippet source wherever the generated
@@ -54,6 +68,36 @@ version has one section, newest first; the format follows
 - DataGrid's demo stage sizes to the grid's own content, capped at
   `min(70vh, 44rem)`: a short grid no longer reserves `70vh` of empty space at
   the props table's expense, and a tall one scrolls inside its body.
+- The showcase title-row code toggle now stays visible in the tabbed layout: the
+  Snippet tab exists only while the editor is open, opening it from the toggle
+  lands on that tab, and hiding the snippet there drops the tab and returns the
+  page to the stacked layout whenever the freed editor height lets the props
+  table keep its floor.
+
+### Removed
+
+- The showcase title row's demo-visibility eye toggle is gone. The tabbed
+  layout's Demo/Props switch already hides the demo, so the stacked title row now
+  carries only the code toggle and Reset.
+
+### Fixed
+
+- `NumberInput`'s slider track stays inside the field's own bounds: a negative
+  value with no minimum extends the track downward instead of being clipped at
+  zero, and a configured maximum shorter than one step is no longer widened
+  past. Keyboard stepping keeps the frozen track until blur (`change` no longer
+  releases it), so the thumb advances instead of re-centering on every key.
+- A stepper or wheel value that leaves `NumberInput`'s open slider window now
+  moves the thumb into the grown track instead of leaving it clamped at the old
+  edge.
+- `NumberInput`'s slider grows its open window when an accelerated keyboard
+  step would leave it, instead of truncating the step at the edge, and resets
+  the window when `min`, `max`, or `step` changes.
+- A stacked showcase demo no longer shows a phantom vertical scrollbar: its
+  body clips at the shared clip margin instead of scrolling, so a control's
+  invisible `::before` hit-area overhang (Button, Checkbox, the BaseDialog close
+  affordance, ChipDropdown, …) is no longer counted as overflow. Only a tabbed
+  Demo pane scrolls.
 
 ## [0.4.9] - 2026-12-04
 

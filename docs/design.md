@@ -45,7 +45,8 @@ The showcase is an `AppShell` two-pane view:
   `SHOWCASE_COMPONENT_GROUPS`; relatedness is symmetric by construction); a
   tabbed page moves the chips into its **Related** tab.
 - **Every page is converted**: the shell hosts Reset beside the page title (the
-  Show-code toggle while stacked, a Snippet tab while tabbed), and the props
+  Show-code toggle, which opens the editor in place while stacked or the Snippet
+  tab while tabbed), and the props
   table appends an editable **Value** column that shows and sets each prop's
   current value; every prop the component declares has a row — primitives edit
   inline, snippets through their dialog, and functions stay read-only
@@ -59,28 +60,31 @@ The showcase is an `AppShell` two-pane view:
   control flush at its edge keeps its focus ring, and the frame's invisible
   resize handles stay out of the tab order (keyboard resizing belongs to the
   Resizable demo).
-- **One presentation rule for every page.** A wide, tall page stacks **Related**,
-  the demo, **Snippet**, and **Props**, with the code toggle beside the title so
-  the props table can drive the live demo in place; the demo keeps its natural
-  height but gives way when the column is short, so the table always keeps room
-  and the page itself does not scroll. A narrow (under 768px), short (under
-  640px), or content-bound container instead presents the four as **Demo**,
-  **Snippet**, **Props**, and **Related** tabs: each tab takes the full content
-  height, the demo and editor stay mounted while you switch, and the Demo tab
-  scrolls when the demo is still taller than its pane. A wide page tabs when what
-  it must show no longer fits above the table — the demo, plus the code panel
-  when it is open, plus the props table's floor — so width alone never decides a
-  roomy window. The Snippet tab replaces the title-row code toggle;
-  its editor fills the pane from the first visit, and the title row keeps Reset.
+- **One presentation rule for every page.** A page stacks **Related**, the demo,
+  **Snippet**, and **Props**, with the code toggle beside the title so the props
+  table can drive the live demo in place; the demo keeps its natural height, so
+  the table always keeps room and the page itself does not scroll. When the demo
+  plus the open code panel would leave the table less than its floor, the page
+  presents the four as **Demo**,
+  **Snippet**, **Props**, and **Related** tabs instead: each tab takes the full
+  content height, the demo and editor stay mounted while you switch, and the
+  Demo tab scrolls when the demo is still taller than its pane. Width never
+  decides: a narrow but tall window keeps the stacked layout while its content
+  fits, and the switch happens at the measured height, not a breakpoint. The
+  Snippet tab exists only while the editor is open: the same title-row toggle
+  opens it and lands on it in the tabbed layout, and closing the editor drops the
+  tab. Hiding the snippet while tabbed returns the page to the stacked layout
+  whenever the freed height lets the props table keep its floor. Reset stays in
+  the title row in every mode.
   Opening the code panel keeps the demo interactive: changes made in the demo
   appear in the code (where the generated source carries that state) until the
   code itself is edited; an edited snippet runs in its place, and the code pane's
   Reset returns to the demo-driven source.
   The Related tab holds the related-component chips that sit under the title on a
   stacked page, without the row's own label since the tab already names it. The
-  switch is part of the page's own styling, so a small screen is laid out
-  correctly on its first paint, and the demo, its editor, and keyboard focus
-  carry across the switch because nothing in the page is rebuilt.
+  switch is measured at runtime, so a small screen starts from the stacked base
+  and switches as soon as the measurement lands; the demo, its editor, and
+  keyboard focus carry across the switch because nothing in the page is rebuilt.
 
 In `auto` mode the picker floats as an overlay above the dimmed content when
 the shell container narrows below the 768px container breakpoint, and docks

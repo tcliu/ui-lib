@@ -85,6 +85,11 @@ ui-lib/
 └── .worktrees/                   # Git worktrees (gitignored)
 ```
 
+`src/lib` groups only modules that import one another (`i18n/` with the
+dictionaries it loads, `storage/` with the typed store over the generic one); a
+module with no intra-folder import stays at the `src/lib` root, and no folder
+groups by kind alone (`types/`, `utils/`).
+
 ## Entry points to trace
 
 1. **`src/routes/+layout.svelte`** — the app shell and two-pane showcase host.
@@ -137,6 +142,11 @@ The scripts import the same files by relative path (`scripts/db-config.mjs` →
 `../src/lib/server/sql-rewrite.mjs`), so the app runtime and the tooling share
 one implementation instead of drifting. The shared ones are carried
 byte-identically by the consuming apps through the parity gate's server list.
+
+Runtime env is declared, not read ad hoc: server code imports
+`$app/env/private`, whose variables `src/env.ts` declares with `defineEnvVars`.
+`$env/*` carries only those declarations, so a new server variable is added
+there; an undeclared read resolves to `undefined`.
 
 ## Key patterns
 
@@ -216,6 +226,19 @@ byte-identically by the consuming apps through the parity gate's server list.
   the header snippet receives the step as `api.size` for its own controls (the
   drawer toggle's icon and box). The panes keep their own spacing and widths, so
   the step never reaches pane content.
+- **App-owned values** — a shared module takes a shared default plus an
+  app-supplied override (a configure call, or a data file the call site reads),
+  so the module stays byte-identical across apps. A per-app literal inside
+  shared source is the exception the parity gate has to whitelist; a module whose
+  only per-app part is such a value is package-owned, and the marker survives
+  only for app content (dictionary bodies, project config, a package entry)
+  that no call site can supply.
+- **Keyed storage** — `createPersistStore(...prefixes)` owns the prefix chain:
+  the first prefix writes, later ones are migrated read fallbacks, and removal
+  clears all of them. A domain module (`useColumnWidthStorage`) owns parsing and
+  appends its canonical prefix, and the caller passes its own prefixes, so no
+  module-level `configure` call or global registry makes behavior depend on
+  startup order.
 
 ## Worktrees
 
@@ -428,19 +451,30 @@ of building a parallel control.
   many decimal places as the step or the entry it replaces, whichever is longer:
   a fractional step pads a coarse entry (`1` with `0.5` renders `1.0`) while a
   finer entry keeps its digits (`1.25` stepped by `0.5` renders `1.75`) instead
-  of rounding to the step. A modifier accelerates a step: Alt or Shift with
-  ArrowUp/ArrowDown, a wheel notch, or a stepper click moves ten steps at once,
-  both modifiers move a hundred, and the accelerated value keeps the same
-  clamp, snapping, and decimals; the multiplier is internal. A shifted wheel
-  arrives as a horizontal delta, so the focused field reads that axis instead
-  of leaving it to the page. `NumberInput` also takes `slider` (default
-  `false`): an inline range under the box scrubs a long numeric range, starting
-  at the field's minimum and doubling from the current value on the right; the
-  pair freezes for the whole interaction (drag or keyboard focus) so the thumb maps linearly to the value
-  instead of compounding on every input. The range shares the field's `min`,
-  `max`, `step`, `disabled`, and value, writes through the text field's own
-  `input` path so a caller's `oninput` sees every move, and dims until the
-  control is hovered or focused.
+  of rounding to the step. A modifier accelerates a step: Ctrl, Alt, or Shift
+  with ArrowUp/ArrowDown, a stepper click, or a slider keyboard step moves ten
+  steps at once, any two move a hundred, all three move a thousand, and the
+  accelerated value keeps the same clamp, snapping, and decimals; the multiplier
+  is internal. A wheel notch accelerates on Alt or Shift; a shifted wheel arrives
+  as a horizontal delta, so the focused field reads that axis instead of leaving
+  it to the page, and ctrl-wheel stays browser zoom. `NumberInput` also takes
+  `slider` (default
+  `false`): an inline range under the box scrubs a long numeric range. With both
+  `min` and `max` set the track is that fixed range and never re-centers. With
+  neither bound the track starts with a half-width from its first value (a zero
+  or empty first value uses ±100) and keeps that window while the value stays
+  inside it; it grows only when a settled value reaches or leaves an edge, so it
+  still contains the previous range and centers the new value. A floor-only field
+  anchors at its minimum and doubles upward; a ceiling-only field anchors at zero
+  and doubles outward, capped at `max`. A configured bound is the track's hard
+  limit. The open track freezes for the whole pointer or keyboard
+  interaction — a pointer release ends only its own freeze, while a keyboard step
+  re-freezes until blur — so the thumb maps linearly to the value instead of
+  compounding on every input; a modified arrow moves ten, a hundred, or a
+  thousand steps like the steppers. The range shares
+  the field's `min`, `max`, `step`, `disabled`, and value, writes through the
+  text field's own `input` path so a caller's `oninput` sees every move, and dims
+  until the control is hovered or focused.
   `EditableText`
   rides `TextInput` the same way and keeps its own skin — an outline ring
   standing in for the text — through that override, since it paints its own
@@ -610,10 +644,14 @@ of building a parallel control.
   gap (and the remove cross) from the dimension; its named `variant` (color) and
   `appearance` (`soft`/`solid`/`outline`) come from `chip-variants.ts`, while a
   caller `chipClass` still owns the whole custom pill. `FormField` scales its label, gaps, and
-  inline label column; `Tabs` scales the nav and tab text, padding, and radius in
-  both presentations and exposes `variant` for the default underline baseline
-  strip or the segmented pill row (each tab carrying the active bottom accent,
-  its top-corner radius on its own ratio). The underline header row paints the
+  inline label column; `Tabs` scales the nav and tab text, padding, radius, and
+  the stacked column gap in every presentation and exposes `variant` for the
+  underline baseline strip, the segmented pill row, or `stacked` — no strip,
+  every pane in one column, each sized by its own `pane` data (`grow` picks
+  natural, yielding, or the column's leftover; `minHeight` is the caller's
+  floor; `hidden` keeps a pane out of the column and is ignored while tabbed).
+  The host passes data instead of reaching into `data-tabs-pane`, and every pane
+  stays mounted in both modes. The underline header row paints the
   baseline across its content box (a background line clipped to `content-box`),
   so a padded row keeps its horizontal insets and a toolbar above cannot clip
   it; the nav keeps its single-line content basis so a toolbar that no longer
@@ -621,7 +659,8 @@ of building a parallel control.
   tabs' own vertical padding, so the gap scales with the size axis. A controlled
   `activePath` plus
   `onSelect` makes the caller own the selection, so a click can be refused or
-  paired with side effects; `pathname` still wins for link mode. The baseline
+  paired with side effects; `pathname` still wins for link mode. With no strip,
+  those inputs and the toolbar, label, and `className` are inert. The baseline
   is a background clipped to the content box, so a caller's own background
   class is clipped with it; put a surface on a wrapper instead.
   `Buttons` scales the gap between the buttons from the dimension.
@@ -1112,32 +1151,37 @@ A page composes shared pieces from `src/app/showcase/`:
   optional `onReset`, and the `fields` rows it renders as the
   shared `FieldTable`. The page fills the viewport (`h-full`) and renders one
   tree for both presentations: a title row, the related row (stacked only), and
-  a tab host whose panes are Demo, Snippet, Props, and Related. The props
+  a tab host whose panes are Demo, Snippet, Props, and Related. The tab host
+  runs `Tabs`' `stacked` variant while the page fits — each pane's height role
+  rides its own `pane` data: the demo shrinks, the props pane fills with its
+  `14rem` floor, and the closed editor and the Related pane stay out of the
+  column — and switches to the underline tabs once the measurement forces
+  them. The props
   section is the table's only scrollport while stacked, so its header band
-  (including the thead bottom border) never scrolls; the demo's body is a
-  scrollport too, so a demo taller than the room the column leaves scrolls
-  instead of being compressed. It tags its demo row `data-showcase-demo`, its
-  demo content block `data-showcase-demo-content`, its props section
+  (including the thead bottom border) never scrolls; the stacked demo body is
+  not a scrollport — the page tabs before the demo would have to scroll, so it
+  clips at the shared clip margin and a control's invisible hit-area overhang
+  never becomes a phantom scrollbar. Only a tabbed Demo pane scrolls. It tags
+  its demo row `data-showcase-demo`, its demo content block
+  `data-showcase-demo-content`, its props section
   `data-showcase-props` (named "Props", no visible heading), and its container
-  `data-showcase-layout` with the effective mode. A container query on its own
-  box (`container-type: size`, 768px wide or 640px tall of *content*) decides
-  whether that tree reads as stacked or as tabs — so the first paint already
-  matches the container, and an embedded or picker-narrowed page follows its
-  content width rather than the viewport. That size container also applies
-  `contain: layout`, so the block is the containing block for absolutely and
-  fixed positioned descendants: an overlay rendered inside a demo must portal to
-  `document.body` (as every shared overlay does) instead of anchoring to the
-  viewport. A measured mirror (`ResizeObserver` on
-  the same content box) only picks the landing pane and reports
-  `data-showcase-layout`; no layout waits on it. Every pane stays mounted in
-  both modes, so a demo's own state, the editor, and focus survive a mode
-  change. The title row
-  owns the demo-visibility eye toggle on stacked pages (on by default; hiding
-  the demo sets `data-demo-hidden`, whose rule applies only in the stacked
-  container query so a live instance survives and a Demo pane always shows it),
-  the code
-  toggle on a stacked page when a `code` seed is present (a tabbed page puts the
-  editor in its Snippet tab instead), and the `Reset` that fires `onReset` —
+  `data-showcase-layout` with the effective mode. A measured mirror on the
+  page's content box (a `ResizeObserver`) owns the whole presentation rule:
+  stacked is the base, and when the remaining height left for the props table
+  would fall below its own floor the shell switches `data-showcase-layout` to
+  `tabs`, which presents the same panes as tabs. That measurement is
+  the only mode source — no container query, no viewport breakpoint — so an
+  embedded or picker-narrowed page follows its own box, and a narrow but tall
+  page stacks while its content fits. The rule compares only rendered numbers
+  (the demo content block, the editor pane, the props pane's `min-height`, the
+  tab host's `row-gap`, and the chrome above the host) and remeasures after a
+  container resize, so a page forced at a narrow size releases when it grows
+  back. Every pane stays mounted in both modes, so a demo's own state, the
+  editor, and focus survive a mode change. The title row
+  owns the code
+  toggle in either mode when a `code` seed is present (stacked opens the editor
+  in place, tabbed opens and closes the Snippet tab), and the `Reset` that fires
+  `onReset` —
   so a converted page renders no header chrome or props table of its own. The
   container caps at `max-w-7xl` and reserves `pb-3` so a bottom-flush control
   keeps its frame inside the page.
@@ -1175,55 +1219,59 @@ A page composes shared pieces from `src/app/showcase/`:
 - A colocated `demo-snippet.ts` (+ `.test.ts`) builder regenerates the Show-code
   source from the page's `pg*` state.
 
-**Tabbed pages.** Every page follows one rule, with no per-page opt-in: while its
-own container is narrower than 768px or shorter than 640px it presents its
-sections as tabs, so a phone, a portrait tablet, and a landscape window give the
-props table the pane height instead of the floor. Width there is only the
-pre-layout small-screen signal a container query can read — both modes give the
-table the same width, so it is not a content ruler. A wider container tabs
-through the measured fit rule instead: once the demo's rendered content height
-plus the open editor (if any), the props table's floor, and the visible panes'
-gaps no longer fit the container height, the same four sections move to tabs
-(`data-showcase-tabs-forced`). Every one of those sizes is read back from the
+**Tabbed pages.** Every page follows one rule, with no per-page opt-in. The
+shell measures the stacked column at runtime and asks one question: how much
+height would the props table have left? That is the page's content box minus
+the chrome above the tab host, the demo's rendered content block, the open
+editor pane (if any), and the gaps between the visible panes. While the answer
+is at least the table's own floor the page stays stacked; once it drops below,
+the shell switches `data-showcase-layout` to `tabs` and the same four sections present
+as Demo, Snippet, Props, and Related tabs. Every size is read back from the
 rendered panes — the demo content block, the editor pane, the props pane's own
-`min-height`, the tab host's `row-gap` — and the chrome above them is the page's
-content box minus the tab host, so script only compares measured values and no
-size is restated. The fit half is interaction state, so it never affects the
-first paint; its numbers stay frozen while the tabs are forced, and the live
-container height releases the page when the container grows enough. A wide,
+`min-height`, the tab host's `row-gap` — so no size is restated as a constant.
+Width never enters the decision: both modes give the table the same width, so a
+narrow but tall page stacks while its content fits, and a demo that reflows
+taller as the container narrows flips the mode through its measured height
+rather than a width breakpoint. The measurement is interaction state, so the
+first paint is the stacked base; its numbers freeze while the tabs are forced,
+and a container resize clears them so the column is measured again before the
+next paint (a page forced at a narrow size releases when it grows back). A closed
+editor contributes no block to the frozen rule, so hiding the snippet while
+tabbed releases the page back to stacked whenever the freed height clears the
+props floor. A wide,
 tall container stacks the same sections; there the demo keeps its natural
-height, with a shrink fallback for content that changes after the measurement
-(the demo pane is `flex: 0 1 auto` and its body scrolls), while the props pane
-keeps a `10rem` floor and takes the leftover, so the page column never scrolls.
-The fixed threshold lives in the shell's container query, not in script, so the
-first paint picks the right presentation. The title row
-stays fixed, and a shared `Tabs` fills the rest with Demo, Snippet, Props, and
-Related panes; each pane gets the whole remaining height, so the demo, the
-source, the props table, and the related chips are never squeezed against each
-other. All panes
+height (the demo pane is `flex: 0 1 auto`), its body clipping at the shared
+clip margin instead of scrolling, while the props pane keeps a `14rem` floor
+and takes the leftover, so the page column never scrolls.
+The title row
+stays fixed, and a shared `Tabs` fills the rest with Demo, Props, and Related
+panes (plus Snippet while the editor is open); each pane gets the whole remaining
+height, so the demo, the source, the props table, and the related chips are never
+squeezed against each other. All panes
 stay mounted (`Tabs`' `keepMounted` renders every pane and hides the inactive
 one), so a live demo instance, the editor, or a table's own state survives a
 switch; the Demo pane scrolls when its content still exceeds the pane. A hidden
 pane carries the `hidden` display utility rather than the attribute, because the
-attribute's UA rule is `!important` and the stacked mode has to re-present the
-same panes. The
-Snippet tab replaces the title-row code toggle: its editor mounts on the first
-visit, takes the pane's leftover height, and follows the page demo until the
-draft diverges, so a page that never opens the source pays nothing. The Related tab holds the related chips, minus
+attribute's UA rule is `!important` and a host could not re-present a pane it
+needs. The
+Snippet tab exists only while the editor is open: the title-row code toggle opens
+it (and lands on it) in either mode, and closing the editor drops the tab. Its
+editor mounts on the first visit, takes the pane's leftover height, and follows
+the page demo until the draft diverges, so a page that never opens the source
+pays nothing. The Related tab holds the related chips, minus
 their row label (the tab already names the relation, so the nav carries its own
 accessible name). The stacked layout keeps those chips in a row of their own
 above the tab host, so the row is a real DOM sibling rather than an `order`
 move: exactly one `RelatedNav` is exposed per mode, and visual order matches
-traversal order. The title area is then only the heading and its actions in
-either mode. The demo-visibility eye is omitted in this
-layout (the Props pane already hides the demo, and a stacked hide is scoped to
-the stacked query). A short demo keeps the stacked
+traversal order. The title area is then only the heading and the code toggle
+with Reset in either mode. A short demo keeps the stacked
 layout at desktop sizes, where the props table's scrollport owns the leftover
 height, the title row keeps the code toggle, and the related chips stay under
 the title. Crossing the responsive threshold maps the stacked editor state onto
 the panes: entering tabs with the editor open selects Snippet, otherwise Demo;
-leaving tabs changes nothing, because a visited Snippet tab leaves `preview.open`
-true, which is the stacked editor-open state. Nothing remounts at the threshold.
+leaving tabs by a container resize changes nothing, because an open editor keeps
+`preview.open` true, which is the stacked editor-open state. Nothing remounts at
+the threshold.
 DataGrid's stage sizes to the grid's own content up to `min(70vh, 44rem)`, so a
 small grid does not reserve the space the props table could use, while a tall
 one caps and scrolls inside its own body.
