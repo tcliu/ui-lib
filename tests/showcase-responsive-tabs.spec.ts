@@ -47,12 +47,11 @@ for (const viewport of CONTENT_BOUND_VIEWPORTS) {
     await expect(props).toBeVisible()
     await expect(demo).toBeHidden()
 
-    // The props section takes most of the pane instead of the stacked 160px
-    // floor, and the page column itself does not scroll to reveal it.
-    const pane = page.locator('[data-showcase-block] > [data-tabs-root] > [data-tabs-pane]:not(.hidden)')
-    const paneBox = (await pane.boundingBox())!
+    // The props section fills its tabbed pane instead of sitting at the stacked
+    // 14rem floor, and the page column itself does not scroll to reveal it.
+    const paneBox = (await page.locator('[data-tabs-pane="props"]').boundingBox())!
     const propsBox = (await props.boundingBox())!
-    expect(propsBox.height).toBeGreaterThanOrEqual(paneBox.height / 2)
+    expect(Math.abs(propsBox.height - paneBox.height)).toBeLessThanOrEqual(1)
     expect(await page.getByRole('main').evaluate(el => el.scrollHeight > el.clientHeight + 1)).toBe(false)
 
     // The Related tab keeps the chips but drops the redundant row label: the
@@ -67,7 +66,8 @@ for (const viewport of CONTENT_BOUND_VIEWPORTS) {
 test('showcase: a narrow page stacks a demo that fits', async ({ page }) => {
   // A phone-width container is not enough on its own: the demo keeps its
   // natural height and leaves the table its floor, so the page stays stacked.
-  await page.setViewportSize({ width: 390, height: 844 })
+  // Tall enough that the case has clear margin instead of sitting on the edge.
+  await page.setViewportSize({ width: 390, height: 1000 })
   await page.goto('/components/button')
   await page.waitForLoadState('networkidle')
   await dismissPicker(page)
@@ -133,9 +133,9 @@ test('showcase: entering tabs with the editor open lands on Snippet', async ({ p
   await showCodeToggle(page).click()
   await expect(snippetEditor(page)).toBeVisible()
 
-  // Shrinking to the phone width makes the demo plus the open editor no longer
-  // leave the table its floor, so the Snippet tab is the coherent landing pane.
-  await page.setViewportSize({ width: 390, height: 844 })
+  // Shrinking the height so the demo plus the open editor no longer leave the
+  // table its floor presents the tabs, and Snippet is the coherent landing pane.
+  await page.setViewportSize({ width: 390, height: 640 })
   await dismissPicker(page)
   await expect(showcaseBlock(page)).toHaveAttribute('data-showcase-layout', 'tabs')
   await expect(showcaseTab(page, 'Snippet')).toHaveAttribute('aria-pressed', 'true')
@@ -170,7 +170,7 @@ test('showcase: a compiled live demo survives crossing the responsive threshold'
 
   // Shrinking presents the same panes as tabs; nothing remounts, so the live
   // instance keeps rendering instead of reverting to the seed.
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 390, height: 640 })
   await dismissPicker(page)
   await expect(showcaseBlock(page)).toHaveAttribute('data-showcase-layout', 'tabs')
   await openShowcaseTab(page, 'Demo')

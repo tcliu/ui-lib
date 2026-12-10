@@ -19,11 +19,12 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL,
-    // A wide, tall desktop baseline so the default page presents its stacked
-    // layout: the page measures the props table's remaining height at runtime
-    // and tabs only when it would drop below the table's floor, so a demo that
-    // fits keeps the stacked presentation. Specs that exercise the tabbed mode
-    // set their own viewport or open the editor.
+    // A wide, tall desktop baseline. The page measures the props table's
+    // remaining height at runtime and tabs only when it would drop below the
+    // table's floor, so the default is not a fixed layout: it stacks the pages
+    // whose demo fits (a short Button demo, say) and still tabs a tall one
+    // (DataTable). A spec that depends on a particular mode pins its own
+    // viewport, or opens the editor to make the Snippet tab observable.
     viewport: { width: 1600, height: 900 },
     locale: 'en-US',
     timezoneId: 'UTC',

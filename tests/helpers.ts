@@ -26,6 +26,19 @@ export function showcaseProps(page: Page): Locator {
   return page.locator(SHOWCASE_PROPS)
 }
 
+// The tab host's pane area. Its bottom edge is the visible pane's bottom edge,
+// so a containment check can use the host hook instead of a parent > child >
+// pane nesting chain.
+export function showcaseTabHost(page: Page): Locator {
+  return showcaseBlock(page).locator(':scope > [data-tabs-root]')
+}
+
+// The demo pane element itself, not its inner scrollport: the pane must not add
+// an outer horizontal scrollbar while the table inside scrolls.
+export function showcaseDemoPane(page: Page): Locator {
+  return showcaseBlock(page).locator('[data-tabs-pane="demo"]')
+}
+
 // A phone-width component picker floats over the page and makes the main column
 // inert; close it before interacting with the demo or props table.
 export async function dismissPicker(page: Page): Promise<void> {

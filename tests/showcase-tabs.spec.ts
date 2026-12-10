@@ -8,7 +8,9 @@ import {
   openSnippet,
   showCodeToggle,
   showcaseDemo,
+  showcaseDemoPane,
   showcaseProps,
+  showcaseTabHost,
   snippetEditor,
 } from './helpers'
 
@@ -18,8 +20,10 @@ import {
 const TALL_DEMO_VIEWPORTS = {
   'data-grid': { width: 1280, height: 520 },
   'data-table': { width: 1280, height: 720 },
-  icons: { width: 1280, height: 720 },
-  'app-shell': { width: 1280, height: 720 },
+  // Clear margin on both axes: wide but short, so the tall gallery cannot keep
+  // the props floor above it.
+  icons: { width: 1600, height: 600 },
+  'app-shell': { width: 1024, height: 560 },
 } as const
 
 for (const [slug, viewport] of Object.entries(TALL_DEMO_VIEWPORTS)) {
@@ -37,18 +41,12 @@ for (const [slug, viewport] of Object.entries(TALL_DEMO_VIEWPORTS)) {
     // A closed editor lists no Snippet tab; the title-row toggle stays in the
     // tabbed layout so the editor can be opened and closed there too.
     await expect(page.getByRole('button', { name: 'Show code', exact: true })).toHaveCount(1)
-    let tabLabels = await page
-      .getByRole('navigation', { name: 'Page view' })
-      .getByRole('button')
-      .allTextContents()
-    expect(tabLabels.map(label => label.trim())).toEqual(['Demo', 'Props', 'Related'])
+    let tabLabels = page.getByRole('group', { name: 'Page view' }).getByRole('button')
+    await expect(tabLabels).toHaveText(['Demo', 'Props', 'Related'])
     // Opening the editor adds the Snippet tab between Demo and Props.
     await openSnippet(page)
-    tabLabels = await page
-      .getByRole('navigation', { name: 'Page view' })
-      .getByRole('button')
-      .allTextContents()
-    expect(tabLabels.map(label => label.trim())).toEqual(['Demo', 'Snippet', 'Props', 'Related'])
+    tabLabels = page.getByRole('group', { name: 'Page view' }).getByRole('button')
+    await expect(tabLabels).toHaveText(['Demo', 'Snippet', 'Props', 'Related'])
     await openShowcaseTab(page, 'Demo')
     // The Related chips live in a pane that is hidden on another tab, not in
     // the fixed title area.
@@ -58,14 +56,13 @@ for (const [slug, viewport] of Object.entries(TALL_DEMO_VIEWPORTS)) {
     await expect(props).toBeHidden()
 
     // The Props pane takes the whole remaining height and the page itself no
-    // longer scrolls to reveal it.
+    // longer scrolls to reveal it. The host bottom is the pane bottom.
     await openShowcaseTab(page, 'Props')
     await expect(props).toBeVisible()
     await expect(demo).toBeHidden()
-    const pane = page.locator('[data-showcase-block] > [data-tabs-root] > [data-tabs-pane]:not(.hidden)')
-    const paneBox = (await pane.boundingBox())!
+    const hostBox = (await showcaseTabHost(page).boundingBox())!
     const propsBox = (await props.boundingBox())!
-    expect(Math.abs(propsBox.height - paneBox.height)).toBeLessThanOrEqual(1)
+    expect(Math.abs(propsBox.y + propsBox.height - (hostBox.y + hostBox.height))).toBeLessThanOrEqual(1)
     expect(await page.getByRole('main').evaluate(el => el.scrollHeight > el.clientHeight + 1)).toBe(false)
 
     // The Related pane holds the chip row and stays inside its own bounds.
@@ -77,15 +74,14 @@ for (const [slug, viewport] of Object.entries(TALL_DEMO_VIEWPORTS)) {
     // nav carries the name itself.
     await expect(related.getByText('Related', { exact: true })).toBeHidden()
     const relatedBox = (await related.boundingBox())!
-    const relatedPaneBox = (await pane.boundingBox())!
-    expect(relatedBox.y + relatedBox.height).toBeLessThanOrEqual(relatedPaneBox.y + relatedPaneBox.height + 1)
+    expect(relatedBox.y + relatedBox.height).toBeLessThanOrEqual(hostBox.y + hostBox.height + 1)
 
     await openShowcaseTab(page, 'Demo')
     await expect(demo).toBeVisible()
     // The demo itself (including a capped AppShell frame) stays inside the
     // pane instead of overflowing its bottom edge.
     const demoBox = (await demo.boundingBox())!
-    expect(demoBox.y + demoBox.height).toBeLessThanOrEqual(paneBox.y + paneBox.height + 1)
+    expect(demoBox.y + demoBox.height).toBeLessThanOrEqual(hostBox.y + hostBox.height + 1)
   })
 }
 
@@ -96,9 +92,8 @@ test('showcase: the DataTable Demo pane keeps its footer inside and avoids an ou
   await page.goto('/components/data-table')
   await page.waitForLoadState('networkidle')
   const demo = showcaseDemo(page)
-  const pane = page.locator('[data-showcase-block] > [data-tabs-root] > [data-tabs-pane]:not(.hidden)')
-  const paneBox = (await pane.boundingBox())!
-  const paneBottom = paneBox.y + paneBox.height
+  const hostBox = (await showcaseTabHost(page).boundingBox())!
+  const paneBottom = hostBox.y + hostBox.height
 
   // The table fills the pane and its pagination footer sits inside it.
   const demoBox = (await demo.boundingBox())!
@@ -111,7 +106,7 @@ test('showcase: the DataTable Demo pane keeps its footer inside and avoids an ou
   // Demo pane itself must not add a second, horizontal scrollbar.
   const scrollport = demo.locator('[data-table-scroll]').first()
   expect(await scrollport.evaluate(el => el.scrollWidth > el.clientWidth + 1)).toBe(true)
-  expect(await pane.evaluate(el => el.scrollWidth > el.clientWidth + 1)).toBe(false)
+  expect(await showcaseDemoPane(page).evaluate(el => el.scrollWidth > el.clientWidth + 1)).toBe(false)
 })
 
 test('showcase: a tab switch keeps the live demo and props panes mounted', async ({ page }) => {
@@ -235,13 +230,13 @@ test('showcase: no page pins its own tab layout', () => {
 // The former tall-demo pages no longer pin tabs; the measured remaining height
 // decides. On a wide, tall desktop a demo that fits keeps the stacked layout
 // with the table below it, while one that does not fit tabs instead of squeezing
-// the table. The Icons grid wraps taller than tall, so it needs one more step of
-// height than the rest to keep the 14rem floor above it.
+// the table. Each viewport carries clear margin on both axes so the case does not
+// sit within one content edit of flipping.
 const STACKS_ON_DESKTOP = {
-  icons: { width: 1600, height: 1000 },
-  'app-shell': { width: 1600, height: 900 },
-  'data-grid': { width: 1600, height: 900 },
-  'bar-chart': { width: 1600, height: 900 },
+  icons: { width: 1600, height: 1400 },
+  'app-shell': { width: 1600, height: 1100 },
+  'data-grid': { width: 1600, height: 1000 },
+  'bar-chart': { width: 1600, height: 1000 },
 } as const
 
 for (const [slug, viewport] of Object.entries(STACKS_ON_DESKTOP)) {

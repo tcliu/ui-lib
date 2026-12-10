@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { compileSnippet, editorContains, normalizeDemoText, openShowcaseTab, openSnippet, replaceSnippet, showcaseDemo, snippetEditor, snippetError } from './helpers'
+import { compileSnippet, editorContains, normalizeDemoText, openShowcaseTab, openSnippet, replaceSnippet, showcaseBlock, showcaseDemo, snippetEditor, snippetError } from './helpers'
 
 // AppShell follows the shared presentation rule: the page tabs once the demo
 // leaves the props table less than its floor, and stacks otherwise. This case
@@ -8,13 +8,15 @@ import { compileSnippet, editorContains, normalizeDemoText, openShowcaseTab, ope
 // pane configs edit as JSON through their own Value-cell dialogs with an apply
 // eye. The page has no settings panel.
 test('showcase: AppShell hosts its Snippet tab beside the props table', async ({ page }) => {
-  // Short enough that the props table would drop below its 14rem floor.
-  await page.setViewportSize({ width: 1024, height: 640 })
+  // Clearly short of the room the props table's 14rem floor needs, so the tab
+  // strip itself is under test rather than a boundary coordinate.
+  await page.setViewportSize({ width: 1024, height: 560 })
   await page.goto('/components/app-shell')
   await page.waitForLoadState('networkidle')
 
   const snippetTab = page.getByRole('button', { name: 'Snippet', exact: true })
 
+  await expect(showcaseBlock(page)).toHaveAttribute('data-showcase-layout', 'tabs')
   await expect(page.getByRole('heading', { level: 2, name: 'AppShell' })).toBeVisible()
   // A closed editor has no Snippet tab on a tabbed page; the title-row toggle
   // opens it.
