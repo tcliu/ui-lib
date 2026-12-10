@@ -1,36 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushSync, mount, unmount } from 'svelte'
-import NumberInput from './NumberInput.svelte'
+import { describe, expect, it } from 'vitest'
+import { flushSync } from 'svelte'
+import { numberInputFixture } from './number-input.harness'
 
-let target: HTMLDivElement
-let instance: ReturnType<typeof mount> | null = null
-
-beforeEach(() => {
-  target = document.createElement('div')
-  document.body.appendChild(target)
-})
-
-afterEach(async () => {
-  if (instance) {
-    await unmount(instance)
-    instance = null
-  }
-  target.remove()
-  vi.unstubAllGlobals()
-})
-
-async function mountInput(props: Record<string, unknown>): Promise<HTMLInputElement> {
-  if (instance) {
-    await unmount(instance)
-    instance = null
-  }
-  instance = mount(NumberInput as unknown as Parameters<typeof mount>[0], {
-    target,
-    props: { ariaLabel: 'qty', ...props },
-  })
-  flushSync()
-  return target.querySelector('input')!
-}
+const fixture = numberInputFixture()
+const { mountInput } = fixture
 
 function press(
   input: HTMLInputElement,
@@ -43,7 +16,7 @@ function press(
 
 function clickStepper(direction: 'up' | 'down', init: MouseEventInit = {}): void {
   const label = direction === 'up' ? 'Increment' : 'Decrement'
-  const button = target.querySelector(`button[aria-label="${label}"]`)!
+  const button = fixture.target.querySelector(`button[aria-label="${label}"]`)!
   button.dispatchEvent(new MouseEvent('click', { bubbles: true, ...init }))
   flushSync()
 }
@@ -113,17 +86,17 @@ describe('NumberInput accelerated stepping', () => {
   it('steps one step from a plain stepper click', async () => {
     await mountInput({ value: '5' })
     clickStepper('up')
-    expect(target.querySelector('input')!.value).toBe('6')
+    expect(fixture.target.querySelector('input')!.value).toBe('6')
     clickStepper('down')
-    expect(target.querySelector('input')!.value).toBe('5')
+    expect(fixture.target.querySelector('input')!.value).toBe('5')
   })
 
   it('steps a grouped value from its full amount instead of its leading digits', async () => {
     await mountInput({ value: '25,291.00', step: 1 })
     clickStepper('up')
-    expect(target.querySelector('input')!.value).toBe('25292.00')
+    expect(fixture.target.querySelector('input')!.value).toBe('25292.00')
     clickStepper('down')
-    expect(target.querySelector('input')!.value).toBe('25291.00')
+    expect(fixture.target.querySelector('input')!.value).toBe('25291.00')
   })
 
   it('keeps a grouped value on blur instead of truncating at the comma', async () => {
@@ -136,21 +109,21 @@ describe('NumberInput accelerated stepping', () => {
   it('steps ten steps from a modified stepper click', async () => {
     await mountInput({ value: '5' })
     clickStepper('up', { shiftKey: true })
-    expect(target.querySelector('input')!.value).toBe('15')
+    expect(fixture.target.querySelector('input')!.value).toBe('15')
     clickStepper('down', { altKey: true })
-    expect(target.querySelector('input')!.value).toBe('5')
+    expect(fixture.target.querySelector('input')!.value).toBe('5')
   })
 
   it('steps a hundred steps from a both-modifier stepper click', async () => {
     await mountInput({ value: '5' })
     clickStepper('up', { altKey: true, shiftKey: true })
-    expect(target.querySelector('input')!.value).toBe('105')
+    expect(fixture.target.querySelector('input')!.value).toBe('105')
   })
 
   it('steps a thousand steps from a three-modifier stepper click', async () => {
     await mountInput({ value: '5' })
     clickStepper('up', { ctrlKey: true, altKey: true, shiftKey: true })
-    expect(target.querySelector('input')!.value).toBe('1005')
+    expect(fixture.target.querySelector('input')!.value).toBe('1005')
   })
 
   it('steps one notch of the wheel without the modifier', async () => {

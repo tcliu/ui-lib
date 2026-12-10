@@ -1,36 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushSync, mount, unmount } from 'svelte'
-import NumberInput from './NumberInput.svelte'
+import { describe, expect, it } from 'vitest'
+import { flushSync } from 'svelte'
+import { numberInputFixture } from './number-input.harness'
 
-let target: HTMLDivElement
-let instance: ReturnType<typeof mount> | null = null
-
-beforeEach(() => {
-  target = document.createElement('div')
-  document.body.appendChild(target)
-})
-
-afterEach(async () => {
-  if (instance) {
-    await unmount(instance)
-    instance = null
-  }
-  target.remove()
-  vi.unstubAllGlobals()
-})
-
-async function mountInput(props: Record<string, unknown>): Promise<HTMLInputElement> {
-  if (instance) {
-    await unmount(instance)
-    instance = null
-  }
-  instance = mount(NumberInput as unknown as Parameters<typeof mount>[0], {
-    target,
-    props: { ariaLabel: 'qty', ...props },
-  })
-  flushSync()
-  return target.querySelector('input')!
-}
+const fixture = numberInputFixture()
+const { mountInput } = fixture
 
 // jsdom has no user agent typing: set the field and fire the input event the
 // component listens on, which is what one keystroke produces.

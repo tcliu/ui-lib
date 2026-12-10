@@ -1,32 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushSync, mount, unmount } from 'svelte'
-import NumberInput from './NumberInput.svelte'
+import { describe, expect, it } from 'vitest'
+import { numberInputFixture } from './number-input.harness'
 
-let target: HTMLDivElement
-let instance: ReturnType<typeof mount> | null = null
-
-beforeEach(() => {
-  target = document.createElement('div')
-  document.body.appendChild(target)
-})
-
-afterEach(async () => {
-  if (instance) {
-    await unmount(instance)
-    instance = null
-  }
-  target.remove()
-  vi.unstubAllGlobals()
-})
-
-async function mountInput(props: Record<string, unknown>): Promise<HTMLInputElement> {
-  instance = mount(NumberInput as unknown as Parameters<typeof mount>[0], {
-    target,
-    props: { ariaLabel: 'qty', ...props },
-  })
-  flushSync()
-  return target.querySelector('input')!
-}
+const fixture = numberInputFixture()
+const { mountInput } = fixture
 
 // The focus handler defers the caret move one microtask so it lands after the
 // browser's own placement.

@@ -1,39 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushSync, mount, unmount } from 'svelte'
-import NumberInput from './NumberInput.svelte'
+import { describe, expect, it, vi } from 'vitest'
+import { flushSync } from 'svelte'
+import { numberInputFixture } from './number-input.harness'
 
-let target: HTMLDivElement
-let instance: ReturnType<typeof mount> | null = null
-
-beforeEach(() => {
-  target = document.createElement('div')
-  document.body.appendChild(target)
-})
-
-afterEach(async () => {
-  if (instance) {
-    await unmount(instance)
-    instance = null
-  }
-  target.remove()
-  vi.unstubAllGlobals()
-})
-
-async function mountInput(props: Record<string, unknown> = {}): Promise<HTMLInputElement> {
-  if (instance) {
-    await unmount(instance)
-    instance = null
-  }
-  instance = mount(NumberInput as unknown as Parameters<typeof mount>[0], {
-    target,
-    props: { ariaLabel: 'qty', ...props },
-  })
-  flushSync()
-  return target.querySelector('input')!
-}
+const fixture = numberInputFixture()
+const { mountInput } = fixture
 
 function range(): HTMLInputElement {
-  return target.querySelector<HTMLInputElement>('input[type="range"]')!
+  return fixture.target.querySelector<HTMLInputElement>('input[type="range"]')!
 }
 
 function dragTo(value: number): void {
@@ -46,7 +19,7 @@ function dragTo(value: number): void {
 describe('NumberInput slider', () => {
   it('renders only when enabled and labels the range after the field', async () => {
     await mountInput({ value: '5' })
-    expect(target.querySelector('input[type="range"]')).toBeNull()
+    expect(fixture.target.querySelector('input[type="range"]')).toBeNull()
 
     await mountInput({ value: '5', slider: true })
     expect(range().getAttribute('aria-label')).toBe('qty slider')
@@ -196,6 +169,24 @@ describe('NumberInput slider', () => {
     expect(Number(range().value)).toBe(-10)
   })
 
+  it('keeps a ceiling-only track frozen at its upper edge', async () => {
+    const input = await mountInput({ value: '40', max: 50, step: 1, slider: true })
+    const slider = range()
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(50)
+
+    slider.dispatchEvent(new Event('focus', { bubbles: true }))
+    flushSync()
+    slider.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }),
+    )
+    flushSync()
+
+    expect(input.value).toBe('50')
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(50)
+  })
+
   it('shows an empty unbounded value at the window center', async () => {
     await mountInput({ value: '', step: 1, slider: true })
     expect(Number(range().min)).toBe(-100)
@@ -207,7 +198,7 @@ describe('NumberInput slider', () => {
     const input = await mountInput({ value: '5', step: 1, slider: true })
     expect(Number(range().max)).toBe(10)
 
-    const increment = target.querySelector<HTMLButtonElement>('button[aria-label="Increment"]')!
+    const increment = fixture.target.querySelector<HTMLButtonElement>('button[aria-label="Increment"]')!
     increment.dispatchEvent(new MouseEvent('click', { bubbles: true, altKey: true, shiftKey: true }))
     flushSync()
 
@@ -356,5 +347,54 @@ describe('NumberInput slider', () => {
     expect(input.value).toBe('1310')
     expect(Number(range().min)).toBe(0)
     expect(Number(range().max)).toBe(10000)
+  })
+
+  it('ignores a non-arrow key without preventing its default', async () => {
+    const input = await mountInput({ value: '5', step: 1, slider: true })
+    const slider = range()
+    slider.dispatchEvent(new Event('focus', { bubbles: true }))
+    flushSync()
+
+    const event = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true })
+    slider.dispatchEvent(event)
+    flushSync()
+
+    expect(input.value).toBe('5')
+    expect(event.defaultPrevented).toBe(false)
+    expect(Number(range().max)).toBe(10)
+  })
+
+  it('clamps an accelerated slider step at both ends', async () => {
+    const input = await mountInput({ value: '5', min: 0, max: 100, step: 1, slider: true })
+    const slider = range()
+    slider.dispatchEvent(new Event('focus', { bubbles: true }))
+    flushSync()
+
+    slider.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true }),
+    )
+    flushSync()
+    expect(input.value).toBe('0')
+
+    slider.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, shiftKey: true, bubbles: true }),
+    )
+    flushSync()
+    expect(input.value).toBe('100')
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(100)
+  })
+
+  it('grows the window for a value written by typing', async () => {
+    const input = await mountInput({ value: '5', step: 1, slider: true })
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(10)
+
+    input.value = '50'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+
+    expect(Number(range().min)).toBe(0)
+    expect(Number(range().max)).toBe(100)
   })
 })
