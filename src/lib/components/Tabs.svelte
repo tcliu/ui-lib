@@ -75,17 +75,18 @@
   // Fixed ratios of the size dimension, calibrated so `md` reproduces the
   // original tab bar: a 14px label, 12/8 tab padding, an 8px tab radius, and the
   // nav's 4px padding and 12px radius. The underline variant's top-corner radius
-  // is its own ratio (6px at `md`), matching its reference strip. The stacked
-  // column reuses the tab padding's ratio as its 12px gap.
+  // is its own ratio (6px at `md`), matching its reference strip.
+  const PAD_X_RATIO = 0.75
   const TABS_RATIOS = {
     font: 0.875,
-    padX: 0.75,
+    padX: PAD_X_RATIO,
     padY: 0.5,
     radius: 0.5,
     underlineRadius: 0.375,
     navPad: 0.25,
     navRadius: 0.75,
-    stackGap: 0.75,
+    // The stacked column gap is the tab padding's ratio (12px at `md`).
+    stackGap: PAD_X_RATIO,
   }
 
   const metrics = $derived(dimensionMetrics(size, TABS_RATIOS))
@@ -138,7 +139,7 @@
   function stackedPaneClass(tab: Tab<TState>): string {
     if (tab.pane?.hidden) return 'hidden'
     const grow = tab.pane?.grow ?? 'auto'
-    return `flex min-h-0 flex-col gap-[var(--tabs-stack-gap)] ${STACKED_PANE_FLEX[grow]}`
+    return `flex min-h-0 flex-col ${STACKED_PANE_FLEX[grow]}`
   }
 
   function stackedPaneStyle(tab: Tab<TState>): string | undefined {
@@ -179,7 +180,13 @@
   style={tabsStyle}>
   {#if !isStacked}
     <div class={headerRowClass} data-tabs-header>
-      <nav aria-label={resolvedAriaLabel} class={isUnderline ? UNDERLINE_NAV_CLASS : NAV_CLASS}>
+      <!-- A route-mode strip links, so it is a nav landmark; a selection strip
+           only toggles panes, so it is a labelled group instead. -->
+      <svelte:element
+        this={pathname === undefined ? 'div' : 'nav'}
+        role={pathname === undefined ? 'group' : undefined}
+        aria-label={resolvedAriaLabel}
+        class={isUnderline ? UNDERLINE_NAV_CLASS : NAV_CLASS}>
         {#each tabs as tab}
           {#if pathname !== undefined}
             <a
@@ -203,7 +210,7 @@
             </button>
           {/if}
         {/each}
-      </nav>
+      </svelte:element>
       {#if activeTab?.toolbar}
         <div class={isUnderline ? 'flex items-center gap-2 pb-[var(--tabs-pad-y)]' : 'flex items-center gap-2'}>
           {@render activeTab.toolbar(tabState)}

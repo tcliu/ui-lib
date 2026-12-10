@@ -46,6 +46,42 @@ describe('Tabs stacked variant', () => {
     expect(target.firstElementChild?.getAttribute('style')).toContain('--tabs-stack-gap: 12px')
   })
 
+  it('maps each pane grow role to its own flex class', () => {
+    mountWith({})
+
+    // The stacked presentation's grow roles each get their own flex class.
+    expect(pane('one').classList.contains('flex-1')).toBe(true)
+    expect(pane('three').classList.contains('flex-[0_1_auto]')).toBe(true)
+    // No pane data: the `auto` default keeps the natural height.
+    expect(pane('four').classList.contains('flex-none')).toBe(true)
+    // A pane without a floor carries no inline style at all.
+    expect(pane('four').getAttribute('style')).toBeNull()
+    // The pane keeps no gap of its own: the column owns the one gap.
+    expect(pane('one').classList.contains('gap-[var(--tabs-stack-gap)]')).toBe(false)
+  })
+
+  it('renders every pane in the stacked column without keepMounted', () => {
+    mountWith({ keepMounted: false })
+
+    expect(pane('four').textContent).toContain('four')
+    // A hidden pane stays mounted; only its display role keeps it out.
+    expect(pane('two').classList.contains('hidden')).toBe(true)
+  })
+
+  it('reports a click to a controlled caller without moving the selection', () => {
+    const calls: string[] = []
+    mountWith({ variant: 'underline', activePath: 'one', onSelect: (path: string) => calls.push(path) })
+
+    const two = [...target.querySelectorAll('button')].find(button => button.textContent?.includes('Two'))
+    if (!two) throw new Error('missing Two tab')
+    two.click()
+    flushSync()
+
+    expect(calls).toEqual(['two'])
+    // The caller refused the switch, so the selection did not move.
+    expect(pane('one').classList.contains('hidden')).toBe(false)
+    expect(pane('two').classList.contains('hidden')).toBe(true)
+  })
   it('ignores the pane data while tabbed', () => {
     mountWith({ variant: 'underline', activePath: 'two' })
 

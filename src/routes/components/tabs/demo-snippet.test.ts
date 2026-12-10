@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { staged } from '#showcase/playground/staged.js'
 import type { TriState } from '#showcase/playground/snippet-build.js'
-import { STYLED_HEADER, buildTabsSnippet, type TabsSnippetState } from './demo-snippet'
+import { DEFAULT_PANE_FLOOR, OVERVIEW_PANE, STYLED_HEADER, buildTabsSnippet, type TabsSnippetState } from './demo-snippet'
 
 function state(overrides: Partial<TabsSnippetState> = {}): TabsSnippetState {
   return {
@@ -13,11 +13,27 @@ function state(overrides: Partial<TabsSnippetState> = {}): TabsSnippetState {
     pathname: staged(''),
     size: staged(''),
     variant: staged(''),
+    paneGrow: 'fill',
+    paneFloor: DEFAULT_PANE_FLOOR,
+    paneHidden: false,
     ...overrides,
   }
 }
 
 describe('buildTabsSnippet', () => {
+  it('emits the demo pane data the demo renders', () => {
+    const source = buildTabsSnippet(state())
+    expect(source).toContain(`toolbar: overviewToolbar, pane: { grow: '${OVERVIEW_PANE.grow}' }`)
+    expect(source).toContain("pane: { grow: 'fill', minHeight: '8rem' }")
+    expect(source).not.toContain('hidden: true')
+  })
+
+  it('follows the pane controls', () => {
+    const source = buildTabsSnippet(state({ paneGrow: 'auto', paneFloor: '', paneHidden: true }))
+    expect(source).toContain("pane: { grow: 'auto', hidden: true }")
+    expect(source).not.toContain('minHeight')
+  })
+
   it('renders plain paths while unset', () => {
     const source = buildTabsSnippet(state())
     expect(source).toContain("path: 'overview'")

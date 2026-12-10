@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from '#lib/components/Button.svelte'
+  import Checkbox from '#lib/components/Checkbox.svelte'
   import FormField from '#lib/components/FormField.svelte'
   import SelectDropdown from '#lib/components/SelectDropdown.svelte'
   import Tabs from '#lib/components/Tabs.svelte'
@@ -10,7 +11,7 @@
   import { applied, appliedFlag, eye, eyeFlag, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
   import { enumField, textField, boolField, sizeField } from '#showcase/playground/snippet-field.js'
   import { type TriState } from '#showcase/playground/snippet-build.js'
-  import { buildTabsSnippet } from './demo-snippet'
+  import { buildTabsSnippet, DEFAULT_PANE_FLOOR, OVERVIEW_PANE, type PaneGrow } from './demo-snippet'
 
   const i18n = getI18nContext()
 
@@ -36,12 +37,29 @@
     pathname: staged(''),
     size: staged('md'),
     variant: staged('underline'),
+    // The demo tab list's pane data; it has no prop row, so the settings panel
+    // owns it.
+    paneGrow: 'fill' as PaneGrow,
+    paneFloor: DEFAULT_PANE_FLOOR,
+    paneHidden: false,
   }
   let pg = $state(structuredClone(INITIAL))
 
   const modeOptions = [{ value: 'yes', label: 'Route mode' }]
 
   const variants = ['segmented', 'underline', 'stacked']
+
+  const paneGrowOptions: { value: PaneGrow; label: string }[] = [
+    { value: 'auto', label: 'auto' },
+    { value: 'shrink', label: 'shrink' },
+    { value: 'fill', label: 'fill' },
+  ]
+
+  const paneFloorOptions = [
+    { value: '8rem', label: '8rem' },
+    { value: '12rem', label: '12rem' },
+    { value: '20rem', label: '20rem' },
+  ]
 
   const sizeOptions = [
     { value: 'xs', label: 'xs' },
@@ -66,7 +84,19 @@
   }
 
   const code = $derived.by(() =>
-    buildTabsSnippet({ routeMode: pg.routeMode, activePath: pg.activePath, className: pg.className, keepMounted: pg.keepMounted, ariaLabel: pg.ariaLabel, pathname: pg.pathname, size: pg.size, variant: pg.variant }),
+    buildTabsSnippet({
+      routeMode: pg.routeMode,
+      activePath: pg.activePath,
+      className: pg.className,
+      keepMounted: pg.keepMounted,
+      ariaLabel: pg.ariaLabel,
+      pathname: pg.pathname,
+      size: pg.size,
+      variant: pg.variant,
+      paneGrow: pg.paneGrow,
+      paneFloor: pg.paneFloor,
+      paneHidden: pg.paneHidden,
+    }),
   )
 
   // The page owns the preview so the shell can host the code toggle (and the
@@ -84,7 +114,7 @@
       name: 'activePath',
       type: 'string?',
       defaultValue: '—',
-      note: 'Controlled active path; clicks report through onSelect. pathname still wins.',
+      note: 'Controlled active path; clicks report through onSelect. pathname still wins. Inert with variant="stacked".',
       editorDefaultValue: '',
       clearable: true,
       ...eye(pg.activePath),
@@ -99,16 +129,16 @@
         },
       },
     }),
-    { name: 'ariaLabel', type: 'string?', defaultValue: "'Tabs'", editorDefaultValue: 'Tabs', note: 'Accessible name for the nav.', editor: 'text', clearable: true, ...eye(pg.ariaLabel), onChange: value => stage(pg.ariaLabel, value), placeholder: 'Tabs', toggle: eyeToggle(pg.ariaLabel), sync: { kind: 'scopeText', scopeRef: 'componentsLabel' } },
-    textField({ name: 'className', type: 'string?', defaultValue: "''", note: 'Extra classes appended to the header row.', editorDefaultValue: '', clearable: true, ...eye(pg.className) }),
+    { name: 'ariaLabel', type: 'string?', defaultValue: "'Tabs'", editorDefaultValue: 'Tabs', note: 'Accessible name for the strip (a nav in route mode, a group otherwise); inert with variant="stacked".', editor: 'text', clearable: true, ...eye(pg.ariaLabel), onChange: value => stage(pg.ariaLabel, value), placeholder: 'Tabs', toggle: eyeToggle(pg.ariaLabel), sync: { kind: 'scopeText', scopeRef: 'componentsLabel' } },
+    textField({ name: 'className', type: 'string?', defaultValue: "''", note: 'Extra classes appended to the header row; inert with variant="stacked".', editorDefaultValue: '', clearable: true, ...eye(pg.className) }),
     boolField({ name: 'keepMounted', defaultValue: 'false', note: 'Render every pane and hide the inactive ones, so pane state survives a switch instead of unmounting.', ...eyeFlag(pg.keepMounted) }),
-    textField({ name: 'pathname', type: 'string?', defaultValue: '—', note: 'Route mode: active path drives link rendering.', clearable: true, ...eye(pg.pathname) }),
+    textField({ name: 'pathname', type: 'string?', defaultValue: '—', note: 'Route mode: active path drives link rendering; inert with variant="stacked".', clearable: true, ...eye(pg.pathname) }),
     sizeField({ note: 'Control scale; numbers are icon-scale pixels. Scales the nav and tab text, chrome, and the stacked column gap.', ...eye(pg.size) }),
     enumField({ name: 'variant', type: "'segmented' | 'underline' | 'stacked'", defaultValue: "'underline'", note: 'Presentation: a baseline strip with a bottom accent per active tab, a pill row in a bordered nav, or no strip with every pane in one column (each pane sized by its own `pane` data).', options: variants.map(value => ({ value, label: value })), placeholder: 'underline', clearLabel: 'Clear variant', ...eye(pg.variant) }),
     // Read-only: the generic demo state object has no literal editor.
     { name: 'state', type: 'TState', defaultValue: '—', note: 'Passed to the toolbar/content snippets.' },
     { name: 'tabs', type: 'Tab<TState>[]', defaultValue: '—', note: 'Label, path, optional toolbar snippet, content snippet, and the stacked pane data (`grow`, `minHeight`, `hidden`).' },
-    { name: 'onSelect', type: '(path: string) => void', defaultValue: '—', note: 'Called with the clicked path while activePath is controlled.' },
+    { name: 'onSelect', type: '(path: string) => void', defaultValue: '—', note: 'Called with the clicked path while activePath is controlled; inert with variant="stacked".' },
   ])
 
   // The seed covers every override except the route interaction state (the
@@ -141,6 +171,27 @@
         clearable
         clearLabel="Clear mode"
         onClear={() => (pg.routeMode = '')} />
+    </FormField>
+    <FormField label="Pane grow (stacked)">
+      <SelectDropdown
+        activeValue={pg.paneGrow}
+        ariaLabel="Pane grow"
+        options={paneGrowOptions}
+        onSelect={value => (pg.paneGrow = value as PaneGrow)} />
+    </FormField>
+    <FormField label="Pane floor (stacked)">
+      <SelectDropdown
+        activeValue={pg.paneFloor}
+        ariaLabel="Pane floor"
+        options={paneFloorOptions}
+        onSelect={value => (pg.paneFloor = value)}
+        clearable
+        clearLabel="Clear pane floor"
+        onClear={() => (pg.paneFloor = '')} />
+    </FormField>
+    <!-- The pane data belongs to the demo tab list, which has no prop row. -->
+    <FormField label="Details pane (stacked)">
+      <Checkbox bind:checked={pg.paneHidden} label="Hidden" />
     </FormField>
     <FormField label="Size">
       <SelectDropdown
@@ -193,8 +244,14 @@
           path: overviewPath,
           content: overviewContent,
           toolbar: overviewToolbar,
+          pane: OVERVIEW_PANE,
         },
-        { label: i18n.t('showcase.customized'), path: detailsPath, content: detailsContent },
+        {
+          label: i18n.t('showcase.customized'),
+          path: detailsPath,
+          content: detailsContent,
+          pane: { grow: pg.paneGrow, minHeight: pg.paneFloor || undefined, hidden: pg.paneHidden },
+        },
       ]}
       state={demoState}
       activePath={applied(pg.activePath) || undefined}

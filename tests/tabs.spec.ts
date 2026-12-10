@@ -6,13 +6,13 @@ test('showcase: the Tabs ariaLabel Value cell renames the nav', async ({ page })
   await page.waitForLoadState('networkidle')
 
   const demo = showcaseDemo(page)
-  await expect(demo.getByRole('navigation')).toBeVisible()
+  await expect(demo.getByRole('group')).toBeVisible()
 
   await page.getByRole('textbox', { name: 'ariaLabel value', exact: true }).fill('Custom tabs')
-  await expect(demo.getByRole('navigation', { name: 'Custom tabs' })).toBeVisible()
+  await expect(demo.getByRole('group', { name: 'Custom tabs' })).toBeVisible()
 
   await page.getByRole('textbox', { name: 'ariaLabel value', exact: true }).fill('')
-  await expect(demo.getByRole('navigation', { name: 'Custom tabs' })).toHaveCount(0)
+  await expect(demo.getByRole('group', { name: 'Custom tabs' })).toHaveCount(0)
 })
 
 test('showcase: the Tabs pathname Value cell switches the tabs to links', async ({ page }) => {
@@ -49,7 +49,7 @@ test('showcase: a wrapped toolbar drops below the strip, which keeps its padded 
   await page.waitForLoadState('networkidle')
 
   const demo = showcaseDemo(page)
-  const nav = demo.getByRole('navigation', { name: 'Components' })
+  const nav = demo.getByRole('group', { name: 'Components' })
   const toolbar = demo.getByText('toolbar: shared state', { exact: true })
 
   // The baseline is a content-box background line on the full-width header row,

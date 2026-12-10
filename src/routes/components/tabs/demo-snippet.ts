@@ -15,11 +15,32 @@ export interface TabsSnippetState {
   pathname: Staged<string>
   size: Staged<string>
   variant: Staged<string>
+  // The demo tab list's pane data: the customized tab's grow role, its floor,
+  // and whether it sits out of the stacked column.
+  paneGrow: PaneGrow
+  paneFloor: string
+  paneHidden: boolean
 }
+
+export type PaneGrow = 'auto' | 'shrink' | 'fill'
+
+// The demo tab list's curated pane data, shared with the page so the rendered
+// demo and its Show-code source cannot drift.
+export const OVERVIEW_PANE = { grow: 'shrink' as const }
+export const DEFAULT_PANE_FLOOR = '8rem'
 
 export const STYLED_HEADER = 'flex w-full items-center gap-2 rounded-lg border border-cyan-500/40 p-2'
 
-export function buildTabsSnippet({ routeMode, activePath, className, keepMounted, ariaLabel, pathname, size, variant }: TabsSnippetState): string {
+// The customized tab's pane data, as the demo renders it; the builder emits the
+// same values, so Show-code reproduces the demo exactly.
+function paneLiteral(grow: PaneGrow, floor: string, hidden: boolean): string {
+  const entries = [`grow: '${grow}'`]
+  if (floor) entries.push(`minHeight: '${floor}'`)
+  if (hidden) entries.push('hidden: true')
+  return `{ ${entries.join(', ')} }`
+}
+
+export function buildTabsSnippet({ routeMode, activePath, className, keepMounted, ariaLabel, pathname, size, variant, paneGrow, paneFloor, paneHidden }: TabsSnippetState): string {
   const overviewPath = routeMode ? '#overview' : 'overview'
   const detailsPath = routeMode ? '#details' : 'details'
   const pathnameAttr = textAttrLine('pathname', pathname)
@@ -35,8 +56,8 @@ export function buildTabsSnippet({ routeMode, activePath, className, keepMounted
       : []),
     '<Tabs',
     '  tabs={[',
-    `    { label: defaultLabel, path: '${overviewPath}', content: overviewContent, toolbar: overviewToolbar },`,
-    `    { label: customizedLabel, path: '${detailsPath}', content: detailsContent },`,
+    `    { label: defaultLabel, path: '${overviewPath}', content: overviewContent, toolbar: overviewToolbar, pane: { grow: '${OVERVIEW_PANE.grow}' } },`,
+    `    { label: customizedLabel, path: '${detailsPath}', content: detailsContent, pane: ${paneLiteral(paneGrow, paneFloor, paneHidden)} },`,
     '  ]}',
     '  state={demoState}',
     // A controlled path carries its click handler from scope.
