@@ -205,8 +205,6 @@ export const en = {
     copied: 'Copied',
     copyFailed: 'Copy failed',
     codeNote: 'Edit the snippet to update the demo in place.',
-    showDemo: 'Show demo',
-    hideDemo: 'Hide demo',
     resizeDemo: 'Resize demo',
     notFoundTitle: 'Component not found',
     notFoundBody: 'No component matches this address. Choose one from the picker.',

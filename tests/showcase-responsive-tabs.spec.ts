@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import {
   dismissPicker,
+  hideCodeToggle,
   openShowcaseTab,
   replaceSnippet,
   showCodeToggle,
@@ -11,35 +12,34 @@ import {
   snippetEditor,
 } from './helpers'
 
-// The page measures its own container, so a phone, a tablet, and a short
-// landscape window all trigger the same tabbed layout. A floating picker covers
-// the page (and makes it inert), so only those widths dismiss it first.
-const MOBILE_VIEWPORTS = [
+// The page decides at runtime from the props table's remaining height: it
+// stacks while the demo (plus the open editor) leaves the table at least its
+// floor, and presents the same sections as tabs once that height drops below
+// it. Width alone never flips the mode, so a narrow but tall page keeps the
+// stacked layout while its content fits. A floating picker covers the page (and
+// makes it inert), so only those widths dismiss it first.
+const CONTENT_BOUND_VIEWPORTS = [
   { width: 390, height: 844, floatingPicker: true },
   { width: 360, height: 640, floatingPicker: true },
-  // Landscape: the wide viewport still presents tabs because the page is short.
+  // Landscape: the wide viewport still presents tabs because the column is short.
   { width: 844, height: 390, floatingPicker: false },
-  // Tablet portrait: 1024px viewport, 736px of content beside the docked picker.
-  { width: 1024, height: 1366, floatingPicker: false },
-  // A short window presents tabs even though it is wide (the page's content
-  // box, not the viewport, is what the container query reads).
+  // A short window presents tabs even though it is wide.
   { width: 1600, height: 720, floatingPicker: false },
 ] as const
 
-for (const viewport of MOBILE_VIEWPORTS) {
-  test(`showcase: a ${viewport.width}x${viewport.height} page presents the tabbed layout`, async ({ page }) => {
+for (const viewport of CONTENT_BOUND_VIEWPORTS) {
+  test(`showcase: a ${viewport.width}x${viewport.height} page tabs a demo that cannot fit above the table`, async ({ page }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height })
-    await page.goto('/components/button')
+    await page.goto('/components/data-table')
     await page.waitForLoadState('networkidle')
     if (viewport.floatingPicker) await dismissPicker(page)
 
     // Measurement settles after the first frame; poll until it lands.
     await expect(showcaseBlock(page)).toHaveAttribute('data-showcase-layout', 'tabs')
     await expect(showcaseTab(page, 'Demo')).toHaveAttribute('aria-pressed', 'true')
-    // The eye and code toggles belong to the stacked title row; tabs replace
-    // them, and Reset stays.
-    await expect(page.getByRole('button', { name: 'Hide demo' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Show code', exact: true })).toHaveCount(0)
+    // The code toggle stays in the tabbed layout so the editor can be closed
+    // while tabbed.
+    await expect(page.getByRole('button', { name: 'Show code', exact: true })).toHaveCount(1)
 
     await openShowcaseTab(page, 'Props')
     const demo = showcaseDemo(page)
@@ -64,9 +64,33 @@ for (const viewport of MOBILE_VIEWPORTS) {
   })
 }
 
+test('showcase: a narrow page stacks a demo that fits', async ({ page }) => {
+  // A phone-width container is not enough on its own: the demo keeps its
+  // natural height and leaves the table its floor, so the page stays stacked.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/components/button')
+  await page.waitForLoadState('networkidle')
+  await dismissPicker(page)
+
+  await expect(showcaseBlock(page)).toHaveAttribute('data-showcase-layout', 'stacked')
+  await expect(showcaseTab(page, 'Demo')).toHaveCount(0)
+  await expect(showcaseProps(page)).toBeVisible()
+})
+
+test('showcase: a tablet stacks because the height budget is ample', async ({ page }) => {
+  // The same content-bound demo that tabs on a phone fits a tall tablet, so the
+  // width of the container never decides the presentation.
+  await page.setViewportSize({ width: 1024, height: 1366 })
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+
+  await expect(showcaseBlock(page)).toHaveAttribute('data-showcase-layout', 'stacked')
+  await expect(showcaseProps(page)).toBeVisible()
+})
+
 test('showcase: a desktop page keeps the stacked layout', async ({ page }) => {
-  // Wide enough that the content fits beside the docked picker, with 1440
-  // exercising the stacked layout as well as the suite's 1600 default.
+  // Wide and tall enough that the content fits beside the docked picker, with
+  // 1440 exercising the stacked layout as well as the suite's 1600 default.
   for (const viewport of [
     { width: 1600, height: 800 },
     { width: 1440, height: 900 },
@@ -77,15 +101,13 @@ test('showcase: a desktop page keeps the stacked layout', async ({ page }) => {
 
     await expect(showcaseBlock(page)).toHaveAttribute('data-showcase-layout', 'stacked')
     await expect(showcaseTab(page, 'Demo')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Hide demo' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Related' })).toBeVisible()
     await expect(showcaseDemo(page)).toBeVisible()
   }
 })
 
-// A laptop-sized container is decided by the content, not by its width: a short
-// demo stacks with the table below it, a demo too tall for the column tabs the
-// same sections even though the window is wide.
+// The decision follows the content, not the window: a short demo stacks with
+// the table below it, a demo too tall for the column tabs the same sections.
 test('showcase: a laptop container stacks a short demo and tabs a tall one', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/components/button')
@@ -111,8 +133,8 @@ test('showcase: entering tabs with the editor open lands on Snippet', async ({ p
   await showCodeToggle(page).click()
   await expect(snippetEditor(page)).toBeVisible()
 
-  // Shrinking crosses the threshold with the editor open, so the Snippet tab
-  // is the coherent landing pane.
+  // Shrinking to the phone width makes the demo plus the open editor no longer
+  // leave the table its floor, so the Snippet tab is the coherent landing pane.
   await page.setViewportSize({ width: 390, height: 844 })
   await dismissPicker(page)
   await expect(showcaseBlock(page)).toHaveAttribute('data-showcase-layout', 'tabs')
@@ -180,6 +202,13 @@ test('showcase: an open editor presents the tabs once the stacked column cannot 
   await expect(showcaseBlock(page)).toHaveAttribute('data-showcase-layout', 'tabs')
   await expect(showcaseTab(page, 'Snippet')).toHaveAttribute('aria-pressed', 'true')
   await expect(snippetEditor(page)).toBeVisible()
+
+  // The toggle stays in the tabbed layout: hiding the editor frees its block and
+  // releases the page back to the stacked column.
+  await hideCodeToggle(page).click()
+  await expect(showcaseBlock(page)).toHaveAttribute('data-showcase-layout', 'stacked')
+  await expect(snippetEditor(page)).toHaveCount(0)
+  await expect(showcaseProps(page)).toBeVisible()
 })
 
 test('showcase: an open editor keeps a short demo stacked beside it', async ({ page }) => {
@@ -195,29 +224,20 @@ test('showcase: an open editor keeps a short demo stacked beside it', async ({ p
   await expect(showcaseDemo(page)).toBeVisible()
 })
 
-// The mode is styled, not measured, so a container with no JavaScript at all
-// must already be laid out for its own size. This is the property the old
-// post-mount switch could not hold.
-test('showcase: the layout mode is styled, not scripted', async ({ browser }) => {
+// Without JavaScript there is no measurement, so the page keeps the stacked base
+// presentation. The mode switch is runtime state, not a stylesheet rule.
+test('showcase: without JavaScript the page keeps the stacked layout', async ({ browser }) => {
   const baseURL = test.info().project.use.baseURL
-  for (const [viewport, tabbed] of [
-    [{ width: 390, height: 844 }, true],
-    [{ width: 1600, height: 900 }, false],
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1600, height: 900 },
   ] as const) {
     const context = await browser.newContext({ viewport, javaScriptEnabled: false, baseURL })
     const page = await context.newPage()
-    await page.goto('/components/button')
+    await page.goto('/components/data-table')
 
-    if (tabbed) {
-      await expect(page.locator('[data-tabs-header]')).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Demo', exact: true })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Hide demo' })).toBeHidden()
-      await expect(page.getByRole('region', { name: 'Props' })).toBeHidden()
-    } else {
-      await expect(page.locator('[data-tabs-header]')).toBeHidden()
-      await expect(page.getByRole('button', { name: 'Hide demo' })).toBeVisible()
-      await expect(page.getByRole('region', { name: 'Props' })).toBeVisible()
-    }
+    await expect(page.locator('[data-tabs-header]')).toBeHidden()
+    await expect(page.getByRole('region', { name: 'Props' })).toBeVisible()
 
     await context.close()
   }

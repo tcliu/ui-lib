@@ -204,8 +204,6 @@ export const zhTW = {
     copied: '已複製',
     copyFailed: '複製失敗',
     codeNote: '編輯程式碼片段以更新上方展示。',
-    showDemo: '顯示展示',
-    hideDemo: '隱藏展示',
     resizeDemo: '調整展示大小',
     notFoundTitle: '找不到元件',
     notFoundBody: '沒有與此位址相符的元件。請從選擇器中選擇一個。',

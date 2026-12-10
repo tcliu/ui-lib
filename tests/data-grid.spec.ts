@@ -222,6 +222,9 @@ test('showcase: DataGrid lets Tab leave the grid at its boundary cells', async (
 })
 
 test('showcase: editing the DataGrid demo updates the open snippet', async ({ page }) => {
+  // Tall enough that the grid and the open editor still leave the props table
+  // its floor, so the demo and editor stay visible together.
+  await page.setViewportSize({ width: 1600, height: 1000 })
   await page.goto('/components/data-grid')
   await page.waitForLoadState('networkidle')
 

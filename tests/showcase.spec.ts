@@ -166,30 +166,12 @@ test('showcase: a code snippet edits its section demo in place', async ({ page, 
   expect(normalizeDemoText(await demo.textContent())).toBe('Apply (0)')
 })
 
-// The title-row eye toggle hides the demo in place (kept mounted, so grid
-// state and any live instance survive) and restores it; the code editor and
-// the props table are unaffected.
-test('showcase: the header demo toggle hides and restores the demo', async ({ page }) => {
-  await page.goto('/components/button')
-  await page.waitForLoadState('networkidle')
-  const demo = showcaseDemo(page)
-  const titlebar = showcaseTitlebar(page)
-  await expect(demo).toBeVisible()
-
-  await titlebar.getByRole('button', { name: 'Hide demo' }).click()
-  await expect(demo).toBeHidden()
-  await expect(titlebar.getByRole('button', { name: 'Show demo' })).toBeVisible()
-
-  await titlebar.getByRole('button', { name: 'Show demo' }).click()
-  await expect(demo).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Apply (0)' })).toBeVisible()
-})
-
-// A phone presents the tab strip in place of the title-row actions, and both
-// the strip and Reset stay inside the page block.
+// A page whose demo cannot fit above the table presents the tab strip in place
+// of the title-row actions, and both the strip and Reset stay inside the page
+// block.
 test('showcase: the phone tab strip and Reset stay inside the page', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 900 })
-  await page.goto('/components/tabs')
+  await page.goto('/components/data-table')
   await page.waitForLoadState('networkidle')
   await dismissPicker(page)
   const block = showcaseBlock(page)

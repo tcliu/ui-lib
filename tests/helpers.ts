@@ -54,16 +54,17 @@ export function hideCodeToggle(page: Page): Locator {
   return showcaseTitlebar(page).getByRole('button', { name: 'Hide code', exact: true })
 }
 
-// Open the code view on either layout: a tabbed page exposes the Snippet tab
-// in place of the title-row code toggle, while a stacked page keeps the toggle.
+// Open the code view on either layout: the title-row toggle opens the editor
+// (and lands on the Snippet tab while tabbed), whether or not the tab is already
+// listed.
 export async function openSnippet(page: Page): Promise<void> {
   const tab = page.getByRole('button', { name: 'Snippet', exact: true })
   if ((await tab.count()) > 0) {
     await openShowcaseTab(page, 'Snippet')
     return
   }
-  // A stacked page toggles the same editor: already open, the title row offers
-  // Hide code instead, so the open call is a no-op.
+  // Already open, the title row offers Hide code instead, so the open call is a
+  // no-op.
   if ((await hideCodeToggle(page).count()) > 0) return
   await showCodeToggle(page).click()
 }

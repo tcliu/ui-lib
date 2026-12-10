@@ -204,8 +204,6 @@ export const zhCN = {
     copied: '已复制',
     copyFailed: '复制失败',
     codeNote: '编辑代码片段以更新上方演示。',
-    showDemo: '显示演示',
-    hideDemo: '隐藏演示',
     resizeDemo: '调整演示大小',
     notFoundTitle: '未找到组件',
     notFoundBody: '没有与此地址匹配的组件。请从选择器中选择一个。',

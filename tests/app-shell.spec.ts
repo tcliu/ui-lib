@@ -1,22 +1,24 @@
 import { expect, test } from '@playwright/test'
 import { compileSnippet, editorContains, normalizeDemoText, openShowcaseTab, openSnippet, replaceSnippet, showcaseDemo, snippetEditor, snippetError } from './helpers'
 
-// AppShell follows the shared presentation rule: a narrow or short container
-// presents its Demo, Snippet, Props, and Related tabs, a wide one stacks them.
-// This case pins a narrow container so the tab strip itself is under test. The
-// scalar props edit through the props table's Value column; the class-name
-// map and the pane configs edit as JSON through their own Value-cell dialogs
-// with an apply eye. The page has no settings panel.
+// AppShell follows the shared presentation rule: the page tabs once the demo
+// leaves the props table less than its floor, and stacks otherwise. This case
+// pins a short container so the tab strip itself is under test. The scalar
+// props edit through the props table's Value column; the class-name map and the
+// pane configs edit as JSON through their own Value-cell dialogs with an apply
+// eye. The page has no settings panel.
 test('showcase: AppShell hosts its Snippet tab beside the props table', async ({ page }) => {
-  // Under 768px of page content, so the container query presents the tabs.
-  await page.setViewportSize({ width: 1024, height: 800 })
+  // Short enough that the props table would drop below its 14rem floor.
+  await page.setViewportSize({ width: 1024, height: 640 })
   await page.goto('/components/app-shell')
   await page.waitForLoadState('networkidle')
 
   const snippetTab = page.getByRole('button', { name: 'Snippet', exact: true })
 
   await expect(page.getByRole('heading', { level: 2, name: 'AppShell' })).toBeVisible()
-  await expect(snippetTab).toHaveCount(1)
+  // A closed editor has no Snippet tab on a tabbed page; the title-row toggle
+  // opens it.
+  await expect(snippetTab).toHaveCount(0)
   await openShowcaseTab(page, 'Props')
   await expect(page.getByRole('region', { name: 'Props' }).getByRole('columnheader', { name: 'Value' })).toBeVisible()
 
@@ -26,7 +28,8 @@ test('showcase: AppShell hosts its Snippet tab beside the props table', async ({
   const demo = showcaseDemo(page)
   const before = normalizeDemoText(await demo.textContent())
   const handle = await demo.elementHandle()
-  await snippetTab.click()
+  await openSnippet(page)
+  await expect(snippetTab).toHaveAttribute('aria-pressed', 'true')
   await expect(snippetEditor(page)).toBeVisible()
   await compileSnippet(page)
   // The compile swaps the static demo node for the live instance, so the

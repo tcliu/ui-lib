@@ -20,10 +20,10 @@ export default defineConfig({
   use: {
     baseURL,
     // A wide, tall desktop baseline so the default page presents its stacked
-    // layout: the page switches to tabs under 768px of content (or 640px tall)
-    // and, on a wider container, once the demo plus an open editor no longer fit
-    // above the props table's floor. Specs that exercise the tabbed mode set
-    // their own viewport.
+    // layout: the page measures the props table's remaining height at runtime
+    // and tabs only when it would drop below the table's floor, so a demo that
+    // fits keeps the stacked presentation. Specs that exercise the tabbed mode
+    // set their own viewport or open the editor.
     viewport: { width: 1600, height: 900 },
     locale: 'en-US',
     timezoneId: 'UTC',

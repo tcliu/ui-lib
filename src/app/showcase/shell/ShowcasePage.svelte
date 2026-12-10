@@ -9,12 +9,9 @@
   import Resizable from '#lib/components/Resizable.svelte'
   import CodeIcon from '#lib/icons/CodeIcon.svelte'
   import CopyIcon from '#lib/icons/CopyIcon.svelte'
-  import EyeIcon from '#lib/icons/EyeIcon.svelte'
-  import EyeSlashIcon from '#lib/icons/EyeSlashIcon.svelte'
   import ResetIcon from '#lib/icons/ResetIcon.svelte'
   import RelatedNav from './RelatedNav.svelte'
   import { docsHeaders } from './docs-headers'
-  import { SHOWCASE_TABS_MAX_HEIGHT, SHOWCASE_TABS_MAX_WIDTH } from './showcase-layout'
   import { SnippetPreview } from '../playground/use-snippet-preview.svelte'
   import { syncFieldsOf, type SyncField } from '../playground/snippet-sync'
   import { useScopeRefresh } from '../playground/use-scope-refresh.svelte'
@@ -88,6 +85,11 @@
   const FRAME_HOST = 'w-full overflow-clip [overflow-clip-margin:var(--stage-clip-margin)]'
   const FRAME_PANE = 'flex w-full min-w-0 flex-wrap items-start gap-4'
 
+  // The props table's floor while stacked. The pane carries it as data (the
+  // fit rule reads the rendered `min-height` back), so the page stylesheet no
+  // longer owns a value another module has to know.
+  const PROPS_PANE_MIN_HEIGHT = '14rem'
+
   // Only build an owned preview when the caller passes none. The preview prop
   // is read once at init (`untrack`), so no redundant preview registers effects.
   const preview =
@@ -109,54 +111,40 @@
 
   let feedback = $state('')
   let copyTimer: ReturnType<typeof setTimeout> | null = null
-  // Demo visibility is interaction state (defaults on), owned here so every
-  // page gets the toggle without repeating it. The stacked layout hides the demo
-  // in place through `data-demo-hidden`, whose rule applies only in that mode; a
-  // tabbed Demo pane always shows it, so a demo hidden on desktop does not open
-  // an empty Demo tab.
-  let showDemo = $state(true)
   // Tabbed pages keep both panes mounted; the tab choice is shell state, not
   // page state, so a Reset never changes the pane the user is working in.
   let activeTab = $state<'demo' | 'snippet' | 'props' | 'related'>('demo')
-  // Below either threshold the shell presents its tabs: the stacked block would
-  // push the props table toward its 160px floor and add a nested scroll on a
-  // phone, portrait tablet, or short window. The width term is the pre-layout
-  // small-screen signal only; a wider container's fit is measured (below), and
-  // both rules share `showcase-layout.ts` with the stylesheet's container query.
-  // Responsive mode mirror. The presentation itself is a CSS container query on
-  // this page's own box (see the stylesheet at the end), so the first paint is
-  // already correct; this measurement only decides the *interaction* a mode
-  // change implies (which pane to land on) and reports the effective mode in
-  // `data-showcase-layout`. One rule for every page: a wide, tall container
-  // stacks the sections, a narrow or short one tabs them. A page with no props
-  // table stays stacked at every size, since it has no tab set to present.
+  // The page stacks by default and tabs only when the props table cannot keep
+  // its floor at runtime. That is the whole rule: width is never a ruler (both
+  // modes give the table the same width), and a narrow but tall page keeps the
+  // stacked layout while its content fits. A page with no props table stays
+  // stacked at every size, since it has no tab set to present.
   let pageEl = $state<HTMLElement | null>(null)
   let measured = $state(false)
-  let containerWidth = $state(Number.POSITIVE_INFINITY)
   let containerHeight = $state(Number.POSITIVE_INFINITY)
-  const mobileView = $derived(
-    measured &&
-    (containerWidth < SHOWCASE_TABS_MAX_WIDTH || containerHeight < SHOWCASE_TABS_MAX_HEIGHT),
-  )
-  // The stacked column fits only while the demo keeps its natural height above
-  // the table: once the demo (plus the open editor, when there is one) and the
-  // props table's floor no longer fit the container, the same four sections
-  // move to tabs even on a wide screen. Width is not part of this decision —
-  // both modes give the table the same width — but a narrow container makes the
-  // demo taller, so it lands here through its rendered height. Every number
-  // comes from the rendered page: the demo's content block, the editor pane,
-  // the props pane's own `min-height`, and the tab host's gap. Interaction state
-  // only, so the first paint never depends on it.
+  // The remaining height comes from the rendered stacked column: the
+  // container's content box minus the chrome, the demo's natural content block,
+  // the open editor pane, and the gaps between the visible panes. The rule then
+  // asks only whether the props table would stay at or above its own floor
+  // (`min-height`); nothing here is a size breakpoint.
   let demoContentHeight = $state(0)
   let editorBlockHeight = $state(0)
-  let stackedFixedHeight = $state(0)
+  let propsFloorHeight = $state(0)
+  let paneGapUnit = $state(0)
   let stackedChromeHeight = $state(0)
-  const contentForcesTabs = $derived(
-    measured &&
-      containerHeight <
-        stackedChromeHeight + demoContentHeight + editorBlockHeight + stackedFixedHeight,
+  // A closed editor contributes no block, so hiding it while the tabs are forced
+  // re-runs the fit check and can release the page back to the stacked column.
+  const editorHeight = $derived(preview.open ? editorBlockHeight : 0)
+  // The gap count follows the panes actually in the column: the demo, the props
+  // pane (when the page has rows), and the open editor.
+  const paneGapHeight = $derived(
+    paneGapUnit * Math.max(0, (fields ? 2 : 1) + (preview.open ? 1 : 0) - 1),
   )
-  const tabbed = $derived(fields != null && (mobileView || contentForcesTabs))
+  const propsRemainingHeight = $derived(
+    containerHeight - stackedChromeHeight - demoContentHeight - editorHeight - paneGapHeight,
+  )
+  const contentForcesTabs = $derived(measured && propsRemainingHeight < propsFloorHeight)
+  const tabbed = $derived(fields != null && contentForcesTabs)
   // The panes read no per-tab state; `Tabs` still takes the shared object.
   const tabState = {}
 
@@ -183,24 +171,28 @@
     return () => observer.disconnect()
   })
 
-  // Measure the page's own box once on mount, then track it. Measuring the
-  // container (not the viewport) keeps an embedded or picker-narrowed page on
-  // the same ruler its layout uses.
+  // Measure the page's content box (the padding is chrome) so the remaining
+  // height is compared in the same box the layout uses. A zero-size box (hidden
+  // behind a dialog, say) means "no constraint yet" rather than "no room".
   onMount(() => {
-    // Measure the content box (the padding is chrome), because a container query
-    // resolves against the content box: the stylesheet's 768px/640px threshold
-    // and this mirror then answer with exactly the same box. A zero-size box
-    // (hidden behind a dialog, say) means "no constraint yet" rather than
-    // "small", so the fallback is unbounded on both axes.
     const measure = () => {
       if (!pageEl) return
       const style = getComputedStyle(pageEl)
-      const contentWidth =
-        pageEl.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
       const contentHeight =
         pageEl.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
-      containerWidth = contentWidth > 0 ? contentWidth : Number.POSITIVE_INFINITY
-      containerHeight = contentHeight > 0 ? contentHeight : Number.POSITIVE_INFINITY
+      const next = contentHeight > 0 ? contentHeight : Number.POSITIVE_INFINITY
+      if (next === containerHeight) return
+      containerHeight = next
+      // A size change reflows the demo and caps the editor to the new viewport,
+      // so the frozen stacked numbers no longer describe this container: clear
+      // them and let the fit effect measure the stacked column again before the
+      // next paint. Otherwise a page forced at a narrow size could stay tabbed
+      // after growing back.
+      demoContentHeight = 0
+      editorBlockHeight = 0
+      propsFloorHeight = 0
+      paneGapUnit = 0
+      stackedChromeHeight = 0
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -224,40 +216,32 @@
     activeTab = editorOpen ? 'snippet' : 'demo'
   })
 
-  // Every number the mode decision needs is read from the stacked layout's own
-  // boxes: the demo content block keeps its natural height inside the scrollport
-  // (it neither shrinks nor is clipped), the editor pane reports its own block,
-  // the props pane reports the floor its stylesheet gives it, the tab host
-  // reports the gap between sections, and the page's content box minus the tab
-  // host is the chrome above them. All are observed, so a growing demo can flip
-  // the mode. While the content (or the narrow container) forces the tabs the
-  // measurement is frozen: there the panes fill, and their sizes describe the
-  // tabs rather than the stacked column. The frozen numbers plus the live
-  // container height still release the page when the container grows enough.
+  // Every number the remaining height needs is read from the stacked layout's
+  // own boxes: the demo content block keeps its natural height inside the
+  // scrollport (it neither shrinks nor is clipped), the editor pane reports its
+  // own block, the props pane reports the floor its stylesheet gives it, and the
+  // tab host reports the gap between sections. All are observed, so a growing
+  // demo can flip the mode. While the content forces the tabs the measurement
+  // is frozen: there the panes fill, and their sizes describe the tabs rather
+  // than the stacked column. The frozen numbers plus the live container height
+  // still release the page when the container grows enough.
   $effect(() => {
     if (!pageEl) return
     const root = pageEl.querySelector<HTMLElement>(':scope > [data-tabs-root]')
     const content = root?.querySelector<HTMLElement>('[data-showcase-demo-content]')
     const propsPane = root?.querySelector<HTMLElement>(':scope > [data-tabs-pane="props"]')
     if (!root || !content || !propsPane) return
-    if (mobileView || contentForcesTabs) return
+    if (contentForcesTabs) return
     const measure = () => {
       const snippetPane = root.querySelector<HTMLElement>(
         ':scope > [data-tabs-pane="snippet"]',
       )
       const gap = parseFloat(getComputedStyle(root).rowGap) || 0
       const floor = parseFloat(getComputedStyle(propsPane).minHeight) || 0
-      // Only the panes actually on screen take a gap; a closed editor leaves an
-      // empty, hidden pane that must not count against the column.
-      const paneCount = [...root.children].filter(
-        child =>
-          child instanceof HTMLElement &&
-          child.hasAttribute('data-tabs-pane') &&
-          getComputedStyle(child).display !== 'none',
-      ).length
       demoContentHeight = content.getBoundingClientRect().height
       editorBlockHeight = snippetPane ? snippetPane.getBoundingClientRect().height : 0
-      stackedFixedHeight = floor + Math.max(0, paneCount - 1) * gap
+      propsFloorHeight = floor
+      paneGapUnit = gap
       stackedChromeHeight = containerHeight - root.getBoundingClientRect().height
     }
     measure()
@@ -299,6 +283,19 @@
     activeTab = path === 'props' || path === 'snippet' || path === 'related' ? path : 'demo'
   }
 
+  // The title-row code toggle works in both presentations: stacked it opens the
+  // editor in place, tabbed it opens the Snippet tab, and closing it drops that
+  // tab so the freed editor block can release the page back to stacked.
+  function toggleCode() {
+    const opening = !preview.open
+    preview.toggle()
+    if (opening) {
+      if (tabbed) activeTab = 'snippet'
+    } else if (activeTab === 'snippet') {
+      activeTab = 'demo'
+    }
+  }
+
   function copyEditor() {
     const writeText = navigator.clipboard?.writeText
     if (!writeText) {
@@ -322,14 +319,6 @@
 
 {#snippet copyIcon()}
   <CopyIcon />
-{/snippet}
-
-{#snippet demoVisibleIcon()}
-  <EyeIcon />
-{/snippet}
-
-{#snippet demoHiddenIcon()}
-  <EyeSlashIcon />
 {/snippet}
 
 {#snippet demoStage()}
@@ -387,8 +376,9 @@
     <!-- Vertical cap only in the stacked layout: x clips (icon-button hit
       areas overhang the row edge and would otherwise force a horizontal
       scrollbar). The Snippet tab fills its pane, so the editor takes the
-      leftover height; the editor only exists after the user opens it, so
-      reading the measured mode here never touches the first paint. -->
+      leftover height. The editor only exists after the user opens it, and
+      opening it adds a block to the stacked column, which can force the tabs
+      when the remaining props height no longer reaches its floor. -->
     <div
       tabindex="-1"
       class={tabbed
@@ -439,33 +429,21 @@
   <header data-showcase-titlebar class="flex shrink-0 items-start justify-between gap-3">
     <h2 class="text-lg font-semibold tracking-tight sm:text-xl">{title}</h2>
     <div class="flex items-center gap-2">
-      <!-- The eye and the code toggle belong to the stacked layout; a tabbed
-        page hides them from the stylesheet, both under the container query and
-        through the forced-tabs attribute the measurement sets. -->
-      <Button
-        className="showcase-stacked-action"
-        variant="ghost"
-        icon={showDemo ? demoVisibleIcon : demoHiddenIcon}
-        ariaLabel={showDemo ? i18n.t('showcase.hideDemo') : i18n.t('showcase.showDemo')}
-        ariaPressed={showDemo}
-        tooltip={showDemo ? i18n.t('showcase.hideDemo') : i18n.t('showcase.showDemo')}
-        onClick={() => (showDemo = !showDemo)} />
       {#if code || onReset}
         <!-- The titlebar actions sit in a content-sized flex group; the
           default `w-full` row would resolve against that content width and
           overflow the pane at narrow viewports. Keep the row content-sized. -->
         <Buttons className="flex shrink-0 items-center gap-[var(--buttons-gap)]">
-          <!-- A tabbed page puts the editor in its Snippet tab; the stylesheet
-            hides this toggle there. -->
           {#if code}
+            <!-- The toggle stays in both modes: stacked it opens the editor in
+              place, tabbed it opens and closes the Snippet tab. -->
             <Button
-              className="showcase-stacked-action"
               variant="ghost"
               icon={codeIcon}
               ariaLabel={preview.open ? i18n.t('showcase.hideCode') : i18n.t('showcase.showCode')}
               ariaExpanded={preview.open}
               tooltip={preview.open ? i18n.t('showcase.hideCode') : i18n.t('showcase.showCode')}
-              onClick={() => preview.toggle()} />
+              onClick={toggleCode} />
           {/if}
           {#if onReset}
             <Button
@@ -498,9 +476,10 @@
 {/snippet}
 
 {#snippet demoPane()}
-  <!-- The demo body is the scrollport; its content keeps its natural height so
-    a squeezed pane scrolls the demo instead of compressing it, and so the shell
-    can measure the demo's own height. -->
+  <!-- The content keeps its natural height so the shell can measure the demo's
+    own height. Only a tabbed Demo pane scrolls; a stacked page has already fit
+    the demo above the props floor and clips at the shared clip margin (see the
+    stylesheet), so a control's invisible hit-area overhang cannot scroll it. -->
   <div
     data-showcase-pane-body
     class="flex min-h-0 flex-1 flex-col gap-3 overflow-x-clip overflow-y-auto">
@@ -527,22 +506,19 @@
   <RelatedNav />
 {/snippet}
 
-<!-- One tree for both presentations. The page's own box is the ruler: the
-  stylesheet's container query stacks the panes on a wide, tall container and
-  presents them as tabs on a narrow or short one, so the first paint already
-  matches the container without waiting for script. Every pane stays mounted in
-  both modes, so a live demo, the editor, and the props table survive a mode
-  change; the measured mirror below only picks the landing pane and reports the
-  effective mode. The stacked layout keeps the props table's scrollport as the
-  only one, with the demo block at its natural height above it until the column
-  is short enough that the demo has to shrink for the table to keep its floor. -->
+<!-- One tree for both presentations. Stacked is the base: the shared `Tabs`
+  renders its `stacked` variant (no strip, every pane in one column, each sized
+  by its own `pane` data) until the runtime measurement finds the props table
+  would drop below its floor, when `data-showcase-layout='tabs'` presents the
+  same panes as tabs. Every pane stays mounted in both modes, so a live demo,
+  the editor, and the props table survive a mode change; the landing effect
+  below only picks the pane to reveal. The stacked layout keeps the demo block
+  at its natural height above the table's scrollport, and the table takes the
+  leftover. -->
 <div
   bind:this={pageEl}
   data-showcase-block
   data-showcase-layout={tabbed ? 'tabs' : 'stacked'}
-  data-showcase-tabs-forced={contentForcesTabs ? '' : undefined}
-  data-demo-hidden={showDemo ? undefined : ''}
-  data-code-hidden={preview.open ? undefined : ''}
   class="showcase-page mx-auto flex h-full w-full flex-col gap-3 px-4 pt-3 pb-3 max-w-7xl">
   {@render titleBar()}
   <!-- The stacked mode shows the related chips under the title, in DOM order
@@ -553,128 +529,91 @@
   </div>
   <Tabs
     tabs={[
-      { label: i18n.t('showcase.demo'), path: 'demo', content: demoPane },
-      ...(code ? [{ label: i18n.t('showcase.snippet'), path: 'snippet', content: snippetPane }] : []),
-      ...(fields ? [{ label: i18n.t('showcase.props'), path: 'props', content: propsPane }] : []),
-      { label: i18n.t('showcase.related'), path: 'related', content: relatedPane },
+      {
+        label: i18n.t('showcase.demo'),
+        path: 'demo',
+        content: demoPane,
+        pane: { grow: 'shrink' },
+      },
+      // Stacked keeps the editor pane present (hidden while closed) so the fit
+      // measurement can observe its height; tabbed lists the Snippet tab only
+      // while the editor is open, so closing it drops the tab and leaves the
+      // title-row toggle as the reopen path.
+      ...(code && (!tabbed || preview.open)
+        ? [
+            {
+              label: i18n.t('showcase.snippet'),
+              path: 'snippet',
+              content: snippetPane,
+              pane: { hidden: !preview.open },
+            },
+          ]
+        : []),
+      ...(fields
+        ? [
+            {
+              label: i18n.t('showcase.props'),
+              path: 'props',
+              content: propsPane,
+              pane: { grow: 'fill', minHeight: PROPS_PANE_MIN_HEIGHT },
+            },
+          ]
+        : []),
+      {
+        label: i18n.t('showcase.related'),
+        path: 'related',
+        content: relatedPane,
+        pane: { hidden: true },
+      },
     ]}
     state={tabState}
     activePath={activeTab}
     onSelect={selectTab}
     ariaLabel={i18n.t('showcase.view')}
+    variant={tabbed ? 'underline' : 'stacked'}
     keepMounted />
 </div>
 
 <style>
-  /* The page's own box is the layout ruler. A container query decides the
-     presentation, so the first paint matches the container without waiting for
-     script; the measured mirror only picks the landing pane. The pair below is
-     the same 768x640 content threshold `showcase-layout.ts` hands the mirror,
-     in the same unit: `rem` would drift from the pixel comparison as soon as the
-     root font size changes. */
-  .showcase-page {
-    container-type: size;
-  }
-
-  /* The related chips live under the title only while stacked. */
-  .showcase-page [data-showcase-related-row] {
+  /* Stacked is the base presentation and the tabbed layout is the exception, so
+     each rule names the mode it applies to: `tabs` hides the stacked chrome and
+     `stacked` styles the column. Stacked shows the related chips under the
+     title and keeps the demo at its natural height above the props table's
+     scrollport; the pane column itself (order, gap, height roles) belongs to
+     `Tabs`' `stacked` variant, sized by each tab's `pane` data. The runtime
+     measurement switches the attribute to `tabs` only when the props table would
+     drop below its floor, which turns the stacked rules off. */
+  .showcase-page[data-showcase-layout='tabs'] [data-showcase-related-row] {
     display: none;
   }
 
-  /* A narrow or short container presents the tabs. Direct children of the
-     shell's own tab host only: a demo may host its own `Tabs`, and its panes
-     must keep their own presentation. */
-  @container (width < 768px) or (height < 640px) {
-    .showcase-page :global([data-related-label]),
-    .showcase-page :global(.showcase-stacked-action) {
-      display: none;
-    }
-
-    .showcase-page > :global([data-tabs-root]) > :global([data-tabs-pane='related']) {
-      overflow-x: clip;
-      overflow-y: auto;
-    }
-  }
-
-  /* Content that no longer fits (the demo plus an open editor above the table's
-     floor) forces the same tabs on a wide container; the extras the narrow
-     query carries apply here too. */
-  .showcase-page[data-showcase-tabs-forced] :global([data-related-label]),
-  .showcase-page[data-showcase-tabs-forced] :global(.showcase-stacked-action) {
+  /* A tabbed page drops the Related row label; the tab already names the
+     relation. The title-row code toggle stays in both modes so the editor can be
+     closed while tabbed. */
+  .showcase-page[data-showcase-layout='tabs'] :global([data-related-label]) {
     display: none;
   }
 
-  .showcase-page[data-showcase-tabs-forced] > :global([data-tabs-root]) > :global([data-tabs-pane='related']) {
+  .showcase-page[data-showcase-layout='tabs'] > :global([data-tabs-root]) > :global([data-tabs-pane='related']) {
     overflow-x: clip;
     overflow-y: auto;
   }
 
-  /* Stacked: no strip; every pane renders in the page column, the related row
-     first, the demo at its natural height, and the props table taking the
-     leftover. When the column is short the demo gives way instead of starving
-     the table: the pane shrinks and its body scrolls (or the stage inside it
-     shrinks through its own bounds), while the table keeps its floor. Content
-     that no longer fits forces the tabs (`data-showcase-tabs-forced`), which
-     turns this whole block off. */
-  @container (width >= 768px) and (height >= 640px) {
-    .showcase-page:not([data-showcase-tabs-forced]) > :global([data-tabs-root]) > :global([data-tabs-header]) {
-      display: none;
-    }
+  /* Natural height while stacked, so the demo keeps its own size instead of
+     being compressed and the shell can measure it. */
+  .showcase-page[data-showcase-layout='stacked'] [data-showcase-demo-content] {
+    flex: 0 0 auto;
+  }
 
-    .showcase-page:not([data-showcase-tabs-forced]) > :global([data-tabs-root]) {
-      gap: 0.75rem;
-    }
-
-    .showcase-page:not([data-showcase-tabs-forced]) > :global([data-tabs-root]) > :global([data-tabs-pane]) {
-      display: flex;
-      flex: 0 0 auto;
-      flex-direction: column;
-      gap: 0.75rem;
-      min-height: 0;
-    }
-
-    .showcase-page:not([data-showcase-tabs-forced]) > :global([data-tabs-root]) > :global([data-tabs-pane='related']) {
-      display: none;
-    }
-
-    .showcase-page:not([data-showcase-tabs-forced]) [data-showcase-related-row] {
-      display: block;
-    }
-
-    /* Natural height, but allowed to shrink for the table below. */
-    .showcase-page:not([data-showcase-tabs-forced]) > :global([data-tabs-root]) > :global([data-tabs-pane='demo']) {
-      flex: 0 1 auto;
-    }
-
-    .showcase-page:not([data-showcase-tabs-forced]) > :global([data-tabs-root]) > :global([data-tabs-pane='props']) {
-      flex: 1 1 0%;
-    }
-
-    /* A closed editor leaves an empty pane; it must not add a gap. */
-    .showcase-page:not([data-showcase-tabs-forced])[data-code-hidden] > :global([data-tabs-root]) > :global([data-tabs-pane='snippet']) {
-      display: none;
-    }
-
-    /* The eye hides the demo in place while stacked; a tab always shows it. */
-    .showcase-page:not([data-showcase-tabs-forced])[data-demo-hidden] :global([data-showcase-demo]) {
-      display: none;
-    }
-
-    /* Natural height while stacked, so the demo keeps its own size inside the
-       scrollport and the shell can measure it. */
-    .showcase-page:not([data-showcase-tabs-forced]) [data-showcase-demo-content] {
-      flex: 0 0 auto;
-    }
-
-    /* Fill the pane's height; a pane shorter than the demo scrolls it. */
-    .showcase-page:not([data-showcase-tabs-forced]) [data-showcase-pane-body] {
-      flex: 1 1 auto;
-      min-height: 0;
-    }
-
-    /* The floor belongs to the pane: the demo gives way so the table keeps it. */
-    .showcase-page:not([data-showcase-tabs-forced]) > :global([data-tabs-root]) > :global([data-tabs-pane='props']) {
-      min-height: 10rem;
-    }
+  /* Fill the pane's height. A stacked page has already proven the demo fits
+     above the props floor (it tabs otherwise), so the body clips instead of
+     scrolling: a control's invisible hit-area overhang must not become a
+     phantom scrollbar. The shared clip margin keeps a flush control's focus
+     ring and hit area. Only the tabbed Demo pane is a demo scrollport. */
+  .showcase-page[data-showcase-layout='stacked'] [data-showcase-pane-body] {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: clip;
+    overflow-clip-margin: var(--stage-clip-margin);
   }
 </style>
