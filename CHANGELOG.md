@@ -23,6 +23,12 @@ version has one section, newest first; the format follows
   switch instead of being recreated. A hidden pane uses the `hidden` display
   utility rather than the attribute, so a host can re-present the same panes
   (the showcase stacks them on a wide container).
+- `Tabs` takes `variant="stacked"`: no strip, every pane in one column, each
+  sized by its own `pane` data — `grow` keeps the natural height, yields to a
+  filling pane, or takes the column's leftover; `minHeight` is the caller's
+  floor; `hidden` keeps a pane out of the column and is ignored while tabbed.
+  The same pane element survives a variant switch, so mounted content moves
+  without a remount.
 - Every showcase page follows one presentation rule: the shell stacks Related,
   Demo, Snippet, and Props while the props table keeps its floor, and presents
   them as Demo, Snippet, Props, and Related tabs once the table's remaining
@@ -32,8 +38,9 @@ version has one section, newest first; the format follows
   keeps the stacked layout while its content fits, and a demo that reflows
   taller as it narrows flips the mode through its measured height rather than a
   breakpoint. No page pins a layout of its own: DataGrid, DataTable, Icons, and
-  AppShell now follow the same rule. The Snippet tab replaces the title-row code
-  toggle and fills the pane with the editor, and the Related tab holds the
+  AppShell now follow the same rule. The Snippet tab holds the editor and fills
+  the pane while the title-row toggle opens and closes it in either mode, and the
+  Related tab holds the
   related-component chips that sit under the title on a stacked page, without
   its redundant label. The measurement is interaction state, so the first paint
   is the stacked base; every pane stays mounted, so a demo's state, its editor,
@@ -78,7 +85,9 @@ version has one section, newest first; the format follows
 
 - The showcase title row's demo-visibility eye toggle is gone. The tabbed
   layout's Demo/Props switch already hides the demo, so the stacked title row now
-  carries only the code toggle and Reset.
+  carries only the code toggle and Reset. The unused `showcase.showDemo` and
+  `showcase.hideDemo` message keys are removed from the shipped dictionaries,
+  narrowing `MessageKey`, so a consumer that used them must drop the reference.
 
 ### Fixed
 

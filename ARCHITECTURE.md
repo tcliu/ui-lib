@@ -87,8 +87,9 @@ ui-lib/
 
 `src/lib` groups only modules that import one another (`i18n/` with the
 dictionaries it loads, `storage/` with the typed store over the generic one); a
-module with no intra-folder import stays at the `src/lib` root, and no folder
-groups by kind alone (`types/`, `utils/`).
+module with no intra-folder import stays at the `src/lib` root. A new folder
+needs two members that import one another; never add one that groups by kind
+alone (`types/`, `utils/`).
 
 ## Entry points to trace
 
@@ -463,10 +464,10 @@ of building a parallel control.
   `min` and `max` set the track is that fixed range and never re-centers. With
   neither bound the track starts with a half-width from its first value (a zero
   or empty first value uses ±100) and keeps that window while the value stays
-  inside it; it grows only when a settled value reaches or leaves an edge, so it
-  still contains the previous range and centers the new value. A floor-only field
-  anchors at its minimum and doubles upward; a ceiling-only field anchors at zero
-  and doubles outward, capped at `max`. A configured bound is the track's hard
+  inside it; the first value at or outside it — typing included — grows the window, so
+  it still contains the previous range and centers the new value. A floor-only
+  field anchors at its minimum and doubles upward; a ceiling-only field anchors
+  at zero and doubles outward, capped at `max`. A configured bound is the track's hard
   limit. The open track freezes for the whole pointer or keyboard
   interaction — a pointer release ends only its own freeze, while a keyboard step
   re-freezes until blur — so the thumb maps linearly to the value instead of
@@ -644,14 +645,15 @@ of building a parallel control.
   gap (and the remove cross) from the dimension; its named `variant` (color) and
   `appearance` (`soft`/`solid`/`outline`) come from `chip-variants.ts`, while a
   caller `chipClass` still owns the whole custom pill. `FormField` scales its label, gaps, and
-  inline label column; `Tabs` scales the nav and tab text, padding, radius, and
-  the stacked column gap in every presentation and exposes `variant` for the
+  inline label column; `Tabs` scales the nav and tab text, padding, and radius,
+  and in the stacked variant the column gap, and exposes `variant` for the
   underline baseline strip, the segmented pill row, or `stacked` — no strip,
   every pane in one column, each sized by its own `pane` data (`grow` picks
   natural, yielding, or the column's leftover; `minHeight` is the caller's
   floor; `hidden` keeps a pane out of the column and is ignored while tabbed).
-  The host passes data instead of reaching into `data-tabs-pane`, and every pane
-  stays mounted in both modes. The underline header row paints the
+  The host sizes panes from their `pane` data instead of styling
+  `data-tabs-pane`; the fit rule still reads those panes' rendered boxes through
+  that hook. Every pane stays mounted in both modes. The underline header row paints the
   baseline across its content box (a background line clipped to `content-box`),
   so a padded row keeps its horizontal insets and a toolbar above cannot clip
   it; the nav keeps its single-line content basis so a toolbar that no longer
@@ -1164,8 +1166,10 @@ A page composes shared pieces from `src/app/showcase/`:
   never becomes a phantom scrollbar. Only a tabbed Demo pane scrolls. It tags
   its demo row `data-showcase-demo`, its demo content block
   `data-showcase-demo-content`, its props section
-  `data-showcase-props` (named "Props", no visible heading), and its container
-  `data-showcase-layout` with the effective mode. A measured mirror on the
+  `data-showcase-props` (named "Props", no visible heading), its container
+  `data-showcase-layout` with the effective mode, and
+  `data-showcase-tab-capable` when the page has a props table (the clip rule
+  needs a tab to escape to). A measured mirror on the
   page's content box (a `ResizeObserver`) owns the whole presentation rule:
   stacked is the base, and when the remaining height left for the props table
   would fall below its own floor the shell switches `data-showcase-layout` to
@@ -1174,9 +1178,10 @@ A page composes shared pieces from `src/app/showcase/`:
   embedded or picker-narrowed page follows its own box, and a narrow but tall
   page stacks while its content fits. The rule compares only rendered numbers
   (the demo content block, the editor pane, the props pane's `min-height`, the
-  tab host's `row-gap`, and the chrome above the host) and remeasures after a
-  container resize, so a page forced at a narrow size releases when it grows
-  back. Every pane stays mounted in both modes, so a demo's own state, the
+  tab host's `row-gap`, and the chrome above the host); a container height change
+  releases through that live height, and a width change re-measures the stacked
+  column, so a page forced at a narrow size releases when it grows back. Every
+  pane stays mounted in both modes, so a demo's own state, the
   editor, and focus survive a mode change. The title row
   owns the code
   toggle in either mode when a `code` seed is present (stacked opens the editor
@@ -1234,8 +1239,9 @@ narrow but tall page stacks while its content fits, and a demo that reflows
 taller as the container narrows flips the mode through its measured height
 rather than a width breakpoint. The measurement is interaction state, so the
 first paint is the stacked base; its numbers freeze while the tabs are forced,
-and a container resize clears them so the column is measured again before the
-next paint (a page forced at a narrow size releases when it grows back). A closed
+and a container width change marks them stale so the column is measured again
+with the landing rule quiet (a page forced at a narrow size releases when it
+grows back, and a re-tab keeps the reader's pane). A closed
 editor contributes no block to the frozen rule, so hiding the snippet while
 tabbed releases the page back to stacked whenever the freed height clears the
 props floor. A wide,
@@ -1267,8 +1273,8 @@ traversal order. The title area is then only the heading and the code toggle
 with Reset in either mode. A short demo keeps the stacked
 layout at desktop sizes, where the props table's scrollport owns the leftover
 height, the title row keeps the code toggle, and the related chips stay under
-the title. Crossing the responsive threshold maps the stacked editor state onto
-the panes: entering tabs with the editor open selects Snippet, otherwise Demo;
+the title. Crossing into tabs maps the stacked editor state onto the panes:
+entering tabs with the editor open selects Snippet, otherwise Demo;
 leaving tabs by a container resize changes nothing, because an open editor keeps
 `preview.open` true, which is the stacked editor-open state. Nothing remounts at
 the threshold.

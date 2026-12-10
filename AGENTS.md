@@ -43,10 +43,8 @@ are in `ARCHITECTURE.md`.
 - Read server env from `$app/env/private`; declare each variable in `src/env.ts`
   with `defineEnvVars`, never `$env/*`.
 - Write the changelog entry for a version before bumping: `publish:check` fails
-  when the newest section does not name the manifest version.
-- Release with `npm version <patch|minor|major>` then `npm publish`; take the
-  next patch from `npm view <pkg> version` and never skip one (an added glyph is
-  a patch).
+  when the newest versioned section (`## [x.y.z]`) does not name the manifest
+  version; an `## [Unreleased]` section may sit above it.
 - `README.md` is the npm page: package first, showcase below, no links to
   repo-only files.
 - A host toolchain needed at runtime is a required peer; a dependency only one
@@ -74,12 +72,6 @@ are in `ARCHITECTURE.md`.
 - A keyed `localStorage` surface layers a generic prefix-chain store under a
   typed domain wrapper; the caller passes its own prefixes, never a module-level
   `configure` call.
-- Plain-text hints use the `tooltip` prop with `Tooltip`; a disabled `Button`'s
-  hint rides its non-disabled wrapper, and a component owning `size` forwards it
-  to every hint.
-- Shared components never traverse or manipulate the DOM; the sanctioned
-  exceptions and the only permitted `svelte-ignore a11y_*` suppressions are in
-  `ARCHITECTURE.md`. Never suppress `state_referenced_locally`.
 - `npm run check` proves shared parity: a change is complete once siblings are
   re-ported or a fork is declared in `shared-parity.json`; a renamed module must
   reach every consumer.
@@ -140,7 +132,8 @@ are in `ARCHITECTURE.md`.
 ### Data views and layout
 
 - Spreadsheet editing stays `DataGrid`; its `size` scales the cells and the
-  grid's own geometry from one metric set.
+  grid's own geometry from one metric set. Keep its ARIA grid pattern and its one
+  scoped `svelte-ignore`; never add another.
 - Tabular display stays `DataTable`, with `FieldTable` for `FieldConfig[]`
   props tables; pagination is optional and `dense` is its own ratio set.
 - `FieldTable`'s Value column keeps room for a select trigger, its clear cross,
@@ -219,6 +212,8 @@ are in `ARCHITECTURE.md`.
 - `Tabs` takes `variant` (`underline` default, `segmented`, `stacked`); a
   stacked pane's height role and floor ride its `pane` data (`grow`,
   `minHeight`) and `hidden` keeps it out of the column, inert while tabbed.
+- A `Tabs` strip is a `nav` landmark only in route mode; a selection strip is a
+  labelled `group`, since its buttons navigate nowhere.
 - `Tabs`' `activePath` + `onSelect` make the caller own the selection, so a
   switch can be refused or paired with side effects; `keepMounted` keeps every
   pane mounted and hides the inactive one.
@@ -250,11 +245,17 @@ are in `ARCHITECTURE.md`.
   box, hit area, focus ring, and glyph size, and forwards the shared `size`.
 - Icons and buttons take the shared default size: a call site never restates the
   size step, and an icon inside a `Button`'s `icon` snippet carries no `size`.
+- Plain-text hints use the `tooltip` prop with `Tooltip`; a disabled `Button`'s
+  hint rides its non-disabled wrapper, and a component owning `size` forwards it
+  to every hint.
 
 ### Cross-cutting
 
 - Ask the user whether to apply changes in the default worktree or a new
   branch/worktree under `.worktrees/`; never pick the location on their behalf.
+- Shared components never traverse or manipulate the DOM; the sanctioned
+  exceptions and the only permitted `svelte-ignore a11y_*` suppressions are in
+  `ARCHITECTURE.md`. Never suppress `state_referenced_locally`.
 - Worktree deletion refuses targets with running processes; `--kill` terminates
   and deletes (mechanism in `ARCHITECTURE.md`).
 - Z ladder: sticky `z-10`, pinned table headers `z-20`, drawer backdrop `z-30`,
@@ -306,7 +307,8 @@ are in `ARCHITECTURE.md`.
 - When a component's props change, update its showcase page in the same change
   (playground state, props rows, snippet builder, tests).
 - Converted-page props table: editable props first (primitives, data, snippets,
-  A–Z), then function props (A–Z); a function prop stays read-only.
+  A–Z), then function props (A–Z); a function prop, or an object carrying
+  functions, stays read-only.
 - Every Snippet-typed prop is editable through the markup dialog; demo data with
   no prop row lives in the settings panel.
 - Every dialog-backed prop row renders an eye toggle beside the edit icon; a
@@ -323,7 +325,8 @@ are in `ARCHITECTURE.md`.
 - Build a required dialog row's eye with `eyeResetToggle`, an optional row's
   with `eyeToggle`; a row whose demo binds the state uses `eyeResetToggle`.
 - Declare a `text`/`number`/`tri` row and let `syncFieldsOf` derive its absent
-  fallback; never hand-write a `sync.set` repeating it.
+  fallback; never hand-write a `sync.set` repeating it. `set` stays for a bespoke
+  setter: an eye row prefilling a literal default takes a custom `read`/`set`.
 - Model a curated playground prop as one `Staged<T>` pair, never a value plus an
   `On` flag: read it with `applied`/`appliedFlag`, wire rows with the eye
   helpers, commit with `stage`, never reassign it.
@@ -356,9 +359,10 @@ are in `ARCHITECTURE.md`.
 - A stage frame clips with the shared clip margin, never at its edge, so a flush
   control keeps its focus ring or border; the stage's resize handles stay out of
   the tab order.
-- A stacked demo pane clips at the shared clip margin and never scrolls; only
-  the tabbed Demo pane is a demo scrollport, so an invisible hit-area overhang
-  cannot become a phantom scrollbar.
+- A stacked demo pane on a page that can tab clips at the shared clip margin and
+  never scrolls; only the tabbed Demo pane is a demo scrollport, so an invisible
+  hit-area overhang cannot become a phantom scrollbar, and a page with no props
+  table (no tab to escape to) keeps scrolling.
 - A paginated demo keeps its footer on screen at phone widths: the tabbed Demo
   pane bounds the stage and the table body shrinks under the page's flex layout.
 
@@ -367,8 +371,9 @@ are in `ARCHITECTURE.md`.
 - Size and space elements from their own box; never compensate a container's padding or margin with a negative margin on an inner element.
 - Overhang with a `before:-inset-*` hit area or a zero-footprint wrapper, and tighten stacks with the stack's own spacing (`~/.agents/references/ui-patterns.md`).
 - Use the fewest elements: put borders and spacing on existing elements instead of adding `hr`/`div` wrappers, and merge a single-child wrapper into its parent.
-- Keep responsive layout decisions in CSS (no JS `matchMedia` for initial
-  layout) so the first paint is correct on mobile and desktop.
+- Keep initial layout in CSS so the first paint is correct on mobile and
+  desktop; the showcase's measured fit rule is the one exception, must paint the
+  stacked base before it lands, and is never copied into a component.
 - A text-like field keeps its size step's font on touch as well as desktop: no
   coarse-pointer 16px bump, so the field — text, line, clear cross, and gutter —
   renders identically on both (iOS focus auto-zoom is the accepted trade-off).
@@ -435,6 +440,9 @@ are in `ARCHITECTURE.md`.
 
 - Trivial non-behavioral edits (docs, comments, strings) need only a targeted
   check (e.g. `npm run check` or the single affected test).
+- Release with `npm version <patch|minor|major>` then `npm publish`; take the
+  next patch from `npm view <pkg> version` and never skip one (an added glyph is
+  a patch).
 - Run the full suite before finishing behavior-affecting changes or handing
   off a worktree:
 

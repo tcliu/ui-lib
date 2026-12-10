@@ -63,7 +63,9 @@ The showcase is an `AppShell` two-pane view:
 - **One presentation rule for every page.** A page stacks **Related**, the demo,
   **Snippet**, and **Props**, with the code toggle beside the title so the props
   table can drive the live demo in place; the demo keeps its natural height, so
-  the table always keeps room and the page itself does not scroll. When the demo
+  the table always keeps room and the page itself does not scroll (a demo that
+  outgrows its room clips at the frame's margin instead of scrolling, and the
+  page tabs rather than letting it overflow). When the demo
   plus the open code panel would leave the table less than its floor, the page
   presents the four as **Demo**,
   **Snippet**, **Props**, and **Related** tabs instead: each tab takes the full
