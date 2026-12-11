@@ -11,13 +11,18 @@
     items,
     onSelect,
     searchable = true,
+    itemRole = 'menuitem',
+    itemChecked,
   }: {
     items: Item[]
     onSelect: (index: number) => void
     searchable?: boolean
+    itemRole?: 'menuitem' | 'menuitemradio'
+    itemChecked?: (entry: Item) => boolean
   } = $props()
 
   const itemLabel = $derived(searchable ? (entry: Item) => entry.label : undefined)
+  const disabledOf = $derived((entry: Item) => entry.disabled ?? false)
 </script>
 
 <Menu
@@ -26,7 +31,9 @@
   {onSelect}
   ariaLabel="Actions"
   {itemLabel}
-  itemDisabled={entry => entry.disabled ?? false}>
+  {itemRole}
+  {itemChecked}
+  itemDisabled={disabledOf}>
   {#snippet icon()}
     <span>menu</span>
   {/snippet}
