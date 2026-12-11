@@ -47,7 +47,10 @@ describe('SnippetPreview seed gate', () => {
     expect(preview.error).toBe('')
   })
 
-  it('compiles a diverged draft and returns to the page demo at the seed', async () => {
+  // The compile waits out the 300ms debounce and then dynamically imports
+  // `svelte/compiler`, which alone costs seconds on a cold module graph, so the
+  // default 5s budget is not enough on a loaded machine.
+  it('compiles a diverged draft and returns to the page demo at the seed', { timeout: 30000 }, async () => {
     const preview = open()
     preview.open = true
     flushSync()
@@ -55,7 +58,7 @@ describe('SnippetPreview seed gate', () => {
     flushSync()
 
     // An edited draft is the only thing that compiles into the live instance.
-    await vi.waitFor(() => expect(preview.live).toBe(true), { timeout: 5000 })
+    await vi.waitFor(() => expect(preview.live).toBe(true), { timeout: 20000 })
     expect(preview.error).toBe('')
 
     // Returning to the seed tears the live instance down synchronously, so the
