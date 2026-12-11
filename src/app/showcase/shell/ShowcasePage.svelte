@@ -29,6 +29,10 @@
   // `Tabs` generics need a shared state type; the showcase panes read none.
   type ShowcaseTabState = Record<string, never>
 
+  // Every path the page's own pane set can present.
+  const PANE_PATHS = ['demo', 'snippet', 'props', 'related'] as const
+  type ShowcasePath = (typeof PANE_PATHS)[number]
+
   interface Props {
     title: string
     children: Snippet
@@ -117,7 +121,7 @@
   let copyTimer: ReturnType<typeof setTimeout> | null = null
   // Tabbed pages keep both panes mounted; the tab choice is shell state, not
   // page state, so a Reset never changes the pane the user is working in.
-  let activeTab = $state<'demo' | 'snippet' | 'props' | 'related'>('demo')
+  let activeTab = $state<ShowcasePath>('demo')
   // The page stacks by default and tabs only when the props table cannot keep
   // its floor at runtime. That is the whole rule: width is never a ruler (both
   // modes give the table the same width), and a narrow but tall page keeps the
@@ -129,6 +133,23 @@
   // source for both the rendered panes and this gap count, so an open preview
   // without a `code` seed cannot over-count a gap.
   const stackedPaneCount = $derived(buildTabs(false).filter(tab => !tab.pane?.hidden).length)
+
+  // The pane holding keyboard focus, tracked from the page's own focus events.
+  // A touch keyboard shrinks the layout viewport (app.html's resizes-content
+  // widget), which the fit rule reads as a shorter page and can answer by
+  // switching to tabs mid-edit. Hiding the pane the reader is typing in would
+  // drop focus, close the keyboard, and undo the resize — a loop that blocks
+  // editing — so the focused pane is the one presented. `focusin` records it
+  // before the resize lands, while the fit loop's landing callback below runs
+  // only after the switched layout has already rendered.
+  let focusedPane = $state<ShowcasePath | null>(null)
+
+  function paneOf(target: EventTarget | null): ShowcasePath | null {
+    const path =
+      target instanceof Element ? target.closest('[data-tabs-pane]')?.getAttribute('data-tabs-pane') : null
+    return path != null && (PANE_PATHS as readonly string[]).includes(path) ? (path as ShowcasePath) : null
+  }
+
   // The fit loop owns the container and pane measurement, the frozen snapshot,
   // the remaining-height budget, the mode, and the landing rule; the page only
   // supplies its element and current inputs.
@@ -138,11 +159,23 @@
     previewOpen: () => preview.open,
     paneCount: () => stackedPaneCount,
     setActiveTab: tab => {
-      activeTab = tab
+      // Entering tabs while a pane holds focus lands there instead of on the
+      // rule's Demo/Snippet choice, so leaving the field never re-hides its pane.
+      activeTab = focusedPane !== null && tabs.some(candidate => candidate.path === focusedPane)
+        ? focusedPane
+        : tab
     },
   })
   const tabbed = $derived(fit.tabbed)
   const tabs = $derived(buildTabs(tabbed))
+
+  // A pane that holds focus always stays presented, so the mode switch never
+  // hides the field being edited; otherwise the reader's tab decides.
+  const presentedTab = $derived(
+    tabbed && focusedPane !== null && tabs.some(tab => tab.path === focusedPane)
+      ? focusedPane
+      : activeTab,
+  )
   // The panes read no per-tab state; `Tabs` still takes the shared object.
   const tabState: ShowcaseTabState = {}
 
@@ -480,7 +513,14 @@
   data-showcase-block
   data-showcase-layout={tabbed ? 'tabs' : 'stacked'}
   data-showcase-tab-capable={fields ? '' : undefined}
-  class="showcase-page mx-auto flex h-full w-full flex-col gap-3 px-4 pt-3 pb-3 max-w-7xl">
+  class="showcase-page mx-auto flex h-full w-full flex-col gap-3 px-4 pt-3 pb-3 max-w-7xl"
+  onfocusin={event => {
+    focusedPane = paneOf(event.target)
+    // While tabbed, the pane the reader focuses is the one presented, so a
+    // background re-measure can never leave their pane hidden behind the tab.
+    if (tabbed && focusedPane !== null) activeTab = focusedPane
+  }}
+  onfocusout={event => (focusedPane = paneOf(event.relatedTarget))}>
   {@render titleBar()}
   <!-- The stacked mode shows the related chips under the title, in DOM order
     before the panes; the tabbed mode hides this row and uses the Related pane.
@@ -491,7 +531,7 @@
   <Tabs
     tabs={tabs}
     state={tabState}
-    activePath={activeTab}
+    activePath={presentedTab}
     onSelect={selectTab}
     ariaLabel={i18n.t('showcase.view')}
     variant={tabbed ? 'underline' : 'stacked'}

@@ -153,6 +153,42 @@ test('showcase: entering tabs with the editor open lands on Snippet', async ({ p
   expect(await editor!.evaluate(node => node.isConnected)).toBe(true)
 })
 
+// A touch keyboard shrinks the layout viewport (`interactive-widget=resizes-content`
+// in app.html), which is a container height change like any other: the page can
+// tab mid-edit. The pane holding the field must stay presented, or hiding it
+// blurs the field, closes the keyboard, and undoes the resize — a loop that
+// leaves no way to type into the props table.
+test('showcase: the keyboard-shrunk viewport keeps the focused props field presented', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/components/number-input')
+  await page.waitForLoadState('networkidle')
+  await dismissPicker(page)
+
+  const block = showcaseBlock(page)
+  await expect(block).toHaveAttribute('data-showcase-layout', 'stacked')
+  const field = page.getByLabel('ariaLabel value')
+  await field.click()
+  await expect(field).toBeFocused()
+
+  // The on-screen keyboard's layout resize: the page tabs, but lands on the
+  // focused pane instead of Demo.
+  await page.setViewportSize({ width: 390, height: 480 })
+  await expect(block).toHaveAttribute('data-showcase-layout', 'tabs')
+  await expect(showcaseProps(page)).toBeVisible()
+  await expect(showcaseTab(page, 'Props')).toHaveAttribute('aria-pressed', 'true')
+  await expect(field).toBeFocused()
+
+  // The edit continues instead of being blocked by a closing keyboard.
+  await page.keyboard.type('x')
+  await expect(field).toHaveValue('Applyx')
+
+  // Growing back stacks the page and keeps the field and its value.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(block).toHaveAttribute('data-showcase-layout', 'stacked')
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('Applyx')
+})
+
 test('showcase: a compiled live demo survives crossing the responsive threshold', async ({ page, context }) => {
   const pageErrors: string[] = []
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])

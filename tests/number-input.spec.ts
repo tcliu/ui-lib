@@ -1,6 +1,33 @@
 import { expect, test } from '@playwright/test'
 import { editorContains, showCodeToggle, showcaseDemo } from './helpers'
 
+// A stepper press must not move focus off the field. The stepper is a
+// pointer-only raw-button pair; without cancelling the press it takes focus,
+// and on a touch device that blurs the input (closing the on-screen keyboard)
+// before `adjust` re-focuses it — two viewport resizes per click, enough to
+// blink a container-height-driven layout on every step.
+test('showcase: a stepper press keeps the field focused', async ({ page }) => {
+  await page.goto('/components/number-input')
+  await page.waitForLoadState('networkidle')
+
+  const demo = showcaseDemo(page)
+  const input = demo.getByRole('textbox')
+  await input.click()
+  await expect(input).toBeFocused()
+  await input.evaluate(element => {
+    const tracked = element as HTMLInputElement & { blurs: number }
+    tracked.blurs = 0
+    element.addEventListener('focusout', () => {
+      tracked.blurs += 1
+    })
+  })
+
+  await demo.getByRole('button', { name: 'Increment', exact: true }).click()
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('6')
+  expect(await input.evaluate(element => (element as HTMLInputElement & { blurs: number }).blurs)).toBe(0)
+})
+
 // The Steppers preset overrides only `showControls` and `hideOutline`: the
 // field keeps its box and metrics but loses the stepper overlay and the
 // outline, so the page needs no className workaround.

@@ -5,7 +5,7 @@ version has one section, newest first; the format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.9] - 2026-12-11
 
 ### Added
 
@@ -52,6 +52,15 @@ version has one section, newest first; the format follows
   the pane). Content that
   does not fit at all — the demo or an open editor above the table's floor —
   moves the page to tabs, released again when the container grows enough.
+- `ArrowUpIcon`, `ArrowDownIcon`, `ArrowLeftIcon`, and `ArrowRightIcon` add the
+  set's shaft-and-head direction marks for reordering and navigation; the Icons
+  index and snippet playground list them with the set.
+- `SelectDropdown` accepts `phoneSheetTitle` to present its list as a titled
+  phone bottom sheet (and `phoneSheetMax` to widen the cutoff when the host
+  layout stays mobile past the shared phone breakpoint), and `Pagination` uses
+  it so the page-size picker opens as a sheet through the mobile layout's
+  breakpoint instead of a narrow popover; the sheet and the anchored panel share
+  their option rows through `ListboxRows`.
 
 ### Changed
 
@@ -107,23 +116,18 @@ version has one section, newest first; the format follows
   invisible `::before` hit-area overhang (Button, Checkbox, the BaseDialog close
   affordance, ChipDropdown, …) is no longer counted as overflow. Only a tabbed
   Demo pane scrolls.
-
-## [0.4.9] - 2026-12-04
-
-### Added
-
-- `ArrowUpIcon`, `ArrowDownIcon`, `ArrowLeftIcon`, and `ArrowRightIcon` add the
-  set's shaft-and-head direction marks for reordering and navigation; the Icons
-  index and snippet playground list them with the set.
-- `SelectDropdown` accepts `phoneSheetTitle` to present its list as a titled
-  phone bottom sheet (and `phoneSheetMax` to widen the cutoff when the host
-  layout stays mobile past the shared phone breakpoint), and `Pagination` uses
-  it so the page-size picker opens as a sheet through the mobile layout's
-  breakpoint instead of a narrow popover; the sheet and the anchored panel share
-  their option rows through `ListboxRows`.
-
-### Fixed
-
+- The showcase's fit switch presents the pane holding keyboard focus instead of
+  always landing on Demo, so an on-screen keyboard that shrinks the layout
+  viewport no longer hides the props Value cell being edited, drops its focus,
+  and closes the keyboard (which undid the resize and flipped the page back).
+- A pointer press on an in-field affordance — `NumberInput`'s steppers, the
+  shared clear cross, or a chip's remove button — no longer takes focus from the
+  field. On touch the blur used to close the on-screen keyboard and the
+  handler's refocus reopened it, a viewport resize pair that blinked any
+  height-driven layout (the showcase's own fit rule) on every press.
+- `NumberInput`'s steppers keep the field's height on touch: the coarse-pointer
+  minimum height is gone and each button can shrink to its half of the column,
+  so the lower button is no longer clipped by the column's `overflow-hidden`.
 - `colorThemeExtensions` follows the widened theme roster: `graphite` and
   `plum` use the dark editor base and `olive` uses the light base, instead of
   the retired `midnight`/`sky` names.

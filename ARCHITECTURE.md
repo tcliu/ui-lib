@@ -448,6 +448,12 @@ of building a parallel control.
   chooses that box with its own `variant` and toggles the stepper overlay with
   `showControls` independently, so hiding the steppers leaves the bordered box
   intact (the stepless demo is `showControls={false}` plus `hideOutline`).
+  Every in-field affordance — the clear cross, `NumberInput`'s stepper pair, a
+  chip's remove cross, the password reveal, and the date trigger — cancels its
+  pointerdown, so a press never moves focus out of the field. Without that, a
+  touch press blurs the entry, the on-screen keyboard closes, and the handler's
+  refocus reopens it: a resize pair that re-runs every container-height layout
+  (the showcase's fit rule) on each press, blinking the rows beside the field.
   A value it writes back — normalizing on blur or moving by a step — keeps as
   many decimal places as the step or the entry it replaces, whichever is longer:
   a fractional step pads a coarse entry (`1` with `0.5` renders `1.0`) while a
@@ -1274,8 +1280,13 @@ with Reset in either mode. A short demo keeps the stacked
 layout at desktop sizes, where the props table's scrollport owns the leftover
 height, the title row keeps the code toggle, and the related chips stay under
 the title. Crossing into tabs maps the stacked editor state onto the panes:
-entering tabs with the editor open selects Snippet, otherwise Demo;
-leaving tabs by a container resize changes nothing, because an open editor keeps
+entering tabs with the editor open selects Snippet, otherwise Demo, except for a
+pane that holds keyboard focus: the switch presents that pane instead, so a
+touch keyboard's viewport shrink (which tabs the page) cannot hide and blur the
+field being edited. The shell tracks the focused pane from `focusin` — before
+the landing callback, which only runs once the switched layout has rendered —
+and adopts it as the active pane. Leaving tabs by a container resize changes
+nothing, because an open editor keeps
 `preview.open` true, which is the stacked editor-open state. Nothing remounts at
 the threshold.
 DataGrid's stage sizes to the grid's own content up to `min(70vh, 44rem)`, so a

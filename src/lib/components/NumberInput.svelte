@@ -461,12 +461,18 @@
        through, so its focus/disabled color always tracks the field's. Each
        button pins its minimum height to zero: an intrinsic floor taller than
        the column's half cannot shrink, and the column's `overflow-hidden`
-       would clip the lower button (a coarse-pointer `min-h-6` once did). -->
+       would clip the lower button (a coarse-pointer `min-h-6` once did).
+       The press must not move focus: a stepper is pointer-only (`tabindex="-1"`)
+       and the field is the control, so letting the button take focus would blur
+       the input, close the on-screen keyboard, and reopen it from `adjust`'s
+       focus — a viewport resize pair that re-runs the host's height-based
+       layout and blinks the neighbouring rows. -->
   <div
     class="absolute inset-y-0 right-0 flex w-[var(--num-pad-right)] flex-col overflow-hidden rounded-r-[var(--num-radius)] border-y border-r border-transparent">
     <button
       type="button"
       onclick={event => adjust(1, stepMultiplier(event))}
+      onpointerdown={event => event.preventDefault()}
       disabled={disabled || isAtMax}
       tabindex="-1"
       aria-label={resolvedIncrementLabel}
@@ -476,6 +482,7 @@
     <button
       type="button"
       onclick={event => adjust(-1, stepMultiplier(event))}
+      onpointerdown={event => event.preventDefault()}
       disabled={disabled || isAtMin}
       tabindex="-1"
       aria-label={resolvedDecrementLabel}

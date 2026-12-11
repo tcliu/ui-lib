@@ -32,6 +32,31 @@ test('showcase: TagInput hosts its code toggle in the title row beside a resizab
   await expect(snippetError(page)).toHaveCount(0)
 })
 
+// Removing a tag is an in-field affordance: the press must not take focus, or a
+// touch keyboard would close and reopen on every removal (a viewport resize pair
+// that can blink a container-height-driven layout).
+test('showcase: a chip remove press keeps the tag field focused', async ({ page }) => {
+  await page.goto('/components/tag-input')
+  await page.waitForLoadState('networkidle')
+
+  const demo = showcaseDemo(page)
+  const input = demo.locator('input').first()
+  await input.click()
+  await expect(input).toBeFocused()
+  await input.evaluate(element => {
+    const tracked = element as HTMLInputElement & { blurs: number }
+    tracked.blurs = 0
+    element.addEventListener('focusout', () => {
+      tracked.blurs += 1
+    })
+  })
+
+  await demo.getByRole('button', { name: 'Remove svelte' }).click()
+  await expect(demo.getByRole('button', { name: 'Remove svelte' })).toHaveCount(0)
+  await expect(input).toBeFocused()
+  expect(await input.evaluate(element => (element as HTMLInputElement & { blurs: number }).blurs)).toBe(0)
+})
+
 test('showcase: the TagInput chip and option cells edit prefix text applied by the eye', async ({
   page,
   context,

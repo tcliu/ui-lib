@@ -120,6 +120,9 @@ are in `ARCHITECTURE.md`.
   ctrl-wheel zooms.
 - A clearable field extends the shared `ClearableProps` group, never re-declares
   it or hand-rolls a cross.
+- An in-field affordance (clear cross, stepper, chip remove) never takes pointer
+  focus: a press that blurs the field closes the touch keyboard, and refocusing
+  reopens it — a resize pair that blinks a height-driven layout.
 - A standalone clear action is `ClearButton`, never a default `Button`.
 - A clearable multi-row field (`TagInput`, `TextArea`) anchors its cross to the
   first row or line, not the field's height.
@@ -274,6 +277,10 @@ are in `ARCHITECTURE.md`.
   mounted.
 - The fit rule reads rendered sizes from the panes, never a constant, and width
   never decides (mechanism in `ARCHITECTURE.md`).
+- The fit switch presents the pane holding keyboard focus instead of landing on
+  Demo: an on-screen keyboard's viewport shrink would otherwise hide the edited
+  field, blur it, and close the keyboard. Track the pane from `focusin`, before
+  the post-render landing.
 - A tall demo never starves the props table: the props pane holds a `14rem`
   floor and takes the leftover, and the demo pane's `shrink` role is the
   fallback after the measurement.

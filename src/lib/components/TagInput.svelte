@@ -433,6 +433,7 @@
     size={clearMetrics.button}
     icon={closeIcon}
     ariaLabel={resolvedClearLabel}
+    preventFocusSteal
     onClick={handleClear}
     className="size-[var(--clear-box)] shrink-0" />
 {/snippet}

@@ -60,11 +60,20 @@ test('showcase: the TextInput clearable cell adds a clear cross that empties the
   expect(await contentWidth()).toBeCloseTo(emptyWidth, 0)
 
   // Clicking the cross empties the bound value, removes the cross, and returns
-  // focus to the field so the caret is ready for the next entry.
+  // focus to the field so the caret is ready for the next entry. The press must
+  // not take focus first: on touch that would close and reopen the keyboard.
+  await field.evaluate(element => {
+    const tracked = element as HTMLInputElement & { blurs: number }
+    tracked.blurs = 0
+    element.addEventListener('focusout', () => {
+      tracked.blurs += 1
+    })
+  })
   await clear.click()
   await expect(field).toHaveValue('')
   await expect(clear).toHaveCount(0)
   await expect(field).toBeFocused()
+  expect(await field.evaluate(element => (element as HTMLInputElement & { blurs: number }).blurs)).toBe(0)
 })
 
 test('showcase: the TextInput trailer cell adds content outside the field', async ({ page, context }) => {

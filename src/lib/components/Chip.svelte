@@ -102,10 +102,15 @@
     <span {style} class={`${resolvedChipClass} inline-flex items-center gap-[var(--chip-gap)] px-[var(--chip-pad-x)] py-[var(--chip-pad-y)] text-[length:var(--chip-font)] leading-[var(--chip-line)]`}>
       {label}
       {#if showRemove}
+        <!-- A remove cross does not take pointer focus: inside a tag field it
+             would blur the entry and, on touch, close and reopen the on-screen
+             keyboard (a viewport resize pair that can blink a height-driven
+             layout). The button stays in the tab order for keyboard removal. -->
         <button
           type="button"
           aria-label={resolvedRemoveLabel}
           onclick={onRemove}
+          onpointerdown={event => event.preventDefault()}
           {disabled}
           style={removeButtonStyle}
           class={removeButtonClass}>

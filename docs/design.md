@@ -87,6 +87,9 @@ The showcase is an `AppShell` two-pane view:
   switch is measured at runtime, so a small screen starts from the stacked base
   and switches as soon as the measurement lands; the demo, its editor, and
   keyboard focus carry across the switch because nothing in the page is rebuilt.
+  A pane you are typing in is the one presented when the switch happens, so an
+  on-screen keyboard's height change never hides the field and closes the
+  keyboard mid-edit.
 
 In `auto` mode the picker floats as an overlay above the dimmed content when
 the shell container narrows below the 768px container breakpoint, and docks

@@ -236,11 +236,17 @@
 {/snippet}
 
 {#snippet clearControl()}
+  <!-- A pointer press on the cross must not take focus: the field is the
+       control, so stealing focus would blur it, and on a touch device the
+       on-screen keyboard would close and reopen (two viewport resizes that can
+       blink a container-height-driven layout). Keyboard users still reach the
+       cross through the tab order. -->
   <Button
     variant="ghost"
     size={clearMetrics.button}
     icon={clearIcon}
     ariaLabel={resolvedClearLabel}
+    preventFocusSteal
     onClick={handleClear}
     className="size-[var(--clear-box)] shrink-0" />
 {/snippet}

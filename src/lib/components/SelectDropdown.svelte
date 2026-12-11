@@ -717,6 +717,7 @@
           size={affordanceSize}
           icon={closeIcon}
           ariaLabel={resolvedClearLabel}
+          preventFocusSteal
           onClick={handleClear} />
       {/if}
       {#if trailer}{@render trailer()}{/if}
