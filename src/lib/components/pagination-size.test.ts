@@ -95,7 +95,8 @@ describe('Pagination page cells', () => {
     // The active cell is the same box: the square floor plus the button's
     // padding, with `field-sizing` tracking its own value.
     const jump = target.querySelector('input')!
-    expect(jump.getAttribute('style') ?? '').not.toContain('width')
+    // No inline width declaration; the `--input-*` metric vars are allowed.
+    expect(jump.getAttribute('style') ?? '').not.toMatch(/(^|;)\s*width:/)
     expect(jump.className).toContain('min-w-[var(--pg-btn)]')
     expect(jump.className).toContain('px-[var(--pg-pad-x)]')
     expect(jump.className).toContain('[@supports(field-sizing:content)]:field-sizing-content')

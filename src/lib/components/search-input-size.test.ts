@@ -87,3 +87,46 @@ describe('SearchInput text alignment', () => {
     expect(target.querySelector('input')!.className).toContain('text-end')
   })
 })
+
+describe('SearchInput native form props', () => {
+  it('forwards id, name, disabled, required, and readonly', async () => {
+    instance = mount(SearchInput, {
+      target,
+      props: {
+        value: '',
+        ariaLabel: 'Search',
+        id: 'site-search',
+        name: 'q',
+        disabled: true,
+        required: true,
+        readonly: true,
+      },
+    })
+    flushSync()
+    const input = target.querySelector('input')!
+    expect(input.id).toBe('site-search')
+    expect(input.name).toBe('q')
+    expect(input.disabled).toBe(true)
+    expect(input.required).toBe(true)
+    expect(input.readOnly).toBe(true)
+  })
+})
+
+describe('SearchInput class hooks', () => {
+  it('appends className after an inputClass override and keeps the search gutter', async () => {
+    instance = mount(SearchInput, {
+      target,
+      props: {
+        value: '',
+        ariaLabel: 'Search',
+        inputClass: 'custom-input',
+        className: 'text-cyan-200',
+      },
+    })
+    flushSync()
+    const className = target.querySelector('input')!.className
+    expect(className).toContain('custom-input')
+    expect(className).toContain('pl-[var(--search-pad-left)]')
+    expect(className).toContain('text-cyan-200')
+  })
+})

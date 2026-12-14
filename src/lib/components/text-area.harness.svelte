@@ -10,6 +10,10 @@
     rows?: number
     disabled?: boolean
     readonly?: boolean
+    required?: boolean
+    id?: string
+    name?: string
+    inputClass?: string
     ratios?: TextAreaRatioOverrides
     variant?: 'bordered' | 'embedded'
     className?: string
@@ -28,6 +32,10 @@
     rows,
     disabled,
     readonly,
+    required,
+    id,
+    name,
+    inputClass,
     ratios,
     variant,
     className,
@@ -47,6 +55,10 @@
   {rows}
   {disabled}
   {readonly}
+  {required}
+  {id}
+  {name}
+  {inputClass}
   {ratios}
   {variant}
   {className}

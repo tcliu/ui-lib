@@ -28,10 +28,6 @@
 
   interface Props extends ClearableProps {
     value: string
-    // Baseline the clear affordance compares against (empty when unset): the
-    // cross hides while `value` matches it, and the fallback clear writes it
-    // back. A provided `onClear` still owns the clear.
-    defaultValue?: string
     ariaLabel: string
     placeholder?: string
     size?: SizeInput
@@ -43,6 +39,8 @@
     disabled?: boolean
     readonly?: boolean
     id?: string
+    name?: string
+    required?: boolean
     rows?: number
     inputRef?: HTMLTextAreaElement | null
     // Replaces the whole textarea class string (the override owns the metrics).
@@ -76,6 +74,8 @@
     disabled = false,
     readonly = false,
     id,
+    name,
+    required = false,
     rows = 3,
     inputRef = $bindable(null),
     inputClass,
@@ -172,7 +172,9 @@
   <textarea
     bind:this={inputRef}
     {id}
+    {name}
     bind:value
+    {required}
     rows={safeRows}
     {placeholder}
     {disabled}

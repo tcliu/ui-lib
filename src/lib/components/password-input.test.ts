@@ -38,7 +38,7 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-function remount(props: { value: string }): void {
+function remount(props: { value: string; variant?: 'bordered' | 'embedded' }): void {
   instance = mount(PasswordInput, { target, props })
   flushSync()
 }
@@ -67,6 +67,12 @@ function clickToggle(label: string): HTMLButtonElement {
 }
 
 describe('PasswordInput visibility toggle', () => {
+  it('drops the bordered chrome for the embedded variant', () => {
+    remount({ value: 'secret', variant: 'embedded' })
+    expect(inputEl().className).toContain('bg-transparent')
+    expect(inputEl().className).not.toContain('border-slate-700')
+  })
+
   it('keeps focus and the caret where they were when switching to plain text', () => {
     remount({ value: 'secret' })
     const input = inputEl()
@@ -115,5 +121,39 @@ describe('PasswordInput text alignment', () => {
     instance = mount(PasswordInput, { target, props: { value: 'secret', textAlign: 'end' } })
     flushSync()
     expect(inputEl().className).toContain('text-end')
+  })
+})
+
+describe('PasswordInput accessible name', () => {
+  it('forwards ariaLabel to the field', () => {
+    instance = mount(PasswordInput, { target, props: { value: 'secret', ariaLabel: 'Password' } })
+    flushSync()
+    expect(inputEl().getAttribute('aria-label')).toBe('Password')
+  })
+})
+
+describe('PasswordInput readonly', () => {
+  it('forwards readonly to the field', () => {
+    instance = mount(PasswordInput, {
+      target,
+      props: { value: 'secret', readonly: true },
+    })
+    flushSync()
+    expect(inputEl().readOnly).toBe(true)
+  })
+})
+
+describe('PasswordInput class hooks', () => {
+  it('appends className after an inputClass override and keeps the toggle gutter', () => {
+    instance = mount(PasswordInput, {
+      target,
+      props: { value: 'secret', inputClass: 'custom-input', className: 'text-cyan-200' },
+    })
+    flushSync()
+    const className = inputEl().className
+    expect(className).toContain('custom-input')
+    expect(className).toContain('pr-[calc(var(--pwd-box)+var(--pwd-inset)*2)]')
+    expect(className).toContain('text-cyan-200')
+    expect(className).not.toContain('border-slate-700')
   })
 })

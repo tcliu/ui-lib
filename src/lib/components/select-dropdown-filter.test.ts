@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushSync, mount, unmount } from 'svelte'
+import SelectDropdown from './SelectDropdown.svelte'
 import Harness from './select-dropdown-filter.harness.svelte'
 
 let target: HTMLDivElement
@@ -68,6 +69,115 @@ function activeOption(): string | null {
   if (!id) return null
   return document.getElementById(id)?.textContent?.trim() ?? null
 }
+
+describe('SelectDropdown filter naming', () => {
+  it('names and hints the filter from the shared search labels when ariaLabel is omitted', () => {
+    instance = mount(SelectDropdown, {
+      target,
+      props: {
+        options: [{ value: 'one', label: 'One' }],
+        activeValue: '',
+        filterable: true,
+        onSelect: () => {},
+      },
+    })
+    flushSync()
+    expect(filterInput().getAttribute('aria-label')).toBe('Search')
+    expect(filterInput().getAttribute('placeholder')).toBe('Search...')
+  })
+
+  it('prefers filterLabel over the trigger ariaLabel', () => {
+    instance = mount(SelectDropdown, {
+      target,
+      props: {
+        options: [{ value: 'one', label: 'One' }],
+        activeValue: '',
+        filterable: true,
+        ariaLabel: 'Size',
+        filterLabel: 'Filter sizes',
+        onSelect: () => {},
+      },
+    })
+    flushSync()
+    expect(filterInput().getAttribute('aria-label')).toBe('Filter sizes')
+  })
+
+  it('falls back to the trigger ariaLabel when filterLabel is unset', () => {
+    instance = mount(SelectDropdown, {
+      target,
+      props: {
+        options: [{ value: 'one', label: 'One' }],
+        activeValue: '',
+        filterable: true,
+        ariaLabel: 'Size',
+        onSelect: () => {},
+      },
+    })
+    flushSync()
+    expect(filterInput().getAttribute('aria-label')).toBe('Size')
+  })
+
+  it('uses the filter-specific label and placeholder when set', () => {
+    instance = mount(SelectDropdown, {
+      target,
+      props: {
+        options: [{ value: 'one', label: 'One' }],
+        activeValue: '',
+        filterable: true,
+        filterLabel: 'Filter sizes',
+        filterPlaceholder: 'Type a size',
+        onSelect: () => {},
+      },
+    })
+    flushSync()
+    expect(filterInput().getAttribute('aria-label')).toBe('Filter sizes')
+    expect(filterInput().getAttribute('placeholder')).toBe('Type a size')
+  })
+})
+
+describe('SelectDropdown disabled while open', () => {
+  it('closes the panel and refuses a pick', () => {
+    openPanel()
+    expect(optionLabels()).toHaveLength(3)
+    ;(instance as unknown as { setDisabled: (next: boolean) => void }).setDisabled(true)
+    flushSync()
+    expect(document.querySelector('[role=listbox]')).toBeNull()
+  })
+})
+
+describe('SelectDropdown empty label', () => {
+  it('labels an empty list with the shared default when emptyLabel is omitted', () => {
+    instance = mount(SelectDropdown, {
+      target,
+      props: { options: [], activeValue: '', ariaLabel: 'Pick', onSelect: () => {} },
+    })
+    flushSync()
+    target.querySelector<HTMLButtonElement>('button[role=combobox]')!.click()
+    flushSync()
+    expect(document.querySelector('[role=listbox]')?.textContent).toContain('No options')
+  })
+})
+
+describe('SelectDropdown disabled', () => {
+  it('does not open from a disabled trigger', () => {
+    instance = mount(SelectDropdown, {
+      target,
+      props: {
+        options: [{ value: 'one', label: 'One' }],
+        activeValue: '',
+        ariaLabel: 'Pick',
+        disabled: true,
+        onSelect: () => {},
+      },
+    })
+    flushSync()
+    const trigger = target.querySelector<HTMLButtonElement>('button[role=combobox]')!
+    expect(trigger.disabled).toBe(true)
+    trigger.click()
+    flushSync()
+    expect(document.querySelector('[role=listbox]')).toBeNull()
+  })
+})
 
 describe('SelectDropdown option highlight', () => {
   it('paints the active option instantly so held-key repeat does not lag', () => {

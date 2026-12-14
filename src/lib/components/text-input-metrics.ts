@@ -25,6 +25,12 @@ export type ClearRatios = typeof CLEAR_RATIOS
 // follows `padX` (so a padding change carries the cross instead of shifting it
 // by a constant).
 export const TEXT_INPUT_RATIOS = {
+  // The field's default box width at one size step: 11.1375 × the size dimension
+  // (178.2px at md) is about 18% under the native 20-character input, so a
+  // bordered field reads compactly in a form column and `fullWidth` is the
+  // opt-in to the whole row. `inputClass`/`inputStyle` and `embedded` hand
+  // sizing back to the caller.
+  width: 11.1375,
   ...FIELD_RATIOS,
   ...CLEAR_RATIOS,
   trailerGap: 0.375,

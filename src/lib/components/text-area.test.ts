@@ -66,6 +66,13 @@ describe('TextArea', () => {
     expect(area.readOnly).toBe(true)
   })
 
+  it('forwards id, name, and required', () => {
+    const area = render({ id: 'notes', name: 'notes', required: true })
+    expect(area.id).toBe('notes')
+    expect(area.name).toBe('notes')
+    expect(area.required).toBe(true)
+  })
+
   it('merges a partial ratios override over the shared metrics', () => {
     const area = render({ ratios: { font: 0.5, padX: 0.75 } })
     const style = area.getAttribute('style') ?? ''

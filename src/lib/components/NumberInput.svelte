@@ -5,6 +5,10 @@
   // object tunes the whole control.
   export const NUMBER_INPUT_RATIOS = {
     ...TEXT_INPUT_RATIOS,
+    // The stepper column needs a narrower box than the plain text field: keep
+    // a compact 10 × size (160px at md) while the shared text-field width sits
+    // at 11.1375.
+    width: 10,
     stepperIcon: 0.6,
     stepperGutter: 1.25,
     stepperRadius: 0.375,
@@ -19,41 +23,33 @@
   import ChevronUpIcon from '#lib/icons/ChevronUpIcon.svelte'
   import ChevronDownIcon from '#lib/icons/ChevronDownIcon.svelte'
   import TextInput from './TextInput.svelte'
-  import type { TextAlign } from './TextInput.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
-  import type { SizeInput } from '#lib/size-scale.js'
   import { fieldOverrides, type TextInputRatioOverrides } from './text-input-metrics'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
   import type { ClearableProps } from './clearable-props'
+  import type { FieldChromeProps, TextEntryProps } from './field-props'
   import { createNumberInputSlider } from './use-number-input-slider.svelte'
   const i18n = getI18nContext()
 
-  interface Props extends ClearableProps {
-    value: string
-    // Baseline the clear affordance compares against; forwarded to TextInput,
-    // whose fallback clear writes it back.
-    defaultValue?: string
+  interface Props extends ClearableProps, FieldChromeProps<NumberInputRatioOverrides>, TextEntryProps {
     min?: number
     max?: number
     step?: number
-    placeholder?: string
     disabled?: boolean
+    // Replaces the whole input class string (the override owns the metrics).
+    inputClass?: string
+    // Extra classes appended after the base (or the inputClass override).
     className?: string
-    // Text alignment of the value and placeholder; `start`/`end` follow the
-    // writing direction.
-    textAlign?: TextAlign
+    // Bindable native input element.
+    inputRef?: HTMLInputElement | null
+    // Native input plumbing, forwarded to the shared text field.
+    name?: string
+    required?: boolean
+    readonly?: boolean
     // Renders the stepper buttons. Hiding them leaves the box untouched — the
     // bordered field keeps its chrome and metrics — so a stepless field is
     // `showControls={false}` plus whatever outline the caller wants.
     showControls?: boolean
-    // Who owns the field's box: `bordered` (default) keeps the shared chrome
-    // and metrics regardless of the steppers; `embedded` drops the chrome so
-    // the caller's `className` owns the border, background, padding, and text
-    // rules (Pagination's page cell).
-    variant?: 'bordered' | 'embedded'
-    // Forwarded to TextInput: drop the bordered field's border and focus border
-    // while keeping its surface, metrics, and text rules.
-    hideOutline?: boolean
     // Caret placement on focus and click: the default keeps the browser's caret
     // at the clicked position; this puts it after the last character, for a
     // field whose whole value is replaced by typing (a page jump). A drag-select
@@ -64,10 +60,6 @@
     inputStyle?: string
     id?: string
     ariaLabel: string
-    size?: SizeInput
-    // Partial override of the field and stepper metric ratios; omitted keys keep
-    // the shared defaults.
-    ratios?: NumberInputRatioOverrides
     incrementLabel?: string
     decrementLabel?: string
     // Renders a range slider under the box for scrubbing a long numeric
@@ -97,11 +89,17 @@
     step = 1,
     placeholder,
     disabled = false,
+    inputClass,
     className = '',
+    inputRef = $bindable(null),
+    name,
+    required = false,
+    readonly = false,
     textAlign,
     showControls = true,
     variant = 'bordered',
     hideOutline = false,
+    fullWidth = false,
     caretAtEnd = false,
     inputStyle,
     id,
@@ -129,17 +127,28 @@
   // right-aligned value sits slightly closer to the steppers than a
   // left-aligned value sits to the border.
   const STEPPER_GAP_SHARE = 0.75
+  // Embedded hands the box to the caller, so the default width applies to the
+  // bordered field only; `fullWidth` is the opt-out either way.
+  const embedded = $derived(variant === 'embedded')
   const numMetrics = $derived(
     dimensionMetrics(size, {
       icon: resolvedRatios.stepperIcon,
       padRight: resolvedRatios.stepperGutter,
+      width: resolvedRatios.width,
       gap: resolvedRatios.padX * STEPPER_GAP_SHARE,
       radius: resolvedRatios.stepperRadius,
       sliderHeight: resolvedRatios.sliderHeight,
       sliderGap: resolvedRatios.sliderGap,
     }),
   )
-  const numStyle = $derived(sizeVarStyle('num', numMetrics))
+  // A bordered field keeps its compact default box; `max-width` lets a narrow
+  // cell (the props table's Value column at its floor) shrink it instead of
+  // painting into the next column. `fullWidth` hands the width back to the row,
+  // and a caller replacing the input metrics/sizing owns it.
+  const defaultWidth = $derived(!embedded && !fullWidth && !inputClass && !inputStyle)
+  const numStyle = $derived(
+    `${sizeVarStyle('num', numMetrics)}${defaultWidth ? ';width:var(--num-width);max-width:100%' : ''}`,
+  )
   const fieldRatios: TextInputRatioOverrides = $derived(fieldOverrides(resolvedRatios))
 
   // A trailing stepper column is overlaid on the input's right gutter, so the
@@ -148,7 +157,6 @@
   // following interpolation it was never emitted, and the digits rendered
   // under the steppers.
   const STEPPER_GUTTER_CLASS = 'pr-[var(--num-pad-right)]'
-  const embedded = $derived(variant === 'embedded')
   const framedClass = $derived(
     [showControls ? STEPPER_GUTTER_CLASS : '', className].filter(Boolean).join(' '),
   )
@@ -184,7 +192,6 @@
       : undefined,
   )
 
-  let inputEl = $state<HTMLInputElement | null>(null)
   let pointerFocused = false
   let focused = false
   let wheelDelta = 0
@@ -218,7 +225,7 @@
   }
 
   export function focus() {
-    inputEl?.focus()
+    inputRef?.focus()
   }
 
   function handleFocus(event: FocusEvent) {
@@ -323,6 +330,7 @@
   }
 
   function handleInput(event: Event) {
+    if (readonly) return
     const input = event.target as HTMLInputElement
     let newValue = input.value.replace(/[^0-9.-]/g, '')
 
@@ -347,6 +355,10 @@
   function handleBlur(event: FocusEvent) {
     focused = false
     wheelDelta = 0
+    if (readonly) {
+      onblur?.(event)
+      return
+    }
     const input = event.target as HTMLInputElement
     const text = input.value
     const numValue = parseValue(text)
@@ -370,7 +382,7 @@
   }
 
   function adjust(direction: 1 | -1, multiplier = 1) {
-    if (disabled) {
+    if (disabled || readonly) {
       return
     }
     const current = parseValue(value)
@@ -385,19 +397,19 @@
     next = snapToStep(next)
     const nextStr = formatValue(next, value)
     value = nextStr
-    if (inputEl) {
-      inputEl.value = nextStr
-      inputEl.dispatchEvent(new Event('input', { bubbles: true }))
-      inputEl.focus()
+    if (inputRef) {
+      inputRef.value = nextStr
+      inputRef.dispatchEvent(new Event('input', { bubbles: true }))
+      inputRef.focus()
     }
   }
 
   function handleKeydown(event: KeyboardEvent) {
     const multiplier = stepMultiplier(event)
-    if (event.key === 'ArrowUp') {
+    if (!readonly && event.key === 'ArrowUp') {
       event.preventDefault()
       adjust(1, multiplier)
-    } else if (event.key === 'ArrowDown') {
+    } else if (!readonly && event.key === 'ArrowDown') {
       event.preventDefault()
       adjust(-1, multiplier)
     }
@@ -405,7 +417,7 @@
   }
 
   function handleWheel(event: WheelEvent) {
-    if (!focused || disabled) return
+    if (!focused || disabled || readonly) return
     // Pinch-zoom arrives as a ctrl-modified wheel; leave it to the browser.
     if (event.ctrlKey) return
     // Browsers report a shifted wheel as a horizontal delta, so read the axis
@@ -426,11 +438,12 @@
   // Commit a slider value through the text field so a caller's `oninput` sees
   // it; the native range re-renders from the bound value in the same pass.
   function writeSliderValue(next: number) {
+    if (readonly) return
     const text = formatValue(next, value)
     value = text
-    if (inputEl) {
-      inputEl.value = text
-      inputEl.dispatchEvent(new Event('input', { bubbles: true }))
+    if (inputRef) {
+      inputRef.value = text
+      inputRef.dispatchEvent(new Event('input', { bubbles: true }))
     }
   }
 
@@ -473,7 +486,7 @@
       type="button"
       onclick={event => adjust(1, stepMultiplier(event))}
       onpointerdown={event => event.preventDefault()}
-      disabled={disabled || isAtMax}
+      disabled={disabled || readonly || isAtMax}
       tabindex="-1"
       aria-label={resolvedIncrementLabel}
       class="flex min-h-0 flex-1 items-center justify-center border-b border-slate-700 bg-slate-900 text-slate-400 transition outline-none hover:text-cyan-300 focus:text-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-inset disabled:opacity-40 motion-reduce:transition-none">
@@ -483,7 +496,7 @@
       type="button"
       onclick={event => adjust(-1, stepMultiplier(event))}
       onpointerdown={event => event.preventDefault()}
-      disabled={disabled || isAtMin}
+      disabled={disabled || readonly || isAtMin}
       tabindex="-1"
       aria-label={resolvedDecrementLabel}
       class="flex min-h-0 flex-1 items-center justify-center bg-slate-900 text-slate-400 transition outline-none hover:text-cyan-300 focus:text-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-inset disabled:opacity-40 motion-reduce:transition-none">
@@ -492,24 +505,29 @@
   </div>
 {/snippet}
 
-<div onwheel={handleWheel} class="group {embedded ? 'flex flex-none items-stretch' : ''}" style={numStyle}>
+<div onwheel={handleWheel} class="group {embedded ? 'flex flex-none items-stretch' : ''}{fullWidth ? ' w-full min-w-0' : ''}" style={numStyle}>
   <div class={slider ? 'flex flex-col gap-[var(--num-slider-gap)]' : 'contents'}>
     <TextInput
-      bind:inputRef={inputEl}
+      bind:inputRef
       {id}
       type="text"
       inputmode={inputType}
       {placeholder}
       {disabled}
+      {readonly}
+      {name}
+      {required}
       {ariaLabel}
       {size}
       ratios={fieldRatios}
       inputStyle={resolvedInputStyle}
       {hideOutline}
+      {fullWidth}
       bind:value
       {defaultValue}
       {variant}
       {textAlign}
+      {inputClass}
       className={embedded ? bareClass : framedClass}
       trailing={showControls ? steppers : undefined}
       {clearable}
@@ -544,7 +562,7 @@
         max={sliderState.bounds.max}
         {step}
         value={sliderState.thumb}
-        {disabled}
+        disabled={disabled || readonly}
         oninput={sliderState.onInput}
         onpointerdown={sliderState.freeze}
         onfocus={sliderState.freeze}

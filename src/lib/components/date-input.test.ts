@@ -51,19 +51,43 @@ describe('DateInput', () => {
     // The field is exactly as wide as its text plus its own padding and the
     // calendar gutter, so no slack opens between the value and the affordance.
     expect(field().style.width).toBe(
-      'calc(10ch + var(--input-pad-x) + var(--pick-pad-x) + var(--pick-icon) + var(--pick-gap) + 2px)',
+      'calc(9.2ch + var(--input-pad-x) + var(--pick-pad-x) + var(--pick-icon) + var(--pick-icon-gap) + 2px)',
     )
     expect(field().style.minWidth).toBe('')
     unmount(instance)
     instance = mount(DateInput, { target, props: { value: '', time: true } })
     flushSync()
-    expect(field().style.width).toContain('calc(19ch')
+    expect(field().style.width).toContain('calc(16.7ch')
     unmount(instance)
     // A custom prompt names the field; it never widens it past the text.
     instance = mount(DateInput, { target, props: { value: '', placeholder: 'Choose a start date' } })
     flushSync()
     expect(field().getAttribute('placeholder')).toBe('Choose a start date')
-    expect(field().style.width).toContain('calc(10ch')
+    expect(field().style.width).toContain('calc(9.2ch')
+  })
+
+  it('appends className after an inputClass override and keeps the calendar gutter', () => {
+    instance = mount(DateInput, {
+      target,
+      props: { value: '', inputClass: 'custom-input', className: 'text-cyan-200' },
+    })
+    flushSync()
+    expect(field().className).toContain('custom-input')
+    expect(field().className).toContain(
+      'pr-[calc(var(--pick-pad-x)+var(--pick-icon)+var(--pick-icon-gap))]',
+    )
+    expect(field().className).toContain('text-cyan-200')
+    expect(field().className).not.toContain('border-slate-700')
+  })
+
+  it('names the single field from ariaLabel while keeping the visible prompt', () => {
+    instance = mount(DateInput, {
+      target,
+      props: { value: '', placeholder: 'Start date', ariaLabel: 'Project start' },
+    })
+    flushSync()
+    expect(field().getAttribute('aria-label')).toBe('Project start')
+    expect(field().getAttribute('placeholder')).toBe('Start date')
   })
 
   it('carries a stepped time segment into the next unit and rolls the date', () => {

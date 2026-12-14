@@ -16,35 +16,28 @@
 <script lang="ts">
   import SearchIcon from '#lib/icons/SearchIcon.svelte'
   import TextInput from './TextInput.svelte'
-  import type { TextAlign } from './TextInput.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
-  import type { SizeInput } from '#lib/size-scale.js'
   import { fieldOverrides, type TextInputRatioOverrides } from './text-input-metrics'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
   import type { ClearableProps } from './clearable-props'
+  import type { FieldChromeProps, TextEntryProps } from './field-props'
 
   const i18n = getI18nContext()
 
-  interface Props extends ClearableProps {
-    value: string
-    // Baseline the clear affordance compares against; forwarded to TextInput,
-    // whose fallback clear writes it back.
-    defaultValue?: string
+  interface Props extends ClearableProps, FieldChromeProps<SearchInputRatioOverrides>, TextEntryProps {
     ariaLabel: string
-    placeholder?: string
-    size?: SizeInput
-    // Partial override of the field and search-icon metric ratios; omitted keys
-    // keep the shared defaults.
-    ratios?: SearchInputRatioOverrides
     wrapperClass?: string
+    // Replaces the whole input class string (the override owns the metrics).
     inputClass?: string
-    // Text alignment of the value and placeholder; `start`/`end` follow the
-    // writing direction.
-    textAlign?: TextAlign
-    // Forwarded to TextInput: drop the field's border and focus border while
-    // keeping its surface, metrics, and text rules.
-    hideOutline?: boolean
+    // Extra classes appended after the base (or the inputClass override).
+    className?: string
     inputRef?: HTMLInputElement | null
+    // Native input plumbing, forwarded to the shared text field.
+    id?: string
+    name?: string
+    disabled?: boolean
+    required?: boolean
+    readonly?: boolean
     // SearchInput owns no trailing adornment, so `clearPlacement` `auto` stays
     // inside.
     oninput?: (event: Event) => void
@@ -62,8 +55,16 @@
     ratios,
     wrapperClass = '',
     inputClass,
+    className = '',
+    id,
+    name,
+    disabled = false,
+    required = false,
+    readonly = false,
     textAlign,
     hideOutline = false,
+    variant = 'bordered',
+    fullWidth = false,
     inputRef = $bindable(null),
     clearable = false,
     clearLabel,
@@ -90,21 +91,34 @@
   const fieldRatios: TextInputRatioOverrides = $derived(fieldOverrides(resolvedRatios))
 
   const resolvedPlaceholder = $derived(placeholder ?? i18n.t('search.placeholder'))
+  // `type="search"` makes WebKit paint its own cancel glyph. The shared clear
+  // cross is the only clear affordance, so a standalone literal hides the
+  // native `::-webkit-search-*` pseudo-elements; a listener otherwise sees two
+  // crosses with `clearable`.
+  const HIDE_NATIVE_CANCEL =
+    '[&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden'
 </script>
 
-<div class={wrapperClass}>
+<div class="{wrapperClass}{fullWidth ? ' w-full min-w-0' : ''}">
   <TextInput
+    {fullWidth}
     bind:value
     bind:inputRef
     type="search"
     {ariaLabel}
     placeholder={resolvedPlaceholder}
+    {id}
+    {name}
+    {disabled}
+    {required}
+    {readonly}
     {size}
     ratios={fieldRatios}
     {inputClass}
     {hideOutline}
+    {variant}
     {textAlign}
-    className="pl-[var(--search-pad-left)]"
+    className={`${HIDE_NATIVE_CANCEL} pl-[var(--search-pad-left)]${className ? ` ${className}` : ''}`}
     wrapperStyle={style}
     {defaultValue}
     {clearable}

@@ -28,6 +28,17 @@ export const INPUT_CHROME_NO_OUTLINE = INPUT_SURFACE
 // field, so the caller adds them.
 export const INPUT_EMBEDDED = 'bg-transparent outline-none'
 
+// The value and placeholder alignment of a text field; the logical ends follow
+// the writing direction, so a right-to-left locale mirrors automatically.
+// Literal utilities so the class scanner emits them.
+export type TextAlign = 'start' | 'center' | 'end'
+
+export const TEXT_ALIGN_CLASS: Record<TextAlign, string> = {
+  start: 'text-start',
+  center: 'text-center',
+  end: 'text-end',
+}
+
 // The text and vertical box metrics every text-like box shares: font, line, and
 // vertical padding. A box that draws its own asymmetric horizontal inset (a
 // select trigger reserving a chevron gutter) composes this with its own

@@ -461,11 +461,12 @@ describe('FieldTable', () => {
         { name: 'qty', type: 'number?', defaultValue: '0', editorDefaultValue: '0', note: 'Count.', editor: 'number', value, onChange: () => {}, clearable: true, toggle: { enabled: false, onToggle: () => {} } },
       ])
       const eye = table.querySelector('button[aria-label="Apply qty"]') as HTMLButtonElement
-      // The editor fills the remaining row width in both states, so the
-      // input keeps the same width empty and filled.
+      // The editor keeps its own compact default width in both states, so the
+      // input width is stable and the eye follows the field.
       const shift = eye.parentElement?.parentElement as HTMLElement
-      const editorWrap = shift.previousElementSibling as HTMLElement
-      expect(editorWrap.className).toContain('flex-1')
+      const editor = shift.previousElementSibling as HTMLElement
+      expect(editor.className).toContain('group')
+      expect(editor.getAttribute('style')).toContain('width: var(--num-width)')
       if (value === '0') {
         // Paint-only shift over the reserved slot: the eye sits against the
         // input while its layout footprint (and the input width) never moves.

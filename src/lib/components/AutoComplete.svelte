@@ -33,10 +33,8 @@
   import { useListboxSelectionSync } from '#lib/actions/use-listbox-selection-sync.svelte.js'
   import { createComboboxEntry } from '#lib/actions/combobox-entry.js'
   import { normalizeOptions, type NormalizedOption } from '#lib/actions/option-index.js'
-  import type { SizeInput } from '#lib/size-scale.js'
   import type { DropdownPanelProps } from '#lib/dropdown-chrome.js'
   import TextInput from './TextInput.svelte'
-  import type { TextAlign } from './TextInput.svelte'
   import ListboxPanel from './ListboxPanel.svelte'
   import { DEFAULT_PANEL_CLASS, SELECT_BOX_UTILITIES, OPTION_BASE } from './select-dropdown-styles'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
@@ -44,14 +42,13 @@
   import { useSelectFilter } from './use-select-filter.svelte'
   import type { SelectOption } from './SelectDropdown.svelte'
   import type { ClearableProps } from './clearable-props'
+  import type { FieldChromeProps, TextEntryProps } from './field-props'
 
-  interface Props extends DropdownPanelProps, ClearableProps {
-    // The live input text (bindable). Free-typed text persists; picking an
-    // option writes that option's label here.
-    value: string
-    // Baseline the clear affordance compares against; forwarded to TextInput,
-    // whose fallback clear writes it back.
-    defaultValue?: string
+  // `value` (from `TextEntryProps`) is the live input text: free-typed text
+  // persists, and picking an option writes that option's label. `textAlign`
+  // aligns the value; `align` (from `DropdownPanelProps`) anchors the option
+  // panel.
+  interface Props extends DropdownPanelProps, ClearableProps, FieldChromeProps<AutoCompleteRatioOverrides>, TextEntryProps {
     options: SelectOption[]
     // Called with the chosen option's `value` when an option is picked (a
     // notification, not the source of truth — `value` stays the display text).
@@ -61,24 +58,17 @@
     // is the notification a controlled caller (a column filter, a remote query)
     // reacts to without binding.
     onInput?: (value: string) => void
-    ariaLabel?: string
-    placeholder?: string
-    size?: SizeInput
-    // Partial override of the field and panel metric ratios (font, radius,
-    // paddings, the clear affordance, the outside row's gap, and the panel's
-    // min-width, gap, and icon slot); omitted keys keep the shared defaults.
-    ratios?: AutoCompleteRatioOverrides
     inputRef?: HTMLInputElement | null
+    // Native input id, so an external `<label for>` can name the combobox when
+    // `ariaLabel` is omitted.
+    id?: string
+    name?: string
+    required?: boolean
+    // Replaces the whole input class string (the override owns the metrics).
+    inputClass?: string
+    // Extra classes appended after the base (or the inputClass override).
+    className?: string
     disabled?: boolean
-    // Chrome variant forwarded to the shared text field: `bordered` (default)
-    // or `embedded` for a field inside another surface.
-    variant?: 'bordered' | 'embedded'
-    // Drop the bordered field's outline while keeping its surface, metrics,
-    // and text rules.
-    hideOutline?: boolean
-    // Text alignment of the value and placeholder; `start`/`end` follow the
-    // writing direction. Distinct from `align`, which anchors the option panel.
-    textAlign?: TextAlign
   }
 
   let {
@@ -92,6 +82,11 @@
     size = 'md',
     ratios,
     inputRef = $bindable(null),
+    id,
+    name,
+    required = false,
+    inputClass,
+    className = '',
     disabled = false,
     clearable = false,
     clearLabel,
@@ -102,11 +97,12 @@
     panelClass,
     variant = 'bordered',
     hideOutline = false,
+    fullWidth = false,
     textAlign,
   }: Props = $props()
 
-  let id = $props.id()
-  const panelId = `${id}-panel`
+  let baseId = $props.id()
+  const panelId = `${baseId}-panel`
 
   // Normalize once per options array so every row and the filter read one shape.
   const normalizedOptions = $derived(normalizeOptions(options))
@@ -285,10 +281,13 @@
   })
 </script>
 
-<div class="relative" bind:this={containerRef} onfocusout={listbox.handleFocusOut}>
+<div class="relative{fullWidth ? ' w-full min-w-0' : ''}" bind:this={containerRef} onfocusout={listbox.handleFocusOut}>
   <TextInput
     bind:value
     bind:inputRef
+    {id}
+    {name}
+    {required}
     {disabled}
     {placeholder}
     {ariaLabel}
@@ -296,7 +295,10 @@
     ratios={fieldRatios}
     {variant}
     {hideOutline}
+    {fullWidth}
     {textAlign}
+    {inputClass}
+    {className}
     {defaultValue}
     {clearable}
     {clearLabel}

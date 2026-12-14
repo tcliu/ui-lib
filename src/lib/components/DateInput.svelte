@@ -8,7 +8,7 @@
   // its two days: one end hands the focus to the empty one, and the pair keeps
   // its days in order.
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
-  import type { SizeInput } from '#lib/size-scale.js'
+  import type { FieldChromeProps } from './field-props'
   import DateField from './DateField.svelte'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
   import {
@@ -26,7 +26,7 @@
 
   const i18n = getI18nContext()
 
-  interface Props {
+  interface Props extends FieldChromeProps<PickerRatioOverrides> {
     // Render a from/to pair of independent fields instead of one field.
     range?: boolean
     // Edit a date-time: every field's panel gains an hour/minute row and the
@@ -40,26 +40,23 @@
     to?: string
     onFrom?: (value: string) => void
     onTo?: (value: string) => void
-    size?: SizeInput
-    // Partial override of the field gutter and calendar ratios (font, paddings,
-    // icon, gaps, panel width/padding, navigation and cell sizes); omitted keys
-    // keep the shared defaults. The field text follows the same font and
-    // paddings, and the line box follows `font`.
-    ratios?: PickerRatioOverrides
-    // Single-mode prompt and accessible name (defaults to the shared "Select
-    // date" / "Select date and time" message); a range pair names each field
-    // after its own end instead.
+    // Single-mode visible prompt (defaults to the shared "Select date" /
+    // "Select date and time" message); a range pair names each field after its
+    // own end instead.
     placeholder?: string
+    // Accessible name for the single field; defaults to the prompt. A range
+    // pair names each end after its own end instead.
+    ariaLabel?: string
+    // Replaces each field's whole input class string.
+    inputClass?: string
+    // Extra classes appended after each field's input base.
+    className?: string
+    // Bindable native input: the single field, or the range's `from` end.
+    inputRef?: HTMLInputElement | null
     // Display pattern, and the pattern typed text is parsed against; defaults to
     // a date, or a date-time when `time` is set.
     format?: string
     theme?: DateInputTheme
-    // Chrome variant forwarded to each field: `bordered` (default) or
-    // `embedded` for a picker inside another surface.
-    variant?: 'bordered' | 'embedded'
-    // Drop the bordered field's outline while keeping its surface, metrics,
-    // and text rules.
-    hideOutline?: boolean
     // Close the panel after a day pick; defaults to closing, except when a
     // field edits a time, where the pick only starts the entry.
     closeOnSelect?: boolean
@@ -80,10 +77,15 @@
     size = 'md',
     ratios,
     placeholder,
+    ariaLabel,
     format,
     theme = {},
     variant = 'bordered',
     hideOutline = false,
+    fullWidth = false,
+    inputClass,
+    className,
+    inputRef = $bindable(null),
     closeOnSelect,
     highlightRange = false,
   }: Props = $props()
@@ -156,13 +158,15 @@
 </script>
 
 <!-- The root carries the `--pick-*` set the fields' gutters and their portalled
-     panels read; each field is a flex item, so a single field fills the row. -->
-<div class="flex items-center gap-[var(--pick-gap)]" style={inputStyle}>
+     panels read; each field is a flex item, so `fullWidth` hands the row and
+     the fields' widths to the container. -->
+<div class="flex items-center gap-[var(--pick-gap)]{fullWidth ? ' w-full min-w-0' : ''}" style={inputStyle}>
   {#if range}
     <!-- Each end is its own field with its own calendar; the pair hands the
          focus to the empty end as soon as the other one is filled. -->
     <DateField
       bind:this={fromField}
+      bind:inputRef
       value={from}
       onChange={commitFrom}
       {size}
@@ -174,6 +178,9 @@
       {theme}
       {variant}
       {hideOutline}
+      {fullWidth}
+      {inputClass}
+      {className}
       closeOnSelect={closeOnPick}
       sibling={fromSibling}
       highlight={span} />
@@ -191,11 +198,15 @@
       {theme}
       {variant}
       {hideOutline}
+      {fullWidth}
+      {inputClass}
+      {className}
       closeOnSelect={closeOnPick}
       sibling={toSibling}
       highlight={span} />
   {:else}
     <DateField
+      bind:inputRef
       value={value}
       onChange={onChange}
       {size}
@@ -203,10 +214,14 @@
       format={displayFormat}
       {time}
       label={message}
+      {ariaLabel}
       actionLabel={calendarLabel}
       {theme}
       {variant}
       {hideOutline}
+      {fullWidth}
+      {inputClass}
+      {className}
       closeOnSelect={closeOnPick} />
   {/if}
 </div>

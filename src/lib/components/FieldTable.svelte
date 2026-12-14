@@ -427,16 +427,14 @@
     {/if}
   {:else if field.editor === 'number'}
     {#if field.toggle}
-      <!-- The number editor fills the remaining row width, so its outside
-        clear slot (reserved even while empty) keeps the input the same width
-        whether the cross shows or not. While the slot is empty the eye shifts
-        over it with a `transform` — paint-only, so the layout (and the input
-        width) never moves — sitting against the input instead of hanging at
-        the cell edge; while a clear button shows, the eye stays after it. -->
+      <!-- The number editor keeps its own compact default width, so the eye
+        follows it instead of hanging at the cell edge. Its outside clear slot
+        is reserved inside the field even while empty, keeping the input the
+        same width whether the cross shows or not; while the slot is empty the
+        eye shifts over it with a `transform` — paint-only, so the layout (and
+        the input width) never moves. -->
       <div class="flex items-center" style={`gap:${fieldMetrics.gap}px`}>
-        <div class="min-w-0 flex-1">
-          {@render numberEditor(field)}
-        </div>
+        {@render numberEditor(field)}
         <span style={numberSlotEmpty(field) ? `transform:translateX(-${numberEyePull()}px)` : undefined}>
           {@render applyEye(field)}
         </span>

@@ -64,21 +64,21 @@
   import { resolveClearMetrics, withLine } from './text-input-metrics'
   import type { ClearableProps } from './clearable-props'
 
-  interface Props extends ClearableProps {
+  interface Props extends ClearableProps<string[]> {
     value?: string[]
-    // Baseline the clear affordance compares against (element-wise, in
-    // order): the cross hides while `value` matches it (empty when unset),
-    // and the fallback clear writes it back. A provided `onClear` still owns
-    // the clear.
-    defaultValue?: string[]
     options?: string[]
     onChange?: (next: string[]) => void
     // Called with the current draft on every keystroke, so a caller can supply
     // externally filtered (e.g. async) `options`.
     onQueryChange?: (query: string) => void
+    // Accessible name for the entry; the placeholder stays a hint, and an
+    // external `<label for={id}>` may name it instead.
+    ariaLabel?: string
     placeholder?: string
     disabled?: boolean
     id?: string
+    // Bindable native input element.
+    inputRef?: HTMLInputElement | null
     size?: SizeInput
     // Partial override of the container's metric ratios (font, both paddings,
     // gap, the inner input's vertical padding and caret-line width, and the
@@ -110,9 +110,11 @@
     options = [],
     onChange,
     onQueryChange,
+    ariaLabel,
     placeholder = '',
     disabled = false,
     id,
+    inputRef = $bindable(null),
     size = 'md',
     ratios,
     chipClass,
@@ -195,7 +197,6 @@
   let draft = $state('')
   let open = $state(false)
   let navigated = false
-  let inputRef = $state<HTMLInputElement | null>(null)
   let containerRef = $state<HTMLDivElement | null>(null)
   let panelRef = $state<HTMLDivElement | null>(null)
   // Suggestion elements by index, registered by the shared panel so the
@@ -291,9 +292,10 @@
   // hides.
   const showClear = $derived(clearable && !tagsEqual(value ?? [], defaultValue ?? []) && !disabled)
   const resolvedClearLabel = $derived(clearLabel ?? i18n.t('common.clear'))
-  // Every combobox needs a name: the placeholder when the caller sets one,
-  // otherwise the localized suggestions label (never an empty string).
-  const resolvedAriaLabel = $derived(placeholder || i18n.t('tagInput.suggestions'))
+  // Every combobox needs a name: the caller's `ariaLabel`, otherwise the
+  // localized suggestions label (never an empty string). The placeholder is a
+  // hint and never becomes the name.
+  const resolvedAriaLabel = $derived(ariaLabel || i18n.t('tagInput.suggestions'))
   // The hint describes an empty field. Once tags occupy the row the entry has
   // only the remainder to type in, where the hint would clip mid-word and read
   // as content, so it drops while keeping the combobox's accessible name.

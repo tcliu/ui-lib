@@ -17,40 +17,30 @@
   import type { HTMLInputAttributes } from 'svelte/elements'
   import Button from './Button.svelte'
   import TextInput from './TextInput.svelte'
-  import type { TextAlign } from './TextInput.svelte'
   import EyeIcon from '#lib/icons/EyeIcon.svelte'
   import EyeSlashIcon from '#lib/icons/EyeSlashIcon.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
-  import type { SizeInput } from '#lib/size-scale.js'
   import { fieldOverrides, type TextInputRatioOverrides } from './text-input-metrics'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
   import type { ClearableProps } from './clearable-props'
+  import type { FieldChromeProps, TextEntryProps } from './field-props'
   const i18n = getI18nContext()
 
-  interface Props extends ClearableProps {
-    value: string
-    // Baseline the clear affordance compares against; forwarded to TextInput,
-    // whose fallback clear writes it back.
-    defaultValue?: string
+  interface Props extends ClearableProps, FieldChromeProps<PasswordInputRatioOverrides>, TextEntryProps {
     id?: string
     name?: string
-    placeholder?: string
     autocomplete?: HTMLInputAttributes['autocomplete']
     disabled?: boolean
     required?: boolean
+    readonly?: boolean
     showLabel?: string
     hideLabel?: string
-    size?: SizeInput
-    // Partial override of the field and toggle metric ratios; omitted keys keep
-    // the shared defaults.
-    ratios?: PasswordInputRatioOverrides
+    // Replaces the whole input class string (the override owns the metrics).
+    inputClass?: string
+    // Extra classes appended after the base (or the inputClass override).
     className?: string
-    // Text alignment of the value and placeholder; `start`/`end` follow the
-    // writing direction.
-    textAlign?: TextAlign
-    // Forwarded to TextInput: drop the field's border and focus border while
-    // keeping its surface, metrics, and text rules.
-    hideOutline?: boolean
+    // Bindable native input element.
+    inputRef?: HTMLInputElement | null
     // The visibility toggle owns the field's right edge, so `clearPlacement`
     // `auto` renders the clear outside the input.
     oninput?: (event: Event) => void
@@ -59,23 +49,29 @@
   let {
     value = $bindable(),
     defaultValue,
+    ariaLabel,
     id,
     name,
     placeholder,
     autocomplete = 'current-password',
     disabled = false,
     required = false,
+    readonly = false,
     showLabel,
     hideLabel,
     size = 'md',
     ratios,
+    inputClass,
     className = '',
     textAlign,
     hideOutline = false,
+    variant = 'bordered',
+    fullWidth = false,
     clearable = false,
     clearLabel,
     clearPlacement = 'auto',
     onClear,
+    inputRef = $bindable(null),
     oninput,
   }: Props = $props()
 
@@ -103,9 +99,8 @@
   const resolvedHideLabel = $derived(hideLabel ?? i18n.t('password.hide'))
 
   let visible = $state(false)
-  let input = $state<HTMLInputElement | null>(null)
   export function focus() {
-    input?.focus()
+    inputRef?.focus()
   }
 
   function toggleVisibility() {
@@ -113,13 +108,13 @@
     // caret (or selected range) before the switch and put it back once the DOM
     // has updated: revealing the value must not move the user's place. The
     // toggle's `preventFocusSteal` keeps the field focused through the click.
-    const selectionStart = input?.selectionStart
-    const selectionEnd = input?.selectionEnd
-    const selectionDirection = input?.selectionDirection
+    const selectionStart = inputRef?.selectionStart
+    const selectionEnd = inputRef?.selectionEnd
+    const selectionDirection = inputRef?.selectionDirection
     visible = !visible
     requestAnimationFrame(() => {
-      if (!input || selectionStart == null || selectionEnd == null) return
-      input.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined)
+      if (!inputRef || selectionStart == null || selectionEnd == null) return
+      inputRef.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined)
     })
   }
 </script>
@@ -134,17 +129,21 @@
 
 <TextInput
   bind:value
-  bind:inputRef={input}
+  bind:inputRef
   {id}
   {name}
+  {ariaLabel}
   {placeholder}
   {autocomplete}
   {disabled}
   {required}
+  {readonly}
   {size}
   ratios={fieldRatios}
   type={visible ? 'text' : 'password'}
   {hideOutline}
+  {variant}
+  {fullWidth}
   {textAlign}
   {oninput}
   {defaultValue}
@@ -152,6 +151,7 @@
   {clearLabel}
   {clearPlacement}
   {onClear}
+  {inputClass}
   className={[TOGGLE_GUTTER_CLASS, className].filter(Boolean).join(' ')}
   wrapperStyle={pwdStyle}>
   {#snippet trailing()}

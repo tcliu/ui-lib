@@ -14,7 +14,7 @@
   import ChevronDownIcon from '#lib/icons/ChevronDownIcon.svelte'
   import CloseIcon from '#lib/icons/CloseIcon.svelte'
   import { PHONE_SHEET_MAX, type DropdownPanelProps } from '#lib/dropdown-chrome.js'
-  import { ICON_RATIO, type SizeInput } from '#lib/size-scale.js'
+  import { ICON_RATIO } from '#lib/size-scale.js'
   import {
     DEFAULT_PANEL_CLASS,
     SELECT_BOX_UTILITIES,
@@ -30,6 +30,7 @@
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
   import { withLine } from './text-input-metrics'
   import type { ClearableProps } from './clearable-props'
+  import type { FieldChromeProps } from './field-props'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
 
   const i18n = getI18nContext()
@@ -39,24 +40,27 @@
   // display as `two`.
   export type SelectOption = string | { value: string; label?: string }
 
-  interface Props extends DropdownPanelProps, Omit<ClearableProps, 'clearPlacement'> {
+  // The clear baseline is the committed option value, not its label.
+  interface Props extends DropdownPanelProps, Omit<ClearableProps, 'clearPlacement'>, FieldChromeProps<SelectRatioOverrides> {
     // Overrides the derived trigger label (the committed option's label, or
     // the raw value when it matches nothing). Omit it and the trigger tracks
     // the value on its own.
     buttonLabel?: string
-    // Baseline the clear affordance compares against: the cross hides while
-    // `activeValue` matches it (empty when unset), and the fallback clear
-    // writes it back. A provided `onClear` still owns the clear.
-    defaultValue?: string
     options: SelectOption[]
     activeValue?: string
     ariaLabel?: string
+    // Disables the trigger and its filter; the panel cannot open and the clear
+    // action is unavailable.
+    disabled?: boolean
     filterable?: boolean
+    // Accessible name and placeholder for the filterable trigger's input; each
+    // falls back to the shared search labels.
+    filterLabel?: string
+    filterPlaceholder?: string
     // Lets Enter commit the typed text via `onSelect` when it matches no
     // option. Only applies to the filterable input; off by default so
     // existing callers are unchanged.
     allowCustomValue?: boolean
-    size?: SizeInput
     // A sheet title opts into the phone bottom-sheet presentation; omitted, the
     // list keeps its anchored popover at every width.
     phoneSheetTitle?: string
@@ -64,19 +68,13 @@
     // shared phone breakpoint; a surface whose app switches to its mobile layout
     // at a wider breakpoint passes that width so the sheet and the layout agree.
     phoneSheetMax?: string
-    // Partial override of the trigger's metric ratios (font, both paddings, the
-    // chevron's own gutter, min-width, gap, and icon slot); omitted keys keep
-    // the shared defaults. The line box follows `font`.
-    ratios?: SelectRatioOverrides
-    // Chrome variant: `bordered` (default) is the shared trigger box;
-    // `embedded` drops the border, surface, and focus styles for a trigger
-    // inside another surface.
-    variant?: 'bordered' | 'embedded'
-    // Drop the bordered trigger's outline (border, hover tint, focus border)
-    // while keeping its surface, metrics, and text rules.
-    hideOutline?: boolean
     onSelect: (value: string) => void
+    // A class override for the trigger box; `fullWidth` appends `w-full`
+    // after it, so a conflicting width utility in the override is resolved by
+    // stylesheet order.
     buttonClass?: string
+    // A class override for the filterable box; `fullWidth` appends `w-full`
+    // there too.
     controlClass?: string
     optionClass?: string
     emptyLabel?: string
@@ -100,9 +98,12 @@
     options,
     activeValue = '',
     ariaLabel,
+    disabled = false,
     align = 'left',
     autoPlace = true,
     filterable = false,
+    filterLabel,
+    filterPlaceholder,
     allowCustomValue = false,
     onSelect,
     size = 'md',
@@ -111,6 +112,7 @@
     ratios,
     variant = 'bordered',
     hideOutline = false,
+    fullWidth = false,
     buttonClass,
     controlClass,
     optionClass,
@@ -132,6 +134,15 @@
   // Trigger label: an explicit override wins; otherwise the committed option's
   // label, falling back to the raw value when it matches nothing.
   const resolvedButtonLabel = $derived(buttonLabel ?? optionLabel(options, activeValue))
+
+  // The filterable trigger's input names itself from its own label first, then
+  // the trigger's `ariaLabel`, then the shared search label; a placeholder is a
+  // hint, so it never becomes the accessible name.
+  const resolvedFilterLabel = $derived(filterLabel ?? ariaLabel ?? i18n.t('search.label'))
+  const resolvedFilterPlaceholder = $derived(filterPlaceholder ?? i18n.t('search.placeholder'))
+  // The empty row's text: unlike a bare listener, the select labels an empty
+  // list by default like the chip menu does.
+  const resolvedEmptyLabel = $derived(emptyLabel ?? i18n.t('dropdown.noOptions'))
 
   // Every metric is a fixed ratio of the size dimension, so each keeps a
   // constant metric:dimension ratio across the range; the icon slot is the
@@ -202,14 +213,26 @@
   const outlined = $derived(variant === 'bordered' && !hideOutline)
 
   const resolvedButtonClass = $derived(
-    buttonClass ??
-      `${triggerBoxClass} ${outlined ? 'focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-cyan-500' : ''}`.trim(),
+    [
+      buttonClass ??
+        `${triggerBoxClass} ${outlined ? 'focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-cyan-500' : ''}`.trim(),
+      fullWidth ? 'w-full' : '',
+      disabled ? 'opacity-40 cursor-not-allowed' : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
   )
 
   const resolvedButtonStyle = $derived(buttonClass ? undefined : style)
 
   const resolvedControlClass = $derived(
-    controlClass ?? `${triggerBoxClass} ${outlined ? 'focus-within:border-cyan-500' : ''}`.trim(),
+    [
+      controlClass ?? `${triggerBoxClass} ${outlined ? 'focus-within:border-cyan-500' : ''}`.trim(),
+      fullWidth ? 'w-full' : '',
+      disabled ? 'opacity-40 cursor-not-allowed' : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
   )
 
   const resolvedControlStyle = $derived(controlClass ? undefined : style)
@@ -317,6 +340,12 @@
     }
   })
 
+  // A disabled select is non-interactive: an open panel closes so its rows
+  // cannot be picked after the control turns disabled.
+  $effect(() => {
+    if (disabled && open) close()
+  })
+
   function close() {
     open = false
   }
@@ -330,6 +359,7 @@
   }
 
   function toggle() {
+    if (disabled && !open) return
     if (open) {
       close()
     } else {
@@ -338,6 +368,7 @@
   }
 
   function openPanel() {
+    if (disabled) return
     // Restore the query the user typed before selecting so reopening shows the
     // same filtered list; a pristine open (no query) shows every option.
     if (filterable && filterDirty) {
@@ -378,6 +409,7 @@
   })
 
   function handleControlFocus() {
+    if (disabled) return
     inputFocused = true
     caret.placeCaretAtEnd()
     if (suppressOpenOnFocus) {
@@ -388,6 +420,7 @@
   }
 
   function handleControlClick(event: MouseEvent) {
+    if (disabled) return
     if (!open) {
       openPanel()
     }
@@ -413,6 +446,7 @@
   // filters live. After Enter confirms a value the input keeps focus, so no
   // focus (or click) event fires to open it again.
   function handleControlInput() {
+    if (disabled) return
     filterDirty = true
     activeQuery = inputRef?.value ?? filterText
     if (!open) {
@@ -436,6 +470,7 @@
   // instead of dropping it to the body. A provided handler owns the clear;
   // otherwise the default value is selected.
   function handleClear() {
+    if (disabled) return
     close()
     if (onClear) {
       onClear()
@@ -468,6 +503,7 @@
   }
 
   async function select(value: string) {
+    if (disabled) return
     const selectedOption = normalizedOptions.find(option => option.value === value)
     onSelect(value)
     if (filterable && selectedOption) {
@@ -484,6 +520,7 @@
   // option. The input keeps showing the committed text (as `select` does with
   // a confirmed label), so reopening filters by it instead of reverting.
   async function commitCustomValue(text: string): Promise<void> {
+    if (disabled) return
     onSelect(text)
     if (filterable) {
       filterText = text
@@ -505,6 +542,11 @@
   // One keydown entry, dispatched by concern: type-ahead, range selection,
   // modified-key passthrough, listbox navigation, Escape, then Enter/commit.
   function handleControlKeydown(event: KeyboardEvent) {
+    if (disabled) {
+      // A panel opened before the control was disabled still closes on Escape.
+      if (event.key === 'Escape') blurControl()
+      return
+    }
     if (handleTypeahead(event)) {
       return
     }
@@ -636,7 +678,7 @@
 </script>
 
 <div
-  class="relative"
+  class="relative{fullWidth ? ' w-full min-w-0' : ''}"
   bind:this={containerRef}
   data-escape-capture={open ? '' : null}
   onfocusout={listbox.handleFocusOut}>
@@ -658,8 +700,10 @@
           bind:inputRef
           bind:value={filterText}
           {size}
+          {disabled}
           role="combobox"
-          {ariaLabel}
+          ariaLabel={resolvedFilterLabel}
+          placeholder={resolvedFilterPlaceholder}
           aria-autocomplete="list"
           aria-expanded={open}
           aria-controls={open ? panelId : undefined}
@@ -681,6 +725,7 @@
       <button
         type="button"
         bind:this={controlRef}
+        {disabled}
         role="combobox"
         aria-label={ariaLabel}
         aria-haspopup="listbox"
@@ -709,7 +754,7 @@
       after the trigger; its gap is a ratio of the size. The clear affordance's
       icon box rides the trimmed affordance size, so it scales with the
       control. -->
-    <span class="inline-flex items-center" style={`gap:${selectMetrics.gap}px`}>
+    <span class={fullWidth ? 'flex w-full min-w-0 items-center' : 'inline-flex items-center'} style={`gap:${selectMetrics.gap}px`}>
       {@render triggerControl()}
       {#if showClear}
         <Button
@@ -717,6 +762,7 @@
           size={affordanceSize}
           icon={closeIcon}
           ariaLabel={resolvedClearLabel}
+          {disabled}
           preventFocusSteal
           onClick={handleClear} />
       {/if}
@@ -738,7 +784,7 @@
         if (listbox.selection.peek() !== index) listbox.selection.set(index)
       }}
       {setOptionEl}
-      {emptyLabel}
+      emptyLabel={resolvedEmptyLabel}
       emptyRowClass={resolvedEmptyRowClass}
       emptyRowStyle={resolvedEmptyRowStyle}
       activeClass="bg-slate-800 text-cyan-200"
@@ -787,7 +833,7 @@
         getOpen={() => open}
         {align}
         {autoPlace}
-        {emptyLabel}
+        emptyLabel={resolvedEmptyLabel}
         emptyRowClass={resolvedEmptyRowClass}
         emptyRowStyle={resolvedEmptyRowStyle}
         activeClass="bg-slate-800 text-cyan-200"

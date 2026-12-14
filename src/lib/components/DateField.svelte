@@ -15,7 +15,7 @@
   import CaretRightIcon from '#lib/icons/CaretRightIcon.svelte'
   import CloseIcon from '#lib/icons/CloseIcon.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
-  import type { SizeInput } from '#lib/size-scale.js'
+  import type { FieldChromeProps } from './field-props'
   import Button from './Button.svelte'
   import NumberInput from './NumberInput.svelte'
   import TextInput from './TextInput.svelte'
@@ -40,31 +40,30 @@
 
   const i18n = getI18nContext()
 
-  interface Props {
+  interface Props extends FieldChromeProps<PickerRatioOverrides> {
     value?: string
     onChange?: (value: string) => void
-    size?: SizeInput
-    // Partial override of the picker ratios, forwarded by `DateInput`; the
-    // field text follows the same font and paddings.
-    ratios?: PickerRatioOverrides
     // Display pattern, and the pattern the typed text is parsed against
     // (`DateInput` resolves the default from `time` and passes it here).
     format: string
     // Edit a date-time: the panel gains an hour/minute row and the value is
     // serialized as `${date}T${HH:mm:ss}`.
     time?: boolean
-    // Person-facing name of this field ("Select date", "From"), used to label
-    // it and as its default placeholder.
+    // Person-facing name of this field ("Select date", "From"), used as its
+    // visible prompt and default placeholder.
     label: string
+    // Accessible name; defaults to `label`, so a caller can show one prompt and
+    // announce another.
+    ariaLabel?: string
+    // Replaces the whole input class string (the override owns the metrics).
+    inputClass?: string
+    // Extra classes appended after the base (or the inputClass override).
+    className?: string
+    // Bindable native input element.
+    inputRef?: HTMLInputElement | null
     // Accessible name for the calendar affordance inside the field.
     actionLabel: string
     theme?: DateInputTheme
-    // Chrome variant forwarded to the shared text field: `bordered` (default)
-    // or `embedded` for a field inside another surface.
-    variant?: 'bordered' | 'embedded'
-    // Drop the bordered field's outline while keeping its surface, metrics,
-    // and text rules.
-    hideOutline?: boolean
     // Keep the panel open after a pick, so the time can be set.
     closeOnSelect?: boolean
     // The pair's other end (a range field): the day it holds and the action
@@ -84,10 +83,15 @@
     format,
     time = false,
     label,
+    ariaLabel,
     actionLabel,
     theme = {},
     variant = 'bordered',
     hideOutline = false,
+    fullWidth = false,
+    inputClass,
+    className = '',
+    inputRef = $bindable(null),
     closeOnSelect = true,
     sibling,
     highlight,
@@ -123,7 +127,6 @@
   let open = $state(false)
   let containerRef = $state<HTMLDivElement | null>(null)
   let panelRef = $state<HTMLDivElement | null>(null)
-  let fieldRef = $state<HTMLInputElement | null>(null)
 
   // The month grid: view cursor, roving focus, day nodes, and the re-anchor
   // rules that keep it on the committed value.
@@ -152,7 +155,8 @@
   // The field's own text (also the panel summary), and its accessible name: the
   // in-field name, plus the committed text once there is one.
   const fieldText = $derived(committedText || label)
-  const fieldAriaLabel = $derived(committedText ? `${label}: ${committedText}` : label)
+  const fieldLabel = $derived(ariaLabel ?? label)
+  const fieldAriaLabel = $derived(committedText ? `${fieldLabel}: ${committedText}` : fieldLabel)
   const panelAriaLabel = $derived(i18n.t('date.calendar'))
   const clearLabel = $derived(i18n.t('date.clear'))
   // The footer's clear cross rides a trimmed share of the icon slot (the share
@@ -161,10 +165,11 @@
   const clearIconSize = $derived(metrics.icon * 0.8)
   // The field hugs its own text rather than growing to fill the row: the
   // pattern's width in `ch` (of the input's own font) plus the chrome the input
-  // actually carries — its own horizontal padding and the calendar gutter — so
-  // the value sits close to the affordance instead of leaving slack beside it.
+  // actually carries — its own horizontal padding, the calendar icon, and the
+  // wider value→icon gap — so the value sits close to the affordance with
+  // breathing room instead of pressing against the icon.
   const fieldWidth = $derived(
-    `calc(${patternWidth(format)}ch + var(--input-pad-x) + var(--pick-pad-x) + var(--pick-icon) + var(--pick-gap) + 2px)`,
+    `calc(${patternWidth(format)}ch + var(--input-pad-x) + var(--pick-pad-x) + var(--pick-icon) + var(--pick-icon-gap) + 2px)`,
   )
 
   const isSelected = (day: string) => day === (field.previewDay || single)
@@ -182,7 +187,7 @@
     open = false
     // A draft is not a value: dropping the preview restores the value's highlight.
     field.previewDay = ''
-    if (restoreFocus) void tick().then(() => fieldRef?.focus())
+    if (restoreFocus) void tick().then(() => inputRef?.focus())
   }
 
   function openPanel() {
@@ -203,7 +208,7 @@
     open = true
     // The panel is rendered after the flush; the focus stays in the field, so
     // the user can keep typing into it.
-    void tick().then(() => fieldRef?.focus())
+    void tick().then(() => inputRef?.focus())
   }
 
   // Commit a value. A field that is filled while the pair's other end is still
@@ -280,14 +285,15 @@
   </span>
 {/snippet}
 
-<div class="relative" bind:this={containerRef} onfocusout={handleFocusOut}>
+<div class="relative{fullWidth ? ' w-full min-w-0' : ''}" bind:this={containerRef} onfocusout={handleFocusOut}>
   <!-- The field is the shared text field (its own `--input-*` chrome), with the
        calendar icon inside it and its text validated against `format` on
        commit. `DateInput` supplies the `--pick-*` set this gutter reads, and the
-       field hugs the pattern's own text.
+       field hugs the pattern's own text unless `fullWidth` hands its width to
+       the container.
   -->
   <TextInput
-    bind:inputRef={fieldRef}
+    bind:inputRef
     bind:value={field.draft}
     ariaLabel={fieldAriaLabel}
     aria-haspopup="dialog"
@@ -298,8 +304,13 @@
     ratios={fieldRatios}
     {variant}
     {hideOutline}
-    inputStyle="width:{fieldWidth}"
-    className="pr-[calc(var(--pick-pad-x)+var(--pick-icon)+var(--pick-gap))]"
+    {fullWidth}
+    inputStyle={fullWidth ? 'width:100%' : `width:${fieldWidth}`}
+    {inputClass}
+    className={[
+      'pr-[calc(var(--pick-pad-x)+var(--pick-icon)+var(--pick-icon-gap))]',
+      className,
+    ].filter(Boolean).join(' ')}
     trailing={calendarButton}
     oninput={field.onFieldInput}
     onblur={field.commitFieldText}
@@ -314,7 +325,7 @@
       role="dialog"
       aria-label={panelAriaLabel}
       use:positionPanel={() => ({
-        getTrigger: () => fieldRef,
+        getTrigger: () => inputRef,
         getOpen: () => open,
         align: 'left',
         autoPlace: true,

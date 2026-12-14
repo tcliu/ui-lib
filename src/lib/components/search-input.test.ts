@@ -48,6 +48,12 @@ describe('SearchInput', () => {
     expect(input().getAttribute('aria-label')).toBe('Search items')
   })
 
+  it('drops the bordered chrome for the embedded variant', () => {
+    render({ variant: 'embedded' })
+    expect(input().className).toContain('bg-transparent')
+    expect(input().className).not.toContain('border-slate-700')
+  })
+
   it('forwards typing through the field', () => {
     const oninput = vi.fn()
     render({ oninput })
@@ -57,6 +63,14 @@ describe('SearchInput', () => {
     flushSync()
     expect(oninput).toHaveBeenCalledOnce()
     expect(input().value).toBe('invoice')
+  })
+
+  it('hides the browser native search cancel glyph', () => {
+    render()
+    // WebKit paints its own cancel button on `type="search"`; the shared clear
+    // cross must be the only one `clearable` shows.
+    expect(input().className).toContain('[&::-webkit-search-cancel-button]:hidden')
+    expect(input().className).toContain('[&::-webkit-search-decoration]:hidden')
   })
 
   it('clears to empty and keeps focus in the field', () => {

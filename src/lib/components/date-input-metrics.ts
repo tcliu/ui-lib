@@ -25,7 +25,8 @@ export interface DateInputTheme {
 // Every metric is a fixed ratio of the size dimension. The panel metrics are
 // calibrated so the default `md` reproduces the original 17rem panel with 32px
 // day cells, and the in-field calendar affordance reuses the panel's own
-// padding, icon box, and gap for its gutter. `radius` is the calendar's corner.
+// padding and icon box for its gutter, with `iconGap` 50% wider than the range
+// separator's `gap`. `radius` is the calendar's corner.
 // The field (the shared `TextInput`) carries its own `--input-*` set; the field
 // gutter and the panel both read this set from the `DateInput` root, so one
 // `--pick-*` set serves them.
@@ -35,6 +36,9 @@ export const PICKER_RATIOS = {
   padX: INPUT_RATIOS.padX,
   padY: INPUT_RATIOS.padY,
   gap: 0.5,
+  // The value→calendar affordance gap is 50% wider than the range separator's
+  // gap, so the value keeps breathing room beside the icon.
+  iconGap: 0.75,
   icon: 0.875,
   panelWidth: 17,
   panelRadius: 0.5,

@@ -1,19 +1,13 @@
 <script module lang="ts">
-  export type TextAlign = 'start' | 'center' | 'end'
-
-  // Literal utilities so the class scanner emits them. Logical values follow
-  // the writing direction, so a right-to-left locale mirrors automatically.
-  export const TEXT_ALIGN_CLASS: Record<TextAlign, string> = {
-    start: 'text-start',
-    center: 'text-center',
-    end: 'text-end',
-  }
+  // The align contract lives beside the shared field chrome; keep the
+  // component-path exports for existing consumers.
+  export type { TextAlign } from './input-chrome'
+  export { TEXT_ALIGN_CLASS } from './input-chrome'
 </script>
 
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { HTMLInputAttributes } from 'svelte/elements'
-  import type { SizeInput } from '#lib/size-scale.js'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import CloseIcon from '#lib/icons/CloseIcon.svelte'
   import Button from './Button.svelte'
@@ -24,6 +18,7 @@
     INPUT_CHROME_NO_OUTLINE,
     INPUT_EMBEDDED,
     INPUT_METRIC_CLASS,
+    TEXT_ALIGN_CLASS,
   } from './input-chrome'
   import {
     TEXT_INPUT_RATIOS,
@@ -32,51 +27,34 @@
     type TextInputRatioOverrides,
   } from './text-input-metrics'
   import type { ClearableProps } from './clearable-props'
+  import type { FieldChromeProps, TextEntryProps } from './field-props'
 
   const i18n = getI18nContext()
 
   // A native input passthrough (type, role, aria-*, event handlers, …) plus the
-  // sizing/decorating hooks below. `value`, `class`, `style`, `size`, the
-  // `aria-label` shorthand, and `children` are owned by this component.
+  // shared field/text-entry groups and the decorating hooks below. `value`,
+  // `placeholder`, and `ariaLabel` come from `TextEntryProps`, the chrome and
+  // sizing from `FieldChromeProps`, and `class`, `style`, the `aria-label`
+  // shorthand, and `children` are owned here.
   interface Props
-    extends Omit<HTMLInputAttributes, 'value' | 'class' | 'style' | 'size' | 'aria-label' | 'children'>,
-      ClearableProps {
-    value: string
-    // Baseline the clear affordance compares against: the cross hides while
-    // `value` matches it (empty when unset), and the fallback clear writes it
-    // back. A provided `onClear` still owns the clear.
-    defaultValue?: string
-    ariaLabel?: string
-    size?: SizeInput
-    // Partial override of the field's metric ratios (font, radius, both
-    // paddings, the clear affordance's box and gutter, and the trailer gap).
-    // Omitted keys keep the shared defaults; the line box follows `font` and
-    // the clear cross's inset follows `padX` rather than sitting beside them as
-    // separate ratios.
-    ratios?: TextInputRatioOverrides
+    extends Omit<HTMLInputAttributes, 'value' | 'defaultValue' | 'placeholder' | 'class' | 'style' | 'size' | 'aria-label' | 'children'>,
+      ClearableProps,
+      FieldChromeProps<TextInputRatioOverrides>,
+      TextEntryProps {
     inputRef?: HTMLInputElement | null
     // Inline style appended after the size-metric custom properties, for
     // callers that size the field themselves (runtime widths must not be
     // utilities).
     inputStyle?: string
-    // Replaces the whole input class string (the override owns the metrics).
+    // Replaces the whole input class string (the override owns the metrics);
+    // `textAlign` and `fullWidth` still append their classes after it — a
+    // conflicting width utility in the override is resolved by stylesheet
+    // order, and an inline `inputStyle` width wins outright.
     inputClass?: string
-    // Chrome variant: `bordered` (default) is the shared chrome; `embedded` is
-    // the chrome-less base for a field inside another surface (the container
-    // owns the border, the background, and the focus ring), for a field that
-    // supplies its own text rules.
-    variant?: 'bordered' | 'embedded'
-    // Drop the bordered chrome's outline — its border and focus border — while
-    // keeping the surface, metrics, and text rules, for a field that sits in a
-    // caller-owned row without drawing a second box.
-    hideOutline?: boolean
     // Extra classes appended after the base (or the inputClass override): gutter
     // offsets such as clearing a leading icon or a trailing adornment, and — for
     // an embedded field — the text rules and metrics it owns.
     className?: string
-    // Text alignment of the value and placeholder. `start`/`end` follow the
-    // writing direction; unset keeps the browser default.
-    textAlign?: TextAlign
     // Adds a copy button beside the field.
     copyable?: boolean
     // Adornment blocks rendered inside the field frame, before and after the
@@ -107,6 +85,7 @@
     inputClass,
     variant = 'bordered',
     hideOutline = false,
+    fullWidth = false,
     className = '',
     textAlign,
     copyable = false,
@@ -123,7 +102,8 @@
 
   const resolvedRatios = $derived({ ...TEXT_INPUT_RATIOS, ...ratios })
   // The field's own text metrics (no clear/trailer keys leak into `--input-*`);
-  // the line box derives from the font through the shared helper.
+  // the line box derives from the font through the shared helper, and the
+  // default box width rides the size axis with them.
   const metrics = $derived(
     dimensionMetrics(
       size,
@@ -132,6 +112,7 @@
         radius: resolvedRatios.radius,
         padX: resolvedRatios.padX,
         padY: resolvedRatios.padY,
+        width: resolvedRatios.width,
       }),
     ),
   )
@@ -175,9 +156,24 @@
   // and filled (no reflow when the first character is typed). It rides an inline
   // override rather than a `pr-*` class, so it wins over the base or the
   // `inputClass` padding by cascade, never by class order.
+  const hasAdornment = $derived(Boolean(leading || trailing))
+  // The bordered field's compact default box. A caller that replaces the input
+  // metrics or sizes the field itself owns the width, and `fullWidth` hands it
+  // to the row; an embedded field is sized by its container's caller. The width
+  // is a runtime metric, so it rides inline on whichever element is the field's
+  // box — the trailer row when a cross/trailer follows, the frame when an
+  // adornment renders one, else the input — and is capped by its cell.
+  const embedded = $derived(variant === 'embedded')
+  const defaultWidth = $derived(!embedded && !fullWidth && !inputClass && !inputStyle)
+  const boxWidthStyle = $derived(
+    defaultWidth
+      ? `width:${dimensionMetrics(size, { width: resolvedRatios.width }).width}px;max-width:100%`
+      : '',
+  )
   const resolvedStyle = $derived(
     [
       style,
+      defaultWidth && !hasAdornment && !insideField && !showTrailerRow ? boxWidthStyle : '',
       inputStyle,
       // `--input-clear-offset` (set by a composite's wrapperStyle) shifts the
       // text clear of an overlay that owns the field's right edge.
@@ -196,14 +192,18 @@
   )
 
   const resolvedClass = $derived(
-    `${inputClass ?? baseClass}${className ? ` ${className}` : ''}${textAlign ? ` ${TEXT_ALIGN_CLASS[textAlign]}` : ''}`,
+    `${inputClass ?? baseClass}${className ? ` ${className}` : ''}${textAlign ? ` ${TEXT_ALIGN_CLASS[textAlign]}` : ''}${fullWidth ? ' w-full min-w-0' : ''}`,
   )
 
   // The frame carries the caller's adornment metrics plus the clear metrics, so
-  // the input's gutter and the inside button both inherit them.
-  const frameStyle = $derived([wrapperStyle, insideField ? clearStyle : ''].filter(Boolean).join(';'))
-
-  const hasAdornment = $derived(Boolean(leading || trailing))
+  // the input's gutter and the inside button both inherit them. The default
+  // width rides the frame only when no trailer row already owns the box; the
+  // caller's `wrapperStyle` comes last so it can still resize the field.
+  const frameStyle = $derived(
+    [defaultWidth && !showTrailerRow ? boxWidthStyle : '', wrapperStyle, insideField ? clearStyle : '']
+      .filter(Boolean)
+      .join(';'),
+  )
 
   // A provided handler owns the clear (it may write the bound value itself);
   // otherwise the value is reset to the default. Focus returns to the field
@@ -253,7 +253,10 @@
 
 {#snippet field()}
   {#if hasAdornment || insideField}
-    <div class="relative" style={frameStyle}>
+    <!-- The frame is the field's root whenever an adornment or an inside clear
+      renders it, so it is the flex item a row stretches; `fullWidth` belongs on
+      it, not only on the inner input. -->
+    <div class="relative{fullWidth ? ' w-full min-w-0' : ''}" style={frameStyle}>
       {@render control()}
       {#if leading}{@render leading()}{/if}
       {#if trailing}{@render trailing()}{/if}
@@ -278,17 +281,19 @@
 {#if showTrailerRow}
   <!-- The field already owns its right edge (a `trailing` adornment), so the
       clear and any caller trailer sit after it as siblings, spaced by the
-      size-scaled gap. The row hugs the field (no `w-full`) so that, as a flex
-      item, it keeps the field's own width instead of occupying the whole row;
-      as a block-level flex container it still fills block layouts. The row
+      size-scaled gap. The row hugs the field (no `w-full` of its own) so that,
+      as a flex item, it keeps the field's default width instead of occupying
+      the whole row; as a block-level flex container it still fills block
+      layouts, and `fullWidth` opts into `w-full min-w-0` so the row stretches
+      with the field. The row
       persists whenever a clear or trailer is configured so the input is never
       recreated. The clear slot is reserved even while empty: the spacer takes
       the same box metric the cross button pins itself to (`--clear-box`, and
       its touch floor where the button floors), so the input keeps exactly the
       same width empty and filled. -->
   <span
-    class="flex items-center"
-    style={[`gap:${trailerMetrics.gap}px`, outsideField ? clearStyle : ''].filter(Boolean).join(';')}>
+    class="flex items-center{fullWidth ? ' w-full min-w-0' : ''}"
+    style={[defaultWidth ? boxWidthStyle : '', `gap:${trailerMetrics.gap}px`, outsideField ? clearStyle : ''].filter(Boolean).join(';')}>
     <span class="min-w-0 flex-1">{@render field()}</span>
     {#if clearOutside}{@render clearControl()}
     {:else if outsideField}

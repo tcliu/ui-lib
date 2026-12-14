@@ -22,7 +22,7 @@ export const SELECT_RATIOS = {
   // The chevron's own right gutter (chevron → border), deliberately independent
   // of the text padding: the marker sits closer to the border than the label's
   // `padX` inset, and a padding retune leaves it where it is.
-  chevronGap: 0.4,
+  chevronGap: 0.425,
   // The label→chevron gap. The filterable trigger renders the chevron as the
   // field's trailing adornment, so the input reserves the glyph plus this gap;
   // the button trigger uses the same ratio as its flex gap, keeping both

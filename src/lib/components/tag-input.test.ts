@@ -287,6 +287,26 @@ describe('TagInput keyboard', () => {
   })
 })
 
+describe('TagInput element handle', () => {
+  it('exposes the native input through inputRef', () => {
+    render({ id: 'tags' })
+    expect(document.querySelector('[data-testid=ref-id]')?.textContent).toBe('tags')
+  })
+})
+
+describe('TagInput accessible name', () => {
+  it('uses ariaLabel when set', () => {
+    render({ ariaLabel: 'Tags field' })
+    expect(input().getAttribute('aria-label')).toBe('Tags field')
+  })
+
+  it('falls back to the suggestions label, never the placeholder', () => {
+    render({ placeholder: 'Add a tag' })
+    expect(input().getAttribute('aria-label')).toBe('Tag suggestions')
+    expect(input().getAttribute('placeholder')).toBe('Add a tag')
+  })
+})
+
 describe('TagInput chip colours', () => {
   it('colours different tags differently by default', () => {
     render({ value: ['svelte', 'kit'], options: [] })

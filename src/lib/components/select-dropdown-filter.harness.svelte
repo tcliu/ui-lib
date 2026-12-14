@@ -13,13 +13,19 @@
   ]
 
   let value = $state('two')
+  let disabled = $state(false)
   const buttonLabel = $derived(options.find(option => option.value === value)?.label ?? '')
+
+  export function setDisabled(next: boolean) {
+    disabled = next
+  }
 </script>
 
 <SelectDropdown
   {buttonLabel}
   activeValue={value}
   ariaLabel="test"
+  {disabled}
   filterable
   emptyLabel="No results"
   {options}

@@ -243,13 +243,24 @@ const TOKEN_WIDTH: Record<string, number> = {
 }
 
 // The room a pattern needs, in characters: a token contributes what it prints
-// and every other character its own length. The field reserves this in `ch`, so
-// the text always fits and the width follows a custom `format` — and no wider,
-// so the value sits close to the field's calendar affordance.
+// and every other character its own advance. The field reserves this in `ch`,
+// so the text always fits and the width follows a custom `format` — and no
+// wider, so the value sits close to the field's calendar affordance.
 //
 // A full-width / East-Asian-wide character prints roughly two `ch`, so it must
 // count double; counting it as one under-reserves the field and lets a CJK
-// pattern (e.g. `YYYY年MM月DD日`) scroll under the calendar icon.
+// pattern (e.g. `YYYY年MM月DD日`) scroll under the calendar icon. Separators
+// print narrower than a digit (the `ch` unit), so counting each as a whole `ch`
+// over-reserves a date-time pattern by several columns; the shares below are
+// the separators' advance against the shared UI font's digit width.
+const NARROW_WIDTH: Record<string, number> = {
+  ' ': 0.5,
+  ':': 0.5,
+  '.': 0.5,
+  ',': 0.5,
+  '/': 0.5,
+  '-': 0.6,
+}
 const WIDE_RANGES: [number, number][] = [
   [0x1100, 0x115f], // Hangul Jamo
   [0x2e80, 0xa4cf], // CJK radicals, symbols, and ideographs
@@ -265,7 +276,8 @@ const WIDE_RANGES: [number, number][] = [
 
 function patternCharWidth(char: string): number {
   const code = char.codePointAt(0) ?? 0
-  return WIDE_RANGES.some(([start, end]) => code >= start && code <= end) ? 2 : 1
+  if (WIDE_RANGES.some(([start, end]) => code >= start && code <= end)) return 2
+  return NARROW_WIDTH[char] ?? 1
 }
 
 export function patternWidth(pattern: string): number {

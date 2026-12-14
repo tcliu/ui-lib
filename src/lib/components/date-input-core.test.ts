@@ -127,12 +127,13 @@ describe('date-input-core helpers', () => {
 })
 describe('patternWidth', () => {
   it('measures a pattern by what it prints', () => {
-    expect(patternWidth('YYYY-MM-DD')).toBe(10)
-    expect(patternWidth('YYYY-MM-DD HH:mm')).toBe(16)
-    expect(patternWidth('YYYY-MM-DD HH:mm:ss')).toBe(19)
+    // Separators take their own advance, narrower than a digit's `ch`.
+    expect(patternWidth('YYYY-MM-DD')).toBeCloseTo(9.2)
+    expect(patternWidth('YYYY-MM-DD HH:mm')).toBeCloseTo(14.2)
+    expect(patternWidth('YYYY-MM-DD HH:mm:ss')).toBeCloseTo(16.7)
     // Names take their longest form, and a single-letter token its two digits.
-    expect(patternWidth('D MMMM YYYY')).toBe(17)
-    expect(patternWidth('[on] MMM D, YYYY')).toBe(15)
+    expect(patternWidth('D MMMM YYYY')).toBeCloseTo(16)
+    expect(patternWidth('[on] MMM D, YYYY')).toBeCloseTo(13)
     // Full-width literals take two `ch`, so a CJK pattern reserves their real
     // printed width rather than one column per glyph.
     expect(patternWidth('YYYY年MM月DD日')).toBe(14)

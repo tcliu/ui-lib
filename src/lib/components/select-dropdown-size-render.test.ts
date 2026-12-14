@@ -62,8 +62,8 @@ describe('SelectDropdown numeric size', () => {
     expect(style).toContain('--input-font: 8px')
     expect(style).toContain('--input-pad-x: 12px')
     expect(style).toContain('--sel-min-w: 160px')
-    // The gutter is its own ratio: a padding override leaves it at 0.4 × 16.
-    expect(style).toContain('--sel-chevron-gap: 6.4px')
+    // The gutter is its own ratio: a padding override leaves it at 0.425 × 16.
+    expect(style).toContain('--sel-chevron-gap: 6.8px')
   })
 
   it('publishes the chevron gutter as its own size metric', () => {

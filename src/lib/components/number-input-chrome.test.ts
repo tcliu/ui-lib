@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import NumberInput from './NumberInput.svelte'
+import NumberInput, { NUMBER_INPUT_RATIOS } from './NumberInput.svelte'
 import { numberInputFixture } from './number-input.harness'
 
 const fixture = numberInputFixture()
@@ -9,6 +9,39 @@ describe('NumberInput stepper visibility', () => {
   it('forwards textAlign to the field', async () => {
     await mountComponent(NumberInput, { value: '5', ariaLabel: 'x', textAlign: 'end' })
     expect(fixture.target.querySelector('input')!.className).toContain('text-end')
+  })
+
+  it('forwards name and required', async () => {
+    await mountComponent(NumberInput, { value: '5', ariaLabel: 'x', name: 'qty', required: true })
+    const input = fixture.target.querySelector('input')!
+    expect(input.name).toBe('qty')
+    expect(input.required).toBe(true)
+  })
+
+  it('never steps a read-only field', async () => {
+    await mountComponent(NumberInput, { value: '5', ariaLabel: 'x', readonly: true })
+    const input = fixture.target.querySelector('input')!
+    expect(input.readOnly).toBe(true)
+    const buttons = fixture.target.querySelectorAll('button')
+    expect([...buttons].every(button => button.disabled)).toBe(true)
+    input.focus()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    input.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }))
+    expect(input.value).toBe('5')
+  })
+
+  it('appends className after an inputClass override and keeps the stepper frame', async () => {
+    await mountComponent(NumberInput, {
+      value: '5',
+      ariaLabel: 'x',
+      inputClass: 'custom-input',
+      className: 'text-cyan-200',
+    })
+    const input = fixture.target.querySelector('input')!
+    expect(input.className).toContain('custom-input')
+    expect(input.className).toContain('pr-[var(--num-pad-right)]')
+    expect(input.className).toContain('text-cyan-200')
+    expect(input.className).not.toContain('border-slate-700')
   })
 
   it('hides the steppers without changing the box', async () => {
@@ -111,5 +144,32 @@ describe('NumberInput stepper frame chrome', () => {
     const style = fixture.target.querySelector('input')!.getAttribute('style')!
     expect(style).toContain('padding-right: calc(var(--clear-gutter)')
     expect(style).not.toContain('num-pad-right')
+  })
+})
+
+describe('NumberInput default width', () => {
+  it('keeps a bordered field at its size-scaled default width', async () => {
+    await mountComponent(NumberInput, { value: '5', ariaLabel: 'x' })
+    const root = fixture.target.firstElementChild as HTMLElement
+    expect(root.getAttribute('style')).toContain(`--num-width: ${16 * NUMBER_INPUT_RATIOS.width}px`)
+    expect(root.getAttribute('style')).toContain('width: var(--num-width)')
+    // A narrow Value cell caps the box instead of letting it paint over the
+    // next column.
+    expect(root.getAttribute('style')).toContain('max-width: 100%')
+  })
+
+  it('hands the row the width with fullWidth', async () => {
+    await mountComponent(NumberInput, { value: '5', ariaLabel: 'x', fullWidth: true })
+    const root = fixture.target.firstElementChild as HTMLElement
+    expect(root.className).toContain('w-full')
+    expect(root.className).toContain('min-w-0')
+    expect(root.getAttribute('style')).not.toContain('width:var(--num-width)')
+  })
+
+  it('leaves an embedded box to its caller', async () => {
+    await mountComponent(NumberInput, { value: '5', ariaLabel: 'x', variant: 'embedded' })
+    const root = fixture.target.firstElementChild as HTMLElement
+    expect(root.getAttribute('style')).not.toContain('width:var(--num-width)')
+    expect(root.className).not.toContain('w-full')
   })
 })

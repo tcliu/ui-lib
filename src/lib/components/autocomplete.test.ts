@@ -258,3 +258,35 @@ describe('AutoComplete text alignment', () => {
     expect(combobox().className).toContain('text-end')
   })
 })
+
+describe('AutoComplete class hooks', () => {
+  it('appends className after an inputClass override', () => {
+    instance = mount(AutoComplete, {
+      target,
+      props: {
+        value: '',
+        options: [],
+        ariaLabel: 'Country',
+        inputClass: 'custom-input',
+        className: 'text-cyan-200',
+      },
+    })
+    flushSync()
+    expect(combobox().className).toContain('custom-input')
+    expect(combobox().className).toContain('text-cyan-200')
+    expect(combobox().className).not.toContain('border-slate-700')
+  })
+})
+
+describe('AutoComplete native id', () => {
+  it('forwards id, name, and required to the combobox input', () => {
+    instance = mount(AutoComplete, {
+      target,
+      props: { value: '', options: [], ariaLabel: 'Country', id: 'country', name: 'country', required: true },
+    })
+    flushSync()
+    expect(combobox().id).toBe('country')
+    expect(combobox().name).toBe('country')
+    expect(combobox().required).toBe(true)
+  })
+})

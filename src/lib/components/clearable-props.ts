@@ -1,10 +1,14 @@
 // The one clear-affordance prop group shared by every field/listbox surface
 // that renders the shared clear button, so the surface is declared once instead
-// of copy-pasted per component (see `input-chrome.ts` for the same pattern on
-// the field chrome). A field whose right edge is already taken documents how
-// `auto` resolves for it.
+// of copy-pasted per component (see `field-props.ts` and `input-chrome.ts` for
+// the same pattern on the field chrome and sizing). A field whose right edge is
+// already taken documents how `auto` resolves for it. A collection-valued field
+// passes its value type and compares element-wise.
 
-export interface ClearableProps {
+export interface ClearableProps<TValue = string> {
+  // Baseline the clear affordance compares against: the cross hides while the
+  // value matches it (empty when unset), and a fallback clear writes it back.
+  defaultValue?: TValue
   // Appends a cross button that clears the value while one is set. Off by
   // default so existing callers are unchanged.
   clearable?: boolean

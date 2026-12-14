@@ -97,7 +97,7 @@ describe('ChipDropdown selection', () => {
   })
 
   it('shows the empty row when no option matches the filter', () => {
-    render({ filterable: true, emptyText: 'Nothing here' })
+    render({ filterable: true, emptyLabel: 'Nothing here' })
     openPanel(true)
     const input = document.querySelector('input[role=combobox]')
     if (!(input instanceof HTMLInputElement)) {

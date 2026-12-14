@@ -66,10 +66,6 @@
     label: string
     options: SelectOption[]
     activeValue?: string
-    // Baseline the clear affordance compares against: the cross hides while
-    // `activeValue` matches it (empty when unset), and the fallback clear
-    // writes it back. A provided `onClear` still owns the clear.
-    defaultValue?: string
     ariaLabel: string
     disabled?: boolean
     variant?: 'sky' | 'violet' | 'amber' | 'fuchsia' | 'emerald'
@@ -79,7 +75,8 @@
     filterPlaceholder?: string
     // Accessible name for the filter field; a placeholder is never a label.
     filterLabel?: string
-    emptyText?: string
+    // Shown when the filtered panel is empty; falls back to the localized label.
+    emptyLabel?: string
     onSelect: (value: string) => void
     // No `clearPlacement`: the trigger is a chip, not a text field, so the
     // clear sits on its own right edge. `onClear` falls back to selecting the
@@ -102,7 +99,7 @@
     filterable = false,
     filterPlaceholder,
     filterLabel,
-    emptyText,
+    emptyLabel,
     onSelect,
     clearable = false,
     clearLabel,
@@ -116,7 +113,7 @@
   // module load and never follow `setLocale`.
   const resolvedFilterPlaceholder = $derived(filterPlaceholder ?? i18n.t('search.placeholder'))
   const resolvedFilterLabel = $derived(filterLabel ?? i18n.t('search.label'))
-  const resolvedEmptyText = $derived(emptyText ?? i18n.t('dropdown.noOptions'))
+  const resolvedEmptyLabel = $derived(emptyLabel ?? i18n.t('dropdown.noOptions'))
 
   // Normalize once per options array so every row and the filter read one shape.
   const normalizedOptions = $derived(normalizeOptions(options))
@@ -365,7 +362,7 @@
       </span>
     </button>
   {:else}
-    <div role="presentation" class="min-w-[var(--chip-panel-min-w)] px-[var(--chip-panel-pad-x)] py-[var(--chip-panel-empty-pad-y)] text-center text-[length:var(--chip-panel-font)] text-slate-400" style={panelStyle}>{resolvedEmptyText}</div>
+    <div role="presentation" class="min-w-[var(--chip-panel-min-w)] px-[var(--chip-panel-pad-x)] py-[var(--chip-panel-empty-pad-y)] text-center text-[length:var(--chip-panel-font)] text-slate-400" style={panelStyle}>{resolvedEmptyLabel}</div>
   {/each}
 {/snippet}
 

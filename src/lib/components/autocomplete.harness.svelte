@@ -1,7 +1,7 @@
 <script lang="ts">
   import AutoComplete from './AutoComplete.svelte'
   import type { SelectOption } from './SelectDropdown.svelte'
-  import type { TextAlign } from './TextInput.svelte'
+  import type { TextAlign } from './input-chrome'
 
   let { textAlign }: { textAlign?: TextAlign } = $props()
 
