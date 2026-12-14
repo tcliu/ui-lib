@@ -19,6 +19,7 @@ export const ADORNMENT_SPAN = 'shrink-0 text-sm text-slate-500'
 export interface SelectDropdownSnippetState {
   ariaLabel: Staged<string>
   buttonLabel: Staged<string>
+  disabled: Staged<TriState>
   // Committed value, seeded as script-local state so the snippet text tracks
   // activeValue edits instead of hiding the value in scope.
   value: Staged<string>
@@ -27,8 +28,11 @@ export interface SelectDropdownSnippetState {
   ratios: Staged<SelectRatioOverrides>
   variant: Staged<string>
   filterable: Staged<TriState>
+  filterLabel: Staged<string>
+  filterPlaceholder: Staged<string>
   allowCustomValue: Staged<TriState>
   hideOutline: Staged<TriState>
+  fullWidth: Staged<TriState>
   // Adornment text rendered through the leading/trailer snippets; edited
   // through FieldTable's snippet dialogs, like the options-json lists.
   leading: Staged<string>
@@ -51,7 +55,7 @@ export interface SelectDropdownSnippetState {
 // sibling demos reuse them; this builder only emits source.
 
 export function buildSelectDropdownSnippet(state: SelectDropdownSnippetState): string {
-  const { ariaLabel, buttonLabel, value, defaultValue, size, ratios, variant, filterable, allowCustomValue, hideOutline, leading, trailer, buttonClass, controlClass, optionClass, emptyLabel, clearable, clearLabel, align, autoPlace, panelClass, phoneSheetTitle, phoneSheetMax } = state
+  const { ariaLabel, buttonLabel, disabled, value, defaultValue, size, ratios, variant, filterable, filterLabel, filterPlaceholder, allowCustomValue, hideOutline, fullWidth, leading, trailer, buttonClass, controlClass, optionClass, emptyLabel, clearable, clearLabel, align, autoPlace, panelClass, phoneSheetTitle, phoneSheetMax } = state
   const appliedLeading = applied(leading) ?? ''
   const appliedTrailer = applied(trailer) ?? ''
   const hasSnippets = appliedLeading !== '' || appliedTrailer !== ''
@@ -66,6 +70,7 @@ export function buildSelectDropdownSnippet(state: SelectDropdownSnippetState): s
     ...textAttrLine('buttonLabel', buttonLabel, indent),
     ...(value.on ? [`${indent}activeValue={value}`] : []),
     ...textAttrLine('ariaLabel', ariaLabel, indent),
+    ...boolAttrLine('disabled', disabled, 'no', indent),
     // Baseline the clear button compares against; the eye stages it.
     ...textAttrLine('defaultValue', defaultValue, indent),
     // Enum rows prefill their component default in the Value column; the
@@ -74,8 +79,11 @@ export function buildSelectDropdownSnippet(state: SelectDropdownSnippetState): s
     ...ratiosAttrLine(ratios, indent),
     ...enumAttrLine('variant', variant, 'bordered', indent),
     ...boolAttrLine('filterable', filterable, 'no', indent),
+    ...textAttrLine('filterLabel', filterLabel, indent),
+    ...textAttrLine('filterPlaceholder', filterPlaceholder, indent),
     ...boolAttrLine('allowCustomValue', allowCustomValue, 'no', indent),
     ...boolAttrLine('hideOutline', hideOutline, 'no', indent),
+    ...boolAttrLine('fullWidth', fullWidth, 'no', indent),
     ...textAttrLine('buttonClass', buttonClass, indent),
     ...textAttrLine('controlClass', controlClass, indent),
     ...textAttrLine('optionClass', optionClass, indent),

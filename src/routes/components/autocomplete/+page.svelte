@@ -51,12 +51,18 @@
     options: staged(DEFAULT_OPTIONS, true),
     value: staged('Two', true),
     ariaLabel: staged('default', true),
+    className: staged(''),
+    id: staged(''),
+    name: staged(''),
+    inputClass: staged(''),
+    required: staged('no' as TriState),
     size: staged('md'),
     ratios: staged({} as AutoCompleteRatioOverrides),
     placeholder: staged(''),
     disabled: staged('no' as TriState),
     variant: staged('bordered'),
     hideOutline: staged('no' as TriState),
+    fullWidth: staged('no' as TriState),
     clearable: staged('no' as TriState),
     clearLabel: staged('Clear'),
     clearPlacement: staged('auto'),
@@ -82,6 +88,11 @@
     const value = applied(pg.size)
     return value === undefined ? undefined : parseSizeValue(value)
   })
+  const demoId = $derived(applied(pg.id) || undefined)
+  const demoName = $derived(applied(pg.name) || undefined)
+  const required = $derived(appliedFlag(pg.required))
+  const demoInputClass = $derived(applied(pg.inputClass) || undefined)
+  const demoClassName = $derived(applied(pg.className) || undefined)
   const demoPlaceholder = $derived(applied(pg.placeholder) || undefined)
   const demoRatios = $derived(appliedRatios(pg.ratios))
   const disabled = $derived(appliedFlag(pg.disabled))
@@ -98,6 +109,7 @@
   )
   const demoPanelClass = $derived(applied(pg.panelClass) || undefined)
   const hideOutline = $derived(appliedFlag(pg.hideOutline))
+  const fullWidth = $derived(appliedFlag(pg.fullWidth))
   const demoVariant = $derived(
     (applied(pg.variant) || undefined) as 'bordered' | 'embedded' | undefined,
   )
@@ -124,6 +136,11 @@
   const code = $derived.by(() =>
     buildAutoCompleteSnippet({
       ariaLabel: pg.ariaLabel,
+      id: pg.id,
+      name: pg.name,
+      inputClass: pg.inputClass,
+      className: pg.className,
+      required: pg.required,
       value: pg.value,
       size: pg.size,
       ratios: pg.ratios,
@@ -131,6 +148,7 @@
       disabled: pg.disabled,
       variant: pg.variant,
       hideOutline: pg.hideOutline,
+      fullWidth: pg.fullWidth,
       clearable: pg.clearable,
       clearLabel: pg.clearLabel,
       clearPlacement: pg.clearPlacement,
@@ -153,12 +171,17 @@
     enumField({ name: 'align', type: "'left' | 'right'", defaultValue: "'left'", note: 'Panel edge anchored to the field.', options: alignOptions, placeholder: 'left', clearLabel: 'Clear align', ...eye(pg.align) }),
     textField({ name: 'ariaLabel', type: 'string?', defaultValue: '—', note: 'Accessible name for the combobox.', clearable: true, ...eye(pg.ariaLabel) }),
     boolField({ name: 'autoPlace', defaultValue: 'true', note: 'Flips the panel when crowded.', ...eyeFlag(pg.autoPlace) }),
+    textField({ name: 'className', type: 'string?', defaultValue: '—', note: 'Extra classes appended to the input after the base.', clearable: true, ...eye(pg.className) }),
     textField({ name: 'clearLabel', type: 'string?', defaultValue: "'Clear'", note: 'Accessible name for the clear button.', editorDefaultValue: 'Clear', clearable: true, placeholder: 'Clear', ...eye(pg.clearLabel) }),
     enumField({ name: 'clearPlacement', type: "'auto' | 'inside' | 'outside'", defaultValue: "'auto'", note: 'Inside overlays the field edge; outside sits after it; auto stays inside (no trailing adornment).', options: clearPlacementOptions, placeholder: 'auto', clearLabel: 'Clear placement', ...eye(pg.clearPlacement) }),
     boolField({ name: 'clearable', defaultValue: 'false', note: 'Appends a cross button that clears the value.', ...eyeFlag(pg.clearable) }),
     textField({ name: 'defaultValue', type: 'string?', defaultValue: "''", note: 'Baseline the clear button compares against; the cross hides while the value matches it.', editorDefaultValue: '', clearable: true, ...eye(pg.defaultValue) }),
     boolField({ name: 'disabled', defaultValue: 'false', note: 'Disables the field; the panel never opens.', ...eyeFlag(pg.disabled) }),
+    boolField({ name: 'fullWidth', defaultValue: 'false', note: 'Stretches the field to its container width, for a field in a flex or grid row.', ...eyeFlag(pg.fullWidth) }),
     boolField({ name: 'hideOutline', defaultValue: 'false', note: 'Drops the bordered field’s border and focus border while keeping its surface, padding, and text metrics.', ...eyeFlag(pg.hideOutline) }),
+    textField({ name: 'id', type: 'string?', defaultValue: '—', note: 'Native input id, for an external label.', clearable: true, ...eye(pg.id) }),
+    textField({ name: 'inputClass', type: 'string?', defaultValue: 'built-in', note: 'Replaces the default input classes.', clearable: true, ...eye(pg.inputClass) }),
+    textField({ name: 'name', type: 'string?', defaultValue: '—', note: 'Native input name.', clearable: true, ...eye(pg.name) }),
     jsonField({
       name: 'options',
       type: '(string | { value: string; label?: string })[]',
@@ -176,6 +199,7 @@
     textField({ name: 'panelClass', type: 'string?', defaultValue: 'built-in', note: 'Replaces the floating panel classes.', clearable: true, ...eye(pg.panelClass) }),
     textField({ name: 'placeholder', type: 'string?', defaultValue: '—', note: 'Native placeholder.', clearable: true, ...eye(pg.placeholder) }),
     componentRatiosField({ base: AUTOCOMPLETE_RATIOS, type: 'AutoCompleteRatioOverrides?', note: 'Partial override of the field and panel ratios; the panel line follows the font.', value: pg.ratios }),
+    boolField({ name: 'required', defaultValue: 'false', note: 'Native required flag.', ...eyeFlag(pg.required) }),
     sizeField({ note: 'Field scale; numbers are icon-scale pixels interpolated between the steps.', ...eye(pg.size) }),
     enumField({ name: 'textAlign', type: "'start' | 'center' | 'end'", defaultValue: '—', note: 'Text alignment of the value and placeholder; start/end follow the writing direction. Distinct from align, which anchors the panel.', options: textAlignOptions, placeholder: 'default', clearLabel: 'Clear text align', ...eye(pg.textAlign) }),
     { name: 'value', type: 'string', defaultValue: '—', note: 'Bindable input text; free-typed text persists; the eye resets to the default text.', editor: 'text', clearable: true, ...eye(pg.value), onChange: value => stage(pg.value, value), toggle: eyeResetToggle(pg.value, () => (pg.value.value = 'Two')), sync: { kind: 'script', attr: 'value' } },
@@ -203,11 +227,17 @@
     <AutoComplete
       bind:value={pg.value.value}
       ariaLabel={applied(pg.ariaLabel) || undefined}
+      id={demoId}
+      name={demoName}
+      inputClass={demoInputClass}
+      className={demoClassName}
+      {required}
       size={demoSize}
       ratios={demoRatios}
       placeholder={demoPlaceholder}
       disabled={disabled}
       hideOutline={hideOutline}
+      fullWidth={fullWidth}
       align={demoAlign}
       textAlign={demoTextAlign}
       autoPlace={autoPlace}

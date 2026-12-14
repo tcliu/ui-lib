@@ -17,12 +17,18 @@ export interface AutoCompleteSnippetState {
   // Bound value, seeded as script-local state so the snippet text tracks value
   // edits instead of hiding the value in scope.
   value: Staged<string>
+  id: Staged<string>
+  name: Staged<string>
+  inputClass: Staged<string>
+  className: Staged<string>
+  required: Staged<TriState>
   size: Staged<string>
   ratios: Staged<AutoCompleteRatioOverrides>
   placeholder: Staged<string>
   disabled: Staged<TriState>
   variant: Staged<string>
   hideOutline: Staged<TriState>
+  fullWidth: Staged<TriState>
   clearable: Staged<TriState>
   clearLabel: Staged<string>
   clearPlacement: Staged<string>
@@ -34,13 +40,18 @@ export interface AutoCompleteSnippetState {
 }
 
 export function buildAutoCompleteSnippet(state: AutoCompleteSnippetState): string {
-  const { ariaLabel, value, size, ratios, placeholder, disabled, variant, hideOutline, clearable, clearLabel, clearPlacement, defaultValue, align, textAlign, autoPlace, panelClass } = state
+  const { ariaLabel, value, id, name, inputClass, className, required, size, ratios, placeholder, disabled, variant, hideOutline, fullWidth, clearable, clearLabel, clearPlacement, defaultValue, align, textAlign, autoPlace, panelClass } = state
   // The frame is shell chrome, so the component sits at the snippet root with
   // its attributes one step in; the bound value is script-local state.
   const indent = '  '
   const attributes = [
     `${indent}bind:value`,
     ...textAttrLine('ariaLabel', ariaLabel, indent),
+    ...textAttrLine('id', id, indent),
+    ...textAttrLine('name', name, indent),
+    ...textAttrLine('inputClass', inputClass, indent),
+    ...textAttrLine('className', className, indent),
+    ...boolAttrLine('required', required, 'no', indent),
     // Enum rows prefill their component default in the Value column; the
     // builder omits the default so Show-code stays minimal.
     ...sizeAttrLine(size, indent),
@@ -48,6 +59,7 @@ export function buildAutoCompleteSnippet(state: AutoCompleteSnippetState): strin
     ...textAttrLine('placeholder', placeholder, indent),
     ...boolAttrLine('disabled', disabled, 'no', indent),
     ...boolAttrLine('hideOutline', hideOutline, 'no', indent),
+    ...boolAttrLine('fullWidth', fullWidth, 'no', indent),
     ...enumAttrLine('align', align, 'left', indent),
     ...textAttrLine('textAlign', textAlign, indent),
     ...enumAttrLine('variant', variant, 'bordered', indent),

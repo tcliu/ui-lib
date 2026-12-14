@@ -13,10 +13,14 @@ const base = {
   time: staged('' as TriState),
   format: staged(''),
   placeholder: staged(''),
+  ariaLabel: staged(''),
+  inputClass: staged(''),
+  className: staged(''),
   closeOnSelect: staged('' as TriState),
   highlightRange: staged('' as TriState),
   variant: staged(''),
   hideOutline: staged('' as TriState),
+  fullWidth: staged('' as TriState),
   size: staged(''),
   ratios: staged({}),
 }
@@ -33,6 +37,34 @@ describe('buildDateInputSnippet', () => {
     expect(source).not.toContain('size=')
     expect(source).not.toContain('ratios=')
     expect(source).not.toContain('format=')
+    expect(source).not.toContain('ariaLabel=')
+  })
+
+  it('emits ariaLabel on the single field only', () => {
+    const single = buildDateInputSnippet({ ...base, ariaLabel: staged('Birthday', true) })
+    expect(single).toContain('ariaLabel="Birthday"')
+    const range = buildDateInputSnippet(
+      { ...base, range: staged('yes', true), ariaLabel: staged('Birthday', true) },
+    )
+    expect(range).not.toContain('ariaLabel=')
+  })
+
+  it('emits class hooks on single and range forms', () => {
+    const single = buildDateInputSnippet({
+      ...base,
+      inputClass: staged('border-cyan-500', true),
+      className: staged('w-48', true),
+    })
+    expect(single).toContain('inputClass="border-cyan-500"')
+    expect(single).toContain('className="w-48"')
+    const range = buildDateInputSnippet({
+      ...base,
+      range: staged('yes', true),
+      inputClass: staged('border-cyan-500', true),
+      className: staged('w-48', true),
+    })
+    expect(range).toContain('inputClass="border-cyan-500"')
+    expect(range).toContain('className="w-48"')
   })
 
   it('seeds literal dates as valid script state', () => {
@@ -107,18 +139,22 @@ describe('buildDateInputSnippet', () => {
       ...base,
       variant: staged('embedded', true),
       hideOutline: staged('yes', true),
+      fullWidth: staged('yes', true),
     })
     expect(overridden).toContain('  variant="embedded"')
     expect(overridden).toContain('  hideOutline\n')
+    expect(overridden).toContain('  fullWidth\n')
 
     // The defaults and an unset eye stay out of Show-code.
     const defaults = buildDateInputSnippet({
       ...base,
       variant: staged('bordered', true),
       hideOutline: staged('no', true),
+      fullWidth: staged('no', true),
     })
     expect(defaults).not.toContain('variant=')
     expect(defaults).not.toContain('hideOutline')
+    expect(defaults).not.toContain('fullWidth')
     const off = buildDateInputSnippet({
       ...base,
       variant: staged('embedded'),

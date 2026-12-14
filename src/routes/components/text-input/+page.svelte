@@ -33,6 +33,7 @@
     ratios: staged({} as TextInputRatioOverrides),
     disabled: staged('no' as TriState),
     hideOutline: staged('no' as TriState),
+    fullWidth: staged('no' as TriState),
     readonly: staged('no' as TriState),
     required: staged('no' as TriState),
     id: staged(''),
@@ -90,6 +91,7 @@
   const demoRatios = $derived(appliedRatios(pg.ratios))
   const disabled = $derived(appliedFlag(pg.disabled))
   const hideOutline = $derived(appliedFlag(pg.hideOutline))
+  const fullWidth = $derived(appliedFlag(pg.fullWidth))
   const readonly = $derived(appliedFlag(pg.readonly))
   const required = $derived(appliedFlag(pg.required))
   const clearable = $derived(appliedFlag(pg.clearable))
@@ -123,6 +125,7 @@
       ratios: pg.ratios,
       disabled: pg.disabled,
       hideOutline: pg.hideOutline,
+      fullWidth: pg.fullWidth,
       readonly: pg.readonly,
       required: pg.required,
       id: pg.id,
@@ -173,6 +176,7 @@
     boolField({ name: 'copyable', defaultValue: 'false', note: 'Adds a copy button beside the field.', ...eyeFlag(pg.copyable) }),
     textField({ name: 'defaultValue', type: 'string?', defaultValue: "''", note: 'Baseline the clear button compares against; the cross hides while the value matches it.', editorDefaultValue: '', clearable: true, ...eye(pg.defaultValue) }),
     boolField({ name: 'disabled', defaultValue: 'false', note: 'Disables the input.', ...eyeFlag(pg.disabled) }),
+    boolField({ name: 'fullWidth', defaultValue: 'false', note: 'Stretches the field to its container width, for a field in a flex or grid row.', ...eyeFlag(pg.fullWidth) }),
     boolField({ name: 'hideOutline', defaultValue: 'false', note: 'Drops the bordered field’s border and focus border while keeping its surface, padding, and text metrics.', ...eyeFlag(pg.hideOutline) }),
     textField({ name: 'id', type: 'string?', defaultValue: '—', note: 'Native input id.', clearable: true, ...eye(pg.id) }),
     textField({ name: 'inputClass', type: 'string?', defaultValue: 'built-in', note: 'Replaces the default input classes.', clearable: true, ...eye(pg.inputClass) }),
@@ -270,37 +274,36 @@
 
     sync={{ tag: 'TextInput' }}
   >
-    <div class="flex flex-col gap-1">
-      <TextInput
-        bind:value={pg.value.value}
-        bind:inputRef={demoInputRef}
-        ariaLabel={demoAriaLabel}
-        placeholder={applied(pg.placeholder) || undefined}
-        size={demoSize}
-        ratios={demoRatios}
-        {disabled}
-        {readonly}
-        {required}
-        hideOutline={hideOutline}
-        id={applied(pg.id) || undefined}
-        type={applied(pg.type) || undefined}
-        autocomplete={demoAutocomplete}
-        inputmode={demoInputmode}
-        name={applied(pg.name) || undefined}
-        inputClass={applied(pg.inputClass) || undefined}
-        variant={demoVariant}
-        inputStyle={applied(pg.inputStyle) || undefined}
-        wrapperStyle={applied(pg.wrapperStyle) || undefined}
-        className={demoClassName}
-        textAlign={demoTextAlign}
-        {clearable}
-        {copyable}
-        clearLabel={demoClearLabel}
-        clearPlacement={demoClearPlacement}
-        defaultValue={demoDefaultValue}
-        leading={applied(pg.leading) ? demoLeading : undefined}
-        trailing={applied(pg.trailing) ? demoTrailing : undefined}
-        trailer={applied(pg.trailer) ? demoTrailer : undefined} />
-      <span class="text-sm text-slate-400">value: {pg.value.value || '—'}</span>
-    </div>
+    <TextInput
+      bind:value={pg.value.value}
+      bind:inputRef={demoInputRef}
+      ariaLabel={demoAriaLabel}
+      placeholder={applied(pg.placeholder) || undefined}
+      size={demoSize}
+      ratios={demoRatios}
+      {disabled}
+      {readonly}
+      {required}
+      hideOutline={hideOutline}
+      fullWidth={fullWidth}
+      id={applied(pg.id) || undefined}
+      type={applied(pg.type) || undefined}
+      autocomplete={demoAutocomplete}
+      inputmode={demoInputmode}
+      name={applied(pg.name) || undefined}
+      inputClass={applied(pg.inputClass) || undefined}
+      variant={demoVariant}
+      inputStyle={applied(pg.inputStyle) || undefined}
+      wrapperStyle={applied(pg.wrapperStyle) || undefined}
+      className={demoClassName}
+      textAlign={demoTextAlign}
+      {clearable}
+      {copyable}
+      clearLabel={demoClearLabel}
+      clearPlacement={demoClearPlacement}
+      defaultValue={demoDefaultValue}
+      leading={applied(pg.leading) ? demoLeading : undefined}
+      trailing={applied(pg.trailing) ? demoTrailing : undefined}
+      trailer={applied(pg.trailer) ? demoTrailer : undefined} />
+    <span class="text-sm text-slate-400">value: {pg.value.value || '—'}</span>
   </ShowcasePage>

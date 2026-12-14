@@ -55,12 +55,16 @@
     defaultValue: staged(''),
     ariaLabel: staged('default', true),
     buttonLabel: staged(''),
+    disabled: staged('no' as TriState),
     size: staged('md'),
     ratios: staged({} as SelectRatioOverrides),
     variant: staged('bordered'),
     filterable: staged('no' as TriState),
+    filterLabel: staged(''),
+    filterPlaceholder: staged(''),
     allowCustomValue: staged('no' as TriState),
     hideOutline: staged('no' as TriState),
+    fullWidth: staged('no' as TriState),
     leading: staged('', true),
     buttonClass: staged(''),
     controlClass: staged(''),
@@ -87,9 +91,11 @@
   const demoVariant = $derived(
     (applied(pg.variant) || undefined) as 'bordered' | 'embedded' | undefined,
   )
+  const disabled = $derived(appliedFlag(pg.disabled))
   const filterable = $derived(appliedFlag(pg.filterable))
   const allowCustomValue = $derived(appliedFlag(pg.allowCustomValue))
   const hideOutline = $derived(appliedFlag(pg.hideOutline))
+  const fullWidth = $derived(appliedFlag(pg.fullWidth))
   const clearable = $derived(appliedFlag(pg.clearable))
   const autoPlace = $derived(appliedFlag(pg.autoPlace))
   const demoAlign = $derived((applied(pg.align) || undefined) as 'left' | 'right' | undefined)
@@ -97,6 +103,8 @@
   const demoControlClass = $derived(applied(pg.controlClass) || undefined)
   const demoOptionClass = $derived(applied(pg.optionClass) || undefined)
   const demoEmptyLabel = $derived(applied(pg.emptyLabel) || undefined)
+  const demoFilterLabel = $derived(applied(pg.filterLabel) || undefined)
+  const demoFilterPlaceholder = $derived(applied(pg.filterPlaceholder) || undefined)
   const demoDefaultValue = $derived(applied(pg.defaultValue) || undefined)
   const demoClearLabel = $derived(applied(pg.clearLabel) || undefined)
   const demoPanelClass = $derived(applied(pg.panelClass) || undefined)
@@ -121,14 +129,18 @@
     buildSelectDropdownSnippet({
       ariaLabel: pg.ariaLabel,
       buttonLabel: pg.buttonLabel,
+      disabled: pg.disabled,
       value: pg.value,
       defaultValue: pg.defaultValue,
       size: pg.size,
       ratios: pg.ratios,
       variant: pg.variant,
       filterable: pg.filterable,
+      filterLabel: pg.filterLabel,
+      filterPlaceholder: pg.filterPlaceholder,
       allowCustomValue: pg.allowCustomValue,
       hideOutline: pg.hideOutline,
+      fullWidth: pg.fullWidth,
       leading: pg.leading,
       trailer: pg.trailer,
       buttonClass: pg.buttonClass,
@@ -164,8 +176,12 @@
     boolField({ name: 'clearable', defaultValue: 'false', note: 'Appends a cross button that clears the value.', ...eyeFlag(pg.clearable) }),
     textField({ name: 'controlClass', type: 'string?', defaultValue: 'built-in', note: 'Replaces the filterable trigger box classes.', clearable: true, ...eye(pg.controlClass) }),
     textField({ name: 'defaultValue', type: 'string?', defaultValue: "''", note: 'Baseline the clear button compares against: the option value (not its label); the cross hides while the committed value matches it.', editorDefaultValue: '', clearable: true, ...eye(pg.defaultValue) }),
-    textField({ name: 'emptyLabel', type: 'string?', defaultValue: '—', note: 'Shown when the filtered list is empty.', clearable: true, ...eye(pg.emptyLabel) }),
+    boolField({ name: 'disabled', defaultValue: 'false', note: 'Disables the trigger and its filter; the panel never opens.', ...eyeFlag(pg.disabled) }),
+    textField({ name: 'emptyLabel', type: 'string?', defaultValue: '—', note: 'Shown when the list is empty; defaults to the shared “No options”.', clearable: true, ...eye(pg.emptyLabel) }),
+    textField({ name: 'filterLabel', type: 'string?', defaultValue: '—', note: 'Accessible name for the filter input; wins over the trigger name, then the shared search label.', clearable: true, ...eye(pg.filterLabel) }),
+    textField({ name: 'filterPlaceholder', type: 'string?', defaultValue: '—', note: 'Placeholder for the filter input; falls back to the shared search placeholder.', clearable: true, ...eye(pg.filterPlaceholder) }),
     boolField({ name: 'filterable', defaultValue: 'false', note: 'Renders a combobox input with filtering.', ...eyeFlag(pg.filterable) }),
+    boolField({ name: 'fullWidth', defaultValue: 'false', note: 'Stretches the container and trigger to the available width, for a dropdown that owns a flex or grid cell.', ...eyeFlag(pg.fullWidth) }),
     boolField({ name: 'hideOutline', defaultValue: 'false', note: 'Drops the bordered trigger’s border, hover tint, and focus border while keeping its surface, metrics, and text rules.', ...eyeFlag(pg.hideOutline) }),
     snippetField({
       name: 'leading',
@@ -190,8 +206,8 @@
       toggle: eyeResetToggle(pg.options, () => (pg.options.value = DEFAULT_OPTIONS)),
     }),
     textField({ name: 'panelClass', type: 'string?', defaultValue: 'built-in', note: 'Replaces the floating panel classes.', clearable: true, ...eye(pg.panelClass) }),
-    textField({ name: 'phoneSheetTitle', type: 'string?', defaultValue: '—', note: 'Opts into a phone bottom sheet with this title; omitted, the list keeps its anchored popover.', clearable: true, ...eye(pg.phoneSheetTitle) }),
     textField({ name: 'phoneSheetMax', type: 'string?', defaultValue: "'27.999rem'", note: 'Viewport cutoff for the phone sheet; widen it when the surrounding layout switches to its mobile presentation later.', clearable: true, ...eye(pg.phoneSheetMax) }),
+    textField({ name: 'phoneSheetTitle', type: 'string?', defaultValue: '—', note: 'Opts into a phone bottom sheet with this title; omitted, the list keeps its anchored popover.', clearable: true, ...eye(pg.phoneSheetTitle) }),
     componentRatiosField({
       base: SELECT_RATIOS,
       type: 'SelectRatioOverrides?',
@@ -243,17 +259,21 @@
       activeValue={applied(pg.value) || undefined}
       defaultValue={demoDefaultValue}
       ariaLabel={applied(pg.ariaLabel) || undefined}
+      {disabled}
       size={demoSize}
       ratios={demoRatios}
       variant={demoVariant}
       {filterable}
       {allowCustomValue}
       {hideOutline}
+      {fullWidth}
       leading={applied(pg.leading) ? demoLeading : undefined}
       buttonClass={demoButtonClass}
       controlClass={demoControlClass}
       optionClass={demoOptionClass}
       emptyLabel={demoEmptyLabel}
+      filterLabel={demoFilterLabel}
+      filterPlaceholder={demoFilterPlaceholder}
       {clearable}
       clearLabel={demoClearLabel}
       align={demoAlign}

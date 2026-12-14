@@ -16,6 +16,7 @@ export interface TextInputSnippetState {
   ratios: Staged<TextInputRatioOverrides>
   disabled: Staged<TriState>
   hideOutline: Staged<TriState>
+  fullWidth: Staged<TriState>
   readonly: Staged<TriState>
   required: Staged<TriState>
   id: Staged<string>
@@ -70,6 +71,7 @@ export function buildTextInputSnippet(state: TextInputSnippetState): string {
     ratios,
     disabled,
     hideOutline,
+    fullWidth,
     readonly,
     required,
     id,
@@ -92,7 +94,7 @@ export function buildTextInputSnippet(state: TextInputSnippetState): string {
     trailer,
     textAlign,
   } = state
-  const attributeIndent = '    '
+  const attributeIndent = '  '
   const appliedLeading = applied(leading) ?? ''
   const appliedTrailing = applied(trailing) ?? ''
   const appliedTrailer = applied(trailer) ?? ''
@@ -105,17 +107,17 @@ export function buildTextInputSnippet(state: TextInputSnippetState): string {
     // `\u003c` is valid JSON, so the literal parses back to the original text.
     `  let value = $state(${JSON.stringify(value.value).replace(/</g, '\\u003c')})`,
     '</script>',
-    '<div class="flex flex-col gap-1">',
     // A custom label renders as a literal while its eye is on; otherwise the
     // control reads the scope label, so the scope ref stands in.
     ...(ariaLabel.on && ariaLabel.value
-      ? [`  <TextInput bind:value={value} ariaLabel="${escapeAttr(ariaLabel.value)}"`]
-      : ['  <TextInput bind:value={value} ariaLabel={applyLabel}']),
+      ? [`<TextInput bind:value={value} ariaLabel="${escapeAttr(ariaLabel.value)}"`]
+      : ['<TextInput bind:value={value} ariaLabel={applyLabel}']),
     ...textAttrLine('placeholder', placeholder, attributeIndent),
     ...sizeAttrLine(size, attributeIndent),
     ...ratiosAttrLine(ratios, attributeIndent),
     ...boolAttrLine('disabled', disabled, 'no', attributeIndent),
     ...boolAttrLine('hideOutline', hideOutline, 'no', attributeIndent),
+    ...boolAttrLine('fullWidth', fullWidth, 'no', attributeIndent),
     ...boolAttrLine('readonly', readonly, 'no', attributeIndent),
     ...boolAttrLine('required', required, 'no', attributeIndent),
     ...textAttrLine('id', id, attributeIndent),
@@ -138,31 +140,30 @@ export function buildTextInputSnippet(state: TextInputSnippetState): string {
     // builder omits the default so Show-code stays minimal.
     ...enumAttrLine('clearPlacement', clearPlacement, 'auto', attributeIndent),
     ...textAttrLine('defaultValue', defaultValue, attributeIndent),
-    ...(hasSnippets ? ['  >'] : ['  />']),
+    ...(hasSnippets ? ['>'] : ['/>']),
     ...(appliedLeading
       ? [
-          '    {#snippet leading()}',
-          `      <span class="${LEADING_SPAN}">${escapeText(appliedLeading)}</span>`,
-          '    {/snippet}',
+          '  {#snippet leading()}',
+          `    <span class="${LEADING_SPAN}">${escapeText(appliedLeading)}</span>`,
+          '  {/snippet}',
         ]
       : []),
     ...(appliedTrailing
       ? [
-          '    {#snippet trailing()}',
-          `      <span class="${TRAILING_SPAN}">${escapeText(appliedTrailing)}</span>`,
-          '    {/snippet}',
+          '  {#snippet trailing()}',
+          `    <span class="${TRAILING_SPAN}">${escapeText(appliedTrailing)}</span>`,
+          '  {/snippet}',
         ]
       : []),
     ...(appliedTrailer
       ? [
-          '    {#snippet trailer()}',
-          `      <span class="${TRAILER_SPAN}">${escapeText(appliedTrailer)}</span>`,
-          '    {/snippet}',
+          '  {#snippet trailer()}',
+          `    <span class="${TRAILER_SPAN}">${escapeText(appliedTrailer)}</span>`,
+          '  {/snippet}',
         ]
       : []),
-    ...(hasSnippets ? ['  </TextInput>'] : []),
-    `  <span class="text-sm text-slate-400">value: {value || '—'}</span>`,
-    '</div>',
+    ...(hasSnippets ? ['</TextInput>'] : []),
+    `<span class="text-sm text-slate-400">value: {value || '—'}</span>`,
   ]
   return lines.join('\n')
 }

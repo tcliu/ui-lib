@@ -17,6 +17,7 @@ function state(overrides: Partial<NumberInputSnippetState> = {}): NumberInputSni
     variant: staged('', true),
     disabled: staged('', true),
     hideOutline: staged('', true),
+    fullWidth: staged('', true),
     showControls: staged('', true),
     slider: staged('', true),
     clearable: staged('', true),
@@ -26,6 +27,10 @@ function state(overrides: Partial<NumberInputSnippetState> = {}): NumberInputSni
     decrementLabel: staged('', true),
     incrementLabel: staged('', true),
     id: staged('', true),
+    name: staged('', true),
+    required: staged('', true),
+    readonly: staged('', true),
+    inputClass: staged('', true),
     inputStyle: staged('', true),
     className: staged('', true),
     textAlign: staged(''),
@@ -47,6 +52,7 @@ describe('buildNumberInputSnippet', () => {
     expect(source).not.toContain('incrementLabel=')
     expect(source).not.toContain('id=')
     expect(source).not.toContain('inputStyle=')
+    expect(source).not.toContain('inputClass=')
     expect(source).not.toContain('className=')
   })
 
@@ -71,6 +77,10 @@ describe('buildNumberInputSnippet', () => {
         decrementLabel: staged('Down', true),
         incrementLabel: staged('Up', true),
         id: staged('qty', true),
+        name: staged('qty', true),
+        required: staged('yes', true),
+        readonly: staged('yes', true),
+        inputClass: staged('border-cyan-500', true),
         inputStyle: staged('width:6rem', true),
         className: staged('w-24', true),
       }),
@@ -82,6 +92,10 @@ describe('buildNumberInputSnippet', () => {
     expect(source).toContain('decrementLabel="Down"')
     expect(source).toContain('incrementLabel="Up"')
     expect(source).toContain('id="qty"')
+    expect(source).toContain('name="qty"')
+    expect(source).toContain('  required\n')
+    expect(source).toContain('  readonly\n')
+    expect(source).toContain('inputClass="border-cyan-500"')
     expect(source).toContain('inputStyle="width:6rem"')
     expect(source).toContain('placeholder="0"')
     expect(source).toContain('  disabled\n')
@@ -177,9 +191,15 @@ describe('buildNumberInputSnippet', () => {
     )
   })
 
-  it('emits hideOutline and a non-default variant only while set', () => {
+  it('emits hideOutline, fullWidth, and a non-default variant only while set', () => {
     expect(buildNumberInputSnippet(state())).not.toContain('hideOutline')
+    expect(buildNumberInputSnippet(state())).not.toContain('fullWidth')
     expect(buildNumberInputSnippet(state({ hideOutline: staged('yes', true) }))).toContain('  hideOutline\n')
+    expect(buildNumberInputSnippet(state({ fullWidth: staged('yes', true) }))).toContain('  fullWidth\n')
+    expect(buildNumberInputSnippet(state({ fullWidth: staged('no', true) }))).not.toContain('fullWidth')
+    expect(buildNumberInputSnippet(state({ fullWidth: staged('yes') }))).not.toContain(
+      'fullWidth',
+    )
     expect(buildNumberInputSnippet(state({ hideOutline: staged('no', true) }))).not.toContain('hideOutline')
     expect(buildNumberInputSnippet(state({ hideOutline: staged('yes') }))).not.toContain(
       'hideOutline',

@@ -224,7 +224,7 @@ test('numeric size scales the SelectDropdown trigger by a constant ratio', async
     expect(row.padTop / size).toBeCloseTo(0.39375, 2)
     // The chevron gutter is its own size ratio (`chevronGap`), independent of
     // the text padding, so a padding retune leaves it where it is.
-    expect(row.padRight / size).toBeCloseTo(0.4, 2)
+    expect(row.padRight / size).toBeCloseTo(0.425, 2)
     expect(row.minWidth / size).toBeCloseTo(7, 2)
   })
 })

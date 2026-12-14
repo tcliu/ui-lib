@@ -38,6 +38,7 @@
   const INITIAL = {
     value: staged([...INITIAL_TAGS], true),
     options: staged([...DEFAULT_OPTIONS], true),
+    ariaLabel: staged(''),
     placeholder: staged(''),
     size: staged('md'),
     ratios: staged({} as TagInputRatioOverrides),
@@ -91,6 +92,7 @@
     buildTagInputSnippet({
       value: pg.value,
       options: pg.options,
+      ariaLabel: pg.ariaLabel,
       placeholder: pg.placeholder,
       size: pg.size,
       ratios: pg.ratios,
@@ -112,6 +114,7 @@
   // function props (A–Z). Snippet rows keep no Value editor yet; the snippet
   // playground remains their customization surface.
   const fields: SyncableFieldConfig[] = $derived([
+    textField({ name: 'ariaLabel', type: 'string?', defaultValue: '—', note: 'Accessible name for the entry; the placeholder stays a hint.', clearable: true, ...eye(pg.ariaLabel) }),
     snippetField({
       type: 'Snippet<[tag, remove]>',
       name: 'chip',
@@ -141,6 +144,7 @@
     }),
     boolField({ name: 'disabled', defaultValue: 'false', note: 'Disables the input.', ...eyeFlag(pg.disabled) }),
     textField({ name: 'id', type: 'string?', defaultValue: '—', note: 'Native input id.', clearable: true, ...eye(pg.id) }),
+    { name: 'inputRef', type: 'HTMLInputElement | null', defaultValue: 'null', note: 'Bindable native input.' },
     snippetField({
       type: 'Snippet<[tag]>',
       name: 'option',
@@ -229,6 +233,7 @@
       value={applied(pg.value)}
       defaultValue={demoDefaultValue}
       options={applied(pg.options)}
+      ariaLabel={applied(pg.ariaLabel) || undefined}
       placeholder={applied(pg.placeholder) || undefined}
       size={demoSize}
       ratios={demoRatios}

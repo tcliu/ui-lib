@@ -11,6 +11,7 @@ function state(overrides: Partial<TagInputSnippetState> = {}): TagInputSnippetSt
     clearable: staged('', true),
     clearLabel: staged('', true),
     clearPlacement: staged('', true),
+    ariaLabel: staged('', true),
     placeholder: staged('', true),
     size: staged('', true),
     ratios: staged({}),
@@ -79,8 +80,9 @@ describe('buildTagInputSnippet', () => {
 
   it('emits the palette override, the disabled flag, and the passthrough props', () => {
     const source = buildTagInputSnippet(
-      state({ placeholder: staged('Pick', true), palette: staged('alt', true), disabled: staged('yes', true), id: staged('tags', true), chipClass: staged('chip-x', true) }),
+      state({ ariaLabel: staged('Tags field', true), placeholder: staged('Pick', true), palette: staged('alt', true), disabled: staged('yes', true), id: staged('tags', true), chipClass: staged('chip-x', true) }),
     )
+    expect(source).toContain('ariaLabel="Tags field"')
     expect(source).toContain('placeholder="Pick"')
     expect(source).toContain('palette={altPalette}')
     expect(source).toContain('  disabled\n')

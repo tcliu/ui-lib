@@ -12,6 +12,7 @@ function state(overrides: Partial<TextInputSnippetState> = {}): TextInputSnippet
     ratios: staged({}),
     disabled: staged('', true),
     hideOutline: staged('', true),
+    fullWidth: staged('', true),
     readonly: staged('', true),
     required: staged('', true),
     id: staged(''),
@@ -47,6 +48,7 @@ describe('buildTextInputSnippet', () => {
     expect(source).not.toMatch(/^\s*ratios=/m)
     expect(source).not.toContain('disabled')
     expect(source).not.toContain('hideOutline')
+    expect(source).not.toContain('fullWidth')
     expect(source).not.toContain('readonly')
     expect(source).not.toContain('required')
     expect(source).not.toContain('id=')
@@ -73,6 +75,7 @@ describe('buildTextInputSnippet', () => {
         size: staged('lg', true),
         disabled: staged('yes', true),
         hideOutline: staged('yes', true),
+        fullWidth: staged('yes', true),
         readonly: staged('yes', true),
         required: staged('yes', true),
         inputClass: staged('italic', true),
@@ -93,13 +96,14 @@ describe('buildTextInputSnippet', () => {
     expect(source).toContain('ariaLabel="Full name"')
     expect(source).toContain('placeholder="Jane"')
     expect(source).toContain('size="lg"')
-    expect(source).toContain('    disabled\n')
-    expect(source).toContain('    hideOutline\n')
-    expect(source).toContain('    readonly\n')
-    expect(source).toContain('    required\n')
+    expect(source).toContain('  disabled\n')
+    expect(source).toContain('  hideOutline\n')
+    expect(source).toContain('  fullWidth\n')
+    expect(source).toContain('  readonly\n')
+    expect(source).toContain('  required\n')
     expect(source).toContain('inputClass="italic"')
     expect(source).toContain('className="pr-12"')
-    expect(source).toContain('    clearable\n')
+    expect(source).toContain('  clearable\n')
     expect(source).toContain('clearLabel="Clear field"')
     expect(source).toContain('clearPlacement="outside"')
     expect(source).toContain('defaultValue="John"')
@@ -126,6 +130,7 @@ describe('buildTextInputSnippet', () => {
     expect(source).not.toMatch(/^\s*size=/m)
     expect(source).not.toContain('disabled')
     expect(source).not.toContain('hideOutline')
+    expect(source).not.toContain('fullWidth')
     expect(source).not.toContain('readonly')
     expect(source).not.toContain('required')
     expect(source).not.toContain('clearable')
@@ -191,11 +196,11 @@ describe('buildTextInputSnippet', () => {
       state({ ariaLabel: staged('Full name', true), disabled: staged('yes', true), readonly: staged('yes', true), required: staged('yes', true), className: staged('pr-12', true), clearable: staged('yes', true) }),
     )
     expect(on).toContain('ariaLabel="Full name"')
-    expect(on).toContain('    disabled\n')
-    expect(on).toContain('    readonly\n')
-    expect(on).toContain('    required\n')
+    expect(on).toContain('  disabled\n')
+    expect(on).toContain('  readonly\n')
+    expect(on).toContain('  required\n')
     expect(on).toContain('className="pr-12"')
-    expect(on).toContain('    clearable\n')
+    expect(on).toContain('  clearable\n')
   })
 
   it('emits adornment snippets with gutters while set', () => {
@@ -210,7 +215,7 @@ describe('buildTextInputSnippet', () => {
     const source = buildTextInputSnippet(state())
     expect(source).not.toContain('{#snippet leading()}')
     expect(source).not.toContain('{#snippet trailing()}')
-    expect(source).toContain('  />')
+    expect(source).toContain('/>')
   })
 
   it('emits a trailer snippet with no input gutter', () => {

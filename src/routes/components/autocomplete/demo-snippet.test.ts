@@ -7,12 +7,18 @@ function state(overrides: Partial<AutoCompleteSnippetState> = {}): AutoCompleteS
   return {
     ariaLabel: staged('default', true),
     value: staged('Two'),
+    id: staged(''),
+    name: staged(''),
+    inputClass: staged('', true),
+    className: staged('', true),
+    required: staged('', true),
     size: staged('', true),
     ratios: staged({}),
     placeholder: staged('', true),
     disabled: staged('', true),
     variant: staged('bordered'),
     hideOutline: staged(''),
+    fullWidth: staged(''),
     clearable: staged('', true),
     clearLabel: staged('', true),
     clearPlacement: staged('', true),
@@ -49,6 +55,11 @@ describe('buildAutoCompleteSnippet', () => {
       state({
         size: staged('lg', true),
         placeholder: staged('Pick a country', true),
+        id: staged('country', true),
+        name: staged('country', true),
+        inputClass: staged('border-cyan-500', true),
+        className: staged('w-64', true),
+        required: staged('yes', true),
         disabled: staged('yes', true),
         align: staged('right', true),
         autoPlace: staged('no', true),
@@ -57,6 +68,11 @@ describe('buildAutoCompleteSnippet', () => {
     )
     expect(source).toContain('size="lg"')
     expect(source).toContain('placeholder="Pick a country"')
+    expect(source).toContain('id="country"')
+    expect(source).toContain('name="country"')
+    expect(source).toContain('inputClass="border-cyan-500"')
+    expect(source).toContain('className="w-64"')
+    expect(source).toContain('  required\n')
     expect(source).toContain('  disabled\n')
     expect(source).toContain('align="right"')
     expect(source).toContain('  autoPlace={false}')
@@ -97,6 +113,7 @@ describe('buildAutoCompleteSnippet', () => {
     expect(source).not.toContain('disabled')
     expect(source).not.toContain('variant=')
     expect(source).not.toContain('hideOutline')
+    expect(source).not.toContain('fullWidth')
     expect(source).not.toContain('align=')
     expect(source).not.toContain('autoPlace')
     expect(source).not.toContain('clearable')
@@ -105,10 +122,11 @@ describe('buildAutoCompleteSnippet', () => {
 
   it('emits a non-default variant and an applied hideOutline, and omits them otherwise', () => {
     const embedded = buildAutoCompleteSnippet(
-      state({ variant: staged('embedded', true), hideOutline: staged('yes', true) }),
+      state({ variant: staged('embedded', true), hideOutline: staged('yes', true), fullWidth: staged('yes', true) }),
     )
     expect(embedded).toContain('variant="embedded"')
     expect(embedded).toContain('  hideOutline\n')
+    expect(embedded).toContain('  fullWidth\n')
 
     // The defaults and an unset eye stay out.
     expect(

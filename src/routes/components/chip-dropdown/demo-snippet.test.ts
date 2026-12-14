@@ -17,7 +17,7 @@ function state(overrides: Partial<ChipDropdownSnippetState> = {}): ChipDropdownS
     filterPlaceholder: staged('', true),
     filterLabel: staged('', true),
     buttonClass: staged('', true),
-    emptyText: staged('', true),
+    emptyLabel: staged('', true),
     clearable: staged('', true),
     clearLabel: staged('', true),
     autoPlace: staged('', true),
@@ -54,7 +54,7 @@ describe('buildChipDropdownSnippet', () => {
         filterPlaceholder: staged('Find a status', true),
         filterLabel: staged('Find a status', true),
         buttonClass: staged('w-40', true),
-        emptyText: staged('Nothing here', true),
+        emptyLabel: staged('Nothing here', true),
         clearable: staged('yes', true),
         clearLabel: staged('Clear it', true),
         autoPlace: staged('no', true),
@@ -71,7 +71,7 @@ describe('buildChipDropdownSnippet', () => {
     expect(source).toContain('filterPlaceholder="Find a status"')
     expect(source).toContain('filterLabel="Find a status"')
     expect(source).toContain('buttonClass="w-40"')
-    expect(source).toContain('emptyText="Nothing here"')
+    expect(source).toContain('emptyLabel="Nothing here"')
     expect(source).toContain('  clearable\n')
     expect(source).toContain('clearLabel="Clear it"')
     expect(source).toContain('  autoPlace={false}')

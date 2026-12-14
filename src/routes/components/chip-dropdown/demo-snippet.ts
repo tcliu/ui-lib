@@ -37,7 +37,7 @@ export interface ChipDropdownSnippetState {
   filterPlaceholder: Staged<string>
   filterLabel: Staged<string>
   buttonClass: Staged<string>
-  emptyText: Staged<string>
+  emptyLabel: Staged<string>
   clearable: Staged<TriState>
   clearLabel: Staged<string>
   autoPlace: Staged<TriState>
@@ -45,7 +45,7 @@ export interface ChipDropdownSnippetState {
 }
 
 export function buildChipDropdownSnippet(state: ChipDropdownSnippetState): string {
-  const { label, ariaLabel, value, defaultValue, size, variant, filterable, disabled, align, filterPlaceholder, filterLabel, buttonClass, emptyText, clearable, clearLabel, autoPlace, panelClass } = state
+  const { label, ariaLabel, value, defaultValue, size, variant, filterable, disabled, align, filterPlaceholder, filterLabel, buttonClass, emptyLabel, clearable, clearLabel, autoPlace, panelClass } = state
   // The frame is shell chrome, so the component sits at the snippet root with
   // its attributes one step in; the committed value is script-local state.
   const indent = '  '
@@ -71,7 +71,7 @@ export function buildChipDropdownSnippet(state: ChipDropdownSnippetState): strin
     ...textAttrLine('filterPlaceholder', filterPlaceholder, indent),
     ...textAttrLine('filterLabel', filterLabel, indent),
     ...textAttrLine('buttonClass', buttonClass, indent),
-    ...textAttrLine('emptyText', emptyText, indent),
+    ...textAttrLine('emptyLabel', emptyLabel, indent),
     ...boolAttrLine('clearable', clearable, 'no', indent),
     ...textAttrLine('clearLabel', clearLabel, indent),
     ...boolAttrLine('autoPlace', autoPlace, 'yes', indent),

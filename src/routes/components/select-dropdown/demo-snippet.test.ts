@@ -7,14 +7,18 @@ function state(overrides: Partial<SelectDropdownSnippetState> = {}): SelectDropd
   return {
     ariaLabel: staged('default', true),
     buttonLabel: staged('', true),
+    disabled: staged('', true),
     value: staged('two', true),
     defaultValue: staged('', true),
     size: staged('', true),
     ratios: staged({}),
     variant: staged(''),
     filterable: staged('', true),
+    filterLabel: staged('', true),
+    filterPlaceholder: staged('', true),
     allowCustomValue: staged('', true),
     hideOutline: staged('', true),
+    fullWidth: staged('', true),
     leading: staged('', true),
     trailer: staged('', true),
     buttonClass: staged('', true),
@@ -39,6 +43,7 @@ describe('buildSelectDropdownSnippet', () => {
     expect(source).not.toContain('<Resizable')
     expect(source).not.toContain('stageWidth')
     expect(source).toContain('ariaLabel="default"')
+    expect(source).not.toContain('disabled')
     expect(source).not.toMatch(/^\s*size=/m)
     expect(source).not.toMatch(/^\s*ratios=/m)
     expect(source).not.toContain('variant=')
@@ -61,9 +66,13 @@ describe('buildSelectDropdownSnippet', () => {
       state({
         size: staged('lg', true),
         variant: staged('embedded', true),
+        disabled: staged('yes', true),
         filterable: staged('yes', true),
+        filterLabel: staged('Filter options', true),
+        filterPlaceholder: staged('Type to filter', true),
         allowCustomValue: staged('yes', true),
         hideOutline: staged('yes', true),
+        fullWidth: staged('yes', true),
         buttonClass: staged('w-40', true),
         controlClass: staged('w-40', true),
         optionClass: staged('italic', true),
@@ -77,9 +86,13 @@ describe('buildSelectDropdownSnippet', () => {
     )
     expect(source).toContain('size="lg"')
     expect(source).toContain('variant="embedded"')
+    expect(source).toContain('  disabled\n')
     expect(source).toContain('  filterable\n')
+    expect(source).toContain('filterLabel="Filter options"')
+    expect(source).toContain('filterPlaceholder="Type to filter"')
     expect(source).toContain('  allowCustomValue\n')
     expect(source).toContain('  hideOutline\n')
+    expect(source).toContain('  fullWidth\n')
     expect(source).toContain('buttonClass="w-40"')
     expect(source).toContain('controlClass="w-40"')
     expect(source).toContain('optionClass="italic"')

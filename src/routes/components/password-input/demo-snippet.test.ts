@@ -6,6 +6,7 @@ import { buildPasswordInputSnippet, type PasswordInputSnippetState } from './dem
 function state(overrides: Partial<PasswordInputSnippetState> = {}): PasswordInputSnippetState {
   return {
     value: staged(''),
+    ariaLabel: staged('', true),
     placeholder: staged(''),
     showLabel: staged(''),
     hideLabel: staged(''),
@@ -13,16 +14,20 @@ function state(overrides: Partial<PasswordInputSnippetState> = {}): PasswordInpu
     ratios: staged({}),
     disabled: staged('', true),
     hideOutline: staged('', true),
+    fullWidth: staged('', true),
     required: staged('', true),
+    readonly: staged('', true),
     clearable: staged('', true),
     clearLabel: staged(''),
     clearPlacement: staged('', true),
     defaultValue: staged(''),
+    inputClass: staged(''),
     className: staged(''),
     autocomplete: staged(''),
     id: staged(''),
     name: staged(''),
     textAlign: staged(''),
+    variant: staged(''),
     ...overrides,
   }
 }
@@ -31,6 +36,7 @@ describe('buildPasswordInputSnippet', () => {
   it('falls back to the default placeholder', () => {
     const source = buildPasswordInputSnippet(state())
     expect(source).toContain('let value = $state("")')
+    expect(source).toContain('ariaLabel={passwordLabel}')
     expect(source).toContain('placeholder="Password"')
     expect(source).not.toContain('showLabel=')
     expect(source).not.toContain('size=')
@@ -42,6 +48,15 @@ describe('buildPasswordInputSnippet', () => {
     expect(source).not.toContain('name=')
   })
 
+  it('emits a custom ariaLabel literal while its eye is on', () => {
+    expect(buildPasswordInputSnippet(state({ ariaLabel: staged('Password', true) }))).toContain(
+      'ariaLabel="Password"',
+    )
+    expect(buildPasswordInputSnippet(state({ ariaLabel: staged('Password') }))).toContain(
+      'ariaLabel={passwordLabel}',
+    )
+  })
+
   it('emits custom labels, flags, and className', () => {
     const source = buildPasswordInputSnippet(
       state({
@@ -50,7 +65,10 @@ describe('buildPasswordInputSnippet', () => {
         hideLabel: staged('Hide secret', true),
         disabled: staged('yes', true),
         hideOutline: staged('yes', true),
+        fullWidth: staged('yes', true),
         required: staged('yes', true),
+        readonly: staged('yes', true),
+        inputClass: staged('border-cyan-500', true),
         className: staged('w-64', true),
         autocomplete: staged('new-password', true),
         id: staged('pwd', true),
@@ -62,7 +80,11 @@ describe('buildPasswordInputSnippet', () => {
     expect(source).toContain('hideLabel="Hide secret"')
     expect(source).toContain('  disabled\n')
     expect(source).toContain('  hideOutline\n')
+    expect(source).toContain('  fullWidth\n')
     expect(source).toContain('  required\n')
+    expect(source).toContain('  readonly\n')
+    expect(source).toContain('inputClass="border-cyan-500"')
+    expect(source).not.toContain('variant=')
     expect(source).toContain('className="w-64"')
     expect(source).toContain('autocomplete="new-password"')
     expect(source).toContain('id="pwd"')
@@ -94,6 +116,19 @@ describe('buildPasswordInputSnippet', () => {
     )
   })
 
+  it('emits a non-default variant only while set', () => {
+    expect(buildPasswordInputSnippet(state())).not.toContain('variant=')
+    expect(buildPasswordInputSnippet(state({ variant: staged('embedded', true) }))).toContain(
+      '  variant="embedded"',
+    )
+    expect(buildPasswordInputSnippet(state({ variant: staged('bordered', true) }))).not.toContain(
+      'variant=',
+    )
+    expect(buildPasswordInputSnippet(state({ variant: staged('embedded') }))).not.toContain(
+      'variant=',
+    )
+  })
+
   it('omits component defaults (the Value column prefills them)', () => {
     const source = buildPasswordInputSnippet(
       state({ size: staged('md', true), disabled: staged('no', true), hideOutline: staged('no', true), required: staged('no', true), clearable: staged('no', true), clearPlacement: staged('auto', true) }),
@@ -118,7 +153,7 @@ describe('buildPasswordInputSnippet', () => {
 
   it('compiles the generated snippet', { timeout: 30000 }, async () => {
     const source = buildPasswordInputSnippet(state())
-    const component = await createSnippetComponent(source, {})
+    const component = await createSnippetComponent(source, { passwordLabel: 'Password' })
     expect(typeof component).toBe('function')
   })
 

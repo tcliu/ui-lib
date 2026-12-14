@@ -26,7 +26,9 @@
     disabled: staged('no' as TriState),
     hideOutline: staged('no' as TriState),
     readonly: staged('no' as TriState),
+    required: staged('no' as TriState),
     id: staged(''),
+    name: staged(''),
     inputClass: staged(''),
     variant: staged('bordered'),
     className: staged(''),
@@ -57,6 +59,8 @@
   }
 
   const demoAriaLabel = $derived(applied(pg.ariaLabel) || i18n.t('common.apply'))
+  const required = $derived(appliedFlag(pg.required))
+  const demoName = $derived(applied(pg.name) || undefined)
   const demoRows = $derived.by(() => {
     const value = applied(pg.rows)
     return value === undefined ? undefined : asRows(value)
@@ -95,7 +99,9 @@
       disabled: pg.disabled,
       hideOutline: pg.hideOutline,
       readonly: pg.readonly,
+      required: pg.required,
       id: pg.id,
+      name: pg.name,
       inputClass: pg.inputClass,
       variant: pg.variant,
       className: pg.className,
@@ -122,6 +128,7 @@
     textField({ name: 'id', type: 'string?', defaultValue: '—', note: 'Native textarea id.', clearable: true, ...eye(pg.id) }),
     textField({ name: 'inputClass', type: 'string?', defaultValue: 'built-in', note: 'Replaces the default textarea classes.', clearable: true, ...eye(pg.inputClass) }),
     { name: 'inputRef', type: 'HTMLTextAreaElement | null', defaultValue: 'null', note: 'Bindable native textarea.' },
+    textField({ name: 'name', type: 'string?', defaultValue: '—', note: 'Native textarea name.', clearable: true, ...eye(pg.name) }),
     textField({ name: 'placeholder', type: 'string?', defaultValue: '—', note: 'Native placeholder.', clearable: true, ...eye(pg.placeholder) }),
     componentRatiosField({
       base: TEXT_AREA_RATIOS,
@@ -130,6 +137,7 @@
       value: pg.ratios,
     }),
     boolField({ name: 'readonly', defaultValue: 'false', note: 'Read-only field.', ...eyeFlag(pg.readonly) }),
+    boolField({ name: 'required', defaultValue: 'false', note: 'Native required flag.', ...eyeFlag(pg.required) }),
     { name: 'rows', type: 'number?', defaultValue: '3', editorDefaultValue: '3', note: 'Visible text rows.', editor: 'number', clearable: true, ...eye(pg.rows), onChange: value => stage(pg.rows, value), placeholder: '3', toggle: eyeToggle(pg.rows), sync: { kind: 'number', pattern: /^\d+$/ } },
     sizeField({ note: 'Control scale; numbers are icon-scale pixels interpolated between the steps.', ...eye(pg.size) }),
     { name: 'value', type: 'string', defaultValue: '—', note: 'Bindable field value; the eye resets it to empty.', editor: 'text', clearable: true, ...eye(pg.value), onChange: value => stage(pg.value, value), toggle: eyeResetToggle(pg.value, () => (pg.value.value = '')), sync: { kind: 'script' } },
@@ -167,8 +175,10 @@
         ratios={demoRatios}
         {disabled}
         {readonly}
+        {required}
         hideOutline={hideOutline}
         id={applied(pg.id) || undefined}
+        name={demoName}
         inputClass={applied(pg.inputClass) || undefined}
         variant={demoVariant}
         className={demoClassName}

@@ -44,7 +44,7 @@
     filterPlaceholder: staged('Search...'),
     filterLabel: staged('Search'),
     buttonClass: staged(''),
-    emptyText: staged('No options'),
+    emptyLabel: staged('No options'),
     clearable: staged('no' as TriState),
     clearLabel: staged('Clear selection'),
     autoPlace: staged('yes' as TriState),
@@ -70,7 +70,7 @@
   const demoButtonClass = $derived(applied(pg.buttonClass) || undefined)
   const demoFilterPlaceholder = $derived(applied(pg.filterPlaceholder) || undefined)
   const demoFilterLabel = $derived(applied(pg.filterLabel) || undefined)
-  const demoEmptyText = $derived(applied(pg.emptyText) || undefined)
+  const demoEmptyLabel = $derived(applied(pg.emptyLabel) || undefined)
   const demoPanelClass = $derived(applied(pg.panelClass) || undefined)
   const demoSize = $derived.by(() => {
     const value = applied(pg.size)
@@ -103,7 +103,7 @@
       filterPlaceholder: pg.filterPlaceholder,
       filterLabel: pg.filterLabel,
       buttonClass: pg.buttonClass,
-      emptyText: pg.emptyText,
+      emptyLabel: pg.emptyLabel,
       clearable: pg.clearable,
       clearLabel: pg.clearLabel,
       autoPlace: pg.autoPlace,
@@ -122,9 +122,9 @@
     boolField({ name: 'clearable', defaultValue: 'false', note: 'Appends a cross button that selects the default value.', ...eyeFlag(pg.clearable) }),
     textField({ name: 'defaultValue', type: 'string?', defaultValue: "''", note: 'Baseline the clear button compares against: the option value (not its label); the cross hides while the committed value matches it.', editorDefaultValue: '', clearable: true, ...eye(pg.defaultValue) }),
     boolField({ name: 'disabled', defaultValue: 'false', note: 'Disables the trigger.', ...eyeFlag(pg.disabled) }),
-    textField({ name: 'emptyText', type: 'string?', defaultValue: '—', note: 'Shown when the filtered panel is empty; falls back to the localized label.', clearable: true, ...eye(pg.emptyText) }),
-    textField({ name: 'filterPlaceholder', type: 'string?', defaultValue: '—', note: 'Search input placeholder; falls back to the localized label.', clearable: true, ...eye(pg.filterPlaceholder) }),
+    textField({ name: 'emptyLabel', type: 'string?', defaultValue: '—', note: 'Shown when the filtered panel is empty; falls back to the localized label.', clearable: true, ...eye(pg.emptyLabel) }),
     textField({ name: 'filterLabel', type: 'string?', defaultValue: '—', note: 'Accessible name for the search input; falls back to the shared Search label.', clearable: true, ...eye(pg.filterLabel) }),
+    textField({ name: 'filterPlaceholder', type: 'string?', defaultValue: '—', note: 'Search input placeholder; falls back to the localized label.', clearable: true, ...eye(pg.filterPlaceholder) }),
     boolField({ name: 'filterable', defaultValue: 'false', note: 'Adds a search field to the panel.', ...eyeFlag(pg.filterable) }),
     textField({ name: 'label', type: 'string', defaultValue: '—', note: 'Trigger chip text; usually the selected label.', clearable: true, ...eye(pg.label) }),
     jsonField({
@@ -188,7 +188,7 @@
       buttonClass={demoButtonClass}
       filterPlaceholder={demoFilterPlaceholder}
       filterLabel={demoFilterLabel}
-      emptyText={demoEmptyText}
+      emptyLabel={demoEmptyLabel}
       {autoPlace}
       panelClass={demoPanelClass}
       options={pg.options.value}

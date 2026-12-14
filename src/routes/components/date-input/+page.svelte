@@ -1,7 +1,7 @@
 <script lang="ts">
   import DateInput from '#lib/components/DateInput.svelte'
   import { DEFAULT_DATE_FORMAT } from '#lib/components/date-input-core.js'
-  import { DATE_STAGE_CONTENT, DATE_STAGE_DEFAULT_WIDTH, DATE_STAGE_MIN_WIDTH } from '#showcase/shell/date-stage.js'
+  import { DATE_STAGE_DEFAULT_WIDTH, DATE_STAGE_MIN_WIDTH } from '#showcase/shell/date-stage.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
   import type { TriState } from '#showcase/playground/snippet-build.js'
@@ -26,10 +26,14 @@
     time: staged('no' as TriState),
     format: staged(DEFAULT_DATE_FORMAT),
     placeholder: staged(''),
+    ariaLabel: staged(''),
+    inputClass: staged(''),
+    className: staged(''),
     closeOnSelect: staged('no' as TriState),
     highlightRange: staged('no' as TriState),
     variant: staged('bordered'),
     hideOutline: staged('no' as TriState),
+    fullWidth: staged('no' as TriState),
     size: staged('md'),
     ratios: staged({} as PickerRatioOverrides),
     stageWidth: DATE_STAGE_DEFAULT_WIDTH,
@@ -38,6 +42,9 @@
 
   const demoFormat = $derived(applied(pg.format) || undefined)
   const demoPlaceholder = $derived(applied(pg.placeholder) || undefined)
+  const demoAriaLabel = $derived(applied(pg.ariaLabel) || undefined)
+  const demoInputClass = $derived(applied(pg.inputClass) || undefined)
+  const demoClassName = $derived(applied(pg.className) || undefined)
   const demoSize = $derived.by(() => {
     const value = applied(pg.size)
     return value === undefined ? undefined : parseSizeValue(value)
@@ -50,6 +57,7 @@
   const demoCloseOnSelect = $derived(appliedFlag(pg.closeOnSelect))
   const demoHighlightRange = $derived(appliedFlag(pg.highlightRange))
   const hideOutline = $derived(appliedFlag(pg.hideOutline))
+  const fullWidth = $derived(appliedFlag(pg.fullWidth))
   const demoVariant = $derived(
     (applied(pg.variant) || undefined) as 'bordered' | 'embedded' | undefined,
   )
@@ -72,10 +80,14 @@
       time: pg.time,
       format: pg.format,
       placeholder: pg.placeholder,
+      ariaLabel: pg.ariaLabel,
+      inputClass: pg.inputClass,
+      className: pg.className,
       closeOnSelect: pg.closeOnSelect,
       highlightRange: pg.highlightRange,
       variant: pg.variant,
       hideOutline: pg.hideOutline,
+      fullWidth: pg.fullWidth,
       size: pg.size,
       ratios: pg.ratios,
     }),
@@ -86,6 +98,8 @@
   // page keeps its editable Value column and the demo stays driveable there;
   // the `theme` object stays a read-only row.
   const fields: SyncableFieldConfig[] = $derived([
+    textField({ name: 'ariaLabel', type: 'string?', defaultValue: '—', note: 'Accessible name for the single field; defaults to the prompt. A range pair names each end after its own end.', clearable: true, ...eye(pg.ariaLabel) }),
+    textField({ name: 'className', type: 'string?', defaultValue: '—', note: 'Extra classes appended to each field’s input.', clearable: true, ...eye(pg.className) }),
     boolField({ name: 'closeOnSelect', defaultValue: 'auto', note: 'Close the panel after a day pick; unset follows the control default (closes unless `time` is on).', ...eyeFlag(pg.closeOnSelect) }),
     textField({ name: 'format', type: 'string?', defaultValue: "'YYYY-MM-DD'", note: 'Field pattern, dayjs tokens (YYYY, MM, DD, HH, mm, …); typed text is parsed against it and [bracketed] text is literal. Defaults to YYYY-MM-DD, or YYYY-MM-DD HH:mm:ss while `time` is on.', editorDefaultValue: DEFAULT_DATE_FORMAT, clearable: true, placeholder: DEFAULT_DATE_FORMAT, ...eye(pg.format) }),
     {
@@ -101,8 +115,11 @@
       toggle: eyeResetToggle(pg.from, () => (pg.from.value = '')),
       sync: { kind: 'script', attr: 'from', unsetAbsent: true },
     },
+    boolField({ name: 'fullWidth', defaultValue: 'false', note: 'Stretches the field to its container width, for a field in a flex or grid row.', ...eyeFlag(pg.fullWidth) }),
     boolField({ name: 'hideOutline', defaultValue: 'false', note: 'Drops each bordered field’s border and focus border while keeping its surface, padding, and text metrics.', ...eyeFlag(pg.hideOutline) }),
     boolField({ name: 'highlightRange', defaultValue: 'false', note: 'Highlight the days between the two ends in each end’s calendar, so the range reads as one span; the ends stay the selected days. Applies while `range` is on.', ...eyeFlag(pg.highlightRange) }),
+    textField({ name: 'inputClass', type: 'string?', defaultValue: 'built-in', note: 'Replaces each field’s default input classes.', clearable: true, ...eye(pg.inputClass) }),
+    { name: 'inputRef', type: 'HTMLInputElement | null', defaultValue: 'null', note: 'Bindable native input: the single field, or the range’s from end.' },
     textField({ name: 'placeholder', type: 'string?', defaultValue: '—', note: 'Prompt shown while the single field is empty; defaults to the shared message. A range pair names each field after its own end.', clearable: true, ...eye(pg.placeholder) }),
     boolField({ name: 'range', defaultValue: 'false', note: 'Render a from/to pair of independent fields, each behaving as the single field with its own calendar.', ...eyeFlag(pg.range) }),
     componentRatiosField({ base: PICKER_RATIOS, type: 'PickerRatioOverrides?', note: 'Partial override of the field-gutter and calendar ratios; the field text follows the picker font and paddings.', value: pg.ratios }),
@@ -173,38 +190,43 @@
     sync={{ tag: 'DateInput' }}
     scope={{}}
   >
-    <div class={DATE_STAGE_CONTENT}>
-      {#if demoRange}
-        <DateInput
-          range
-          time={demoTime}
-          from={pg.from.value}
-          to={pg.to.value}
-          onFrom={value => (pg.from.value = value)}
-          onTo={value => (pg.to.value = value)}
-          closeOnSelect={demoCloseOnSelect}
-          highlightRange={demoHighlightRange}
-          variant={demoVariant}
-          hideOutline={hideOutline}
-          format={demoFormat}
-          size={demoSize}
-          ratios={demoRatios} />
-        <span class="text-sm text-slate-400">range: {pg.from.value || '—'} – {pg.to.value || '—'}</span>
-      {:else}
-        <DateInput
-          range={demoRange}
-          time={demoTime}
-          value={pg.value.value}
-          onChange={value => (pg.value.value = value)}
-          closeOnSelect={demoCloseOnSelect}
-          highlightRange={demoHighlightRange}
-          variant={demoVariant}
-          hideOutline={hideOutline}
-          format={demoFormat}
-          placeholder={demoPlaceholder}
-          size={demoSize}
-          ratios={demoRatios} />
-        <span class="text-sm text-slate-400">value: {pg.value.value || '—'}</span>
-      {/if}
-    </div>
+    {#if demoRange}
+      <DateInput
+        range
+        time={demoTime}
+        from={pg.from.value}
+        to={pg.to.value}
+        onFrom={value => (pg.from.value = value)}
+        onTo={value => (pg.to.value = value)}
+        closeOnSelect={demoCloseOnSelect}
+        highlightRange={demoHighlightRange}
+        variant={demoVariant}
+        hideOutline={hideOutline}
+        fullWidth={fullWidth}
+        format={demoFormat}
+        inputClass={demoInputClass}
+        className={demoClassName}
+        size={demoSize}
+        ratios={demoRatios} />
+      <span class="text-sm text-slate-400">range: {pg.from.value || '—'} – {pg.to.value || '—'}</span>
+    {:else}
+      <DateInput
+        range={demoRange}
+        time={demoTime}
+        value={pg.value.value}
+        onChange={value => (pg.value.value = value)}
+        closeOnSelect={demoCloseOnSelect}
+        highlightRange={demoHighlightRange}
+        variant={demoVariant}
+        hideOutline={hideOutline}
+        fullWidth={fullWidth}
+        format={demoFormat}
+        placeholder={demoPlaceholder}
+        ariaLabel={demoAriaLabel}
+        inputClass={demoInputClass}
+        className={demoClassName}
+        size={demoSize}
+        ratios={demoRatios} />
+      <span class="text-sm text-slate-400">value: {pg.value.value || '—'}</span>
+    {/if}
   </ShowcasePage>

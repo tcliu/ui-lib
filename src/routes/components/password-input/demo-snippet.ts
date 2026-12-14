@@ -10,6 +10,7 @@ export interface PasswordInputSnippetState {
   // Bound value, seeded as script-local state (like the stage size) so the
   // snippet text tracks value edits instead of hiding the value in scope.
   value: Staged<string>
+  ariaLabel: Staged<string>
   placeholder: Staged<string>
   showLabel: Staged<string>
   hideLabel: Staged<string>
@@ -17,21 +18,26 @@ export interface PasswordInputSnippetState {
   ratios: Staged<PasswordInputRatioOverrides>
   disabled: Staged<TriState>
   hideOutline: Staged<TriState>
+  fullWidth: Staged<TriState>
   required: Staged<TriState>
+  readonly: Staged<TriState>
   clearable: Staged<TriState>
   clearLabel: Staged<string>
   clearPlacement: Staged<string>
   defaultValue: Staged<string>
+  inputClass: Staged<string>
   className: Staged<string>
   autocomplete: Staged<string>
   id: Staged<string>
   name: Staged<string>
   textAlign: Staged<string>
+  variant: Staged<string>
 }
 
 export function buildPasswordInputSnippet(state: PasswordInputSnippetState): string {
   const {
     value,
+    ariaLabel,
     placeholder,
     showLabel,
     hideLabel,
@@ -39,23 +45,31 @@ export function buildPasswordInputSnippet(state: PasswordInputSnippetState): str
     ratios,
     disabled,
     hideOutline,
+    fullWidth,
     required,
+    readonly,
     clearable,
     clearLabel,
     clearPlacement,
     defaultValue,
+    inputClass,
     className,
     autocomplete,
     id,
     name,
     textAlign,
+    variant,
   } = state
   const lines = [
     '<script>',
     // JSON.stringify keeps the literal valid no matter what the value holds.
     `  let value = $state(${JSON.stringify(value.value)})`,
     '</script>',
-    '<PasswordInput',
+    // A custom label renders as a literal while its eye is on; otherwise the
+    // control reads the scope label, so the scope ref stands in.
+    ...(ariaLabel.on && ariaLabel.value
+      ? [`<PasswordInput ariaLabel="${escapeAttr(ariaLabel.value)}"`]
+      : ['<PasswordInput ariaLabel={passwordLabel}']),
     '  bind:value={value}',
     // An unset placeholder falls back to the component default, so the fallback
     // text stands in rather than dropping the attribute.
@@ -69,9 +83,13 @@ export function buildPasswordInputSnippet(state: PasswordInputSnippetState): str
     ...ratiosAttrLine(ratios),
     ...boolAttrLine('disabled', disabled, 'no'),
     ...boolAttrLine('hideOutline', hideOutline, 'no'),
+    ...boolAttrLine('fullWidth', fullWidth, 'no'),
     ...boolAttrLine('required', required, 'no'),
+    ...boolAttrLine('readonly', readonly, 'no'),
+    ...textAttrLine('inputClass', inputClass),
     ...textAttrLine('className', className),
     ...textAttrLine('textAlign', textAlign),
+    ...enumAttrLine('variant', variant, 'bordered'),
     ...boolAttrLine('clearable', clearable, 'no'),
     ...textAttrLine('clearLabel', clearLabel),
     ...enumAttrLine('clearPlacement', clearPlacement, 'auto'),

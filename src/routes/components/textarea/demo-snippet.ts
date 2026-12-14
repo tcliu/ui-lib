@@ -18,7 +18,9 @@ export interface TextAreaSnippetState {
   disabled: Staged<TriState>
   hideOutline: Staged<TriState>
   readonly: Staged<TriState>
+  required: Staged<TriState>
   id: Staged<string>
+  name: Staged<string>
   inputClass: Staged<string>
   variant: Staged<string>
   className: Staged<string>
@@ -39,7 +41,7 @@ function rowsLine(pair: Staged<string>, indent: string): string[] {
 }
 
 export function buildTextAreaSnippet(state: TextAreaSnippetState): string {
-  const { ariaLabel, value, placeholder, rows, size, ratios, disabled, hideOutline, readonly, id, inputClass, variant, className, clearable, clearLabel, clearPlacement, defaultValue } = state
+  const { ariaLabel, value, placeholder, rows, size, ratios, disabled, hideOutline, readonly, required, id, name, inputClass, variant, className, clearable, clearLabel, clearPlacement, defaultValue } = state
   const attributeIndent = '    '
   const lines = [
     '<script>',
@@ -63,7 +65,9 @@ export function buildTextAreaSnippet(state: TextAreaSnippetState): string {
     ...boolAttrLine('disabled', disabled, 'no', attributeIndent),
     ...boolAttrLine('hideOutline', hideOutline, 'no', attributeIndent),
     ...boolAttrLine('readonly', readonly, 'no', attributeIndent),
+    ...boolAttrLine('required', required, 'no', attributeIndent),
     ...textAttrLine('id', id, attributeIndent),
+    ...textAttrLine('name', name, attributeIndent),
     ...textAttrLine('inputClass', inputClass, attributeIndent),
     ...boolAttrLine('clearable', clearable, 'no', attributeIndent),
     ...textAttrLine('clearLabel', clearLabel, attributeIndent),

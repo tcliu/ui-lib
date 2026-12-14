@@ -33,6 +33,7 @@
     variant: staged('bordered'),
     disabled: staged('no' as TriState),
     hideOutline: staged('no' as TriState),
+    fullWidth: staged('no' as TriState),
     stepless: '',
     clearable: staged('no' as TriState),
     clearLabel: staged('Clear'),
@@ -43,6 +44,10 @@
     decrementLabel: staged(''),
     incrementLabel: staged(''),
     id: staged(''),
+    name: staged(''),
+    required: staged('no' as TriState),
+    readonly: staged('no' as TriState),
+    inputClass: staged(''),
     inputStyle: staged(''),
     className: staged(''),
     textAlign: staged(''),
@@ -93,6 +98,7 @@
   const showControls = $derived(appliedFlag(pg.showControls))
   const showSlider = $derived(appliedFlag(pg.slider))
   const hideOutline = $derived(appliedFlag(pg.hideOutline))
+  const fullWidth = $derived(appliedFlag(pg.fullWidth))
   const demoVariant = $derived(
     (applied(pg.variant) || undefined) as 'bordered' | 'embedded' | undefined,
   )
@@ -103,6 +109,10 @@
     (applied(pg.clearPlacement) || undefined) as 'auto' | 'inside' | 'outside' | undefined,
   )
   const demoDefaultValue = $derived(applied(pg.defaultValue) || undefined)
+  const demoInputClass = $derived(applied(pg.inputClass) || undefined)
+  const demoName = $derived(applied(pg.name) || undefined)
+  const required = $derived(appliedFlag(pg.required))
+  const readonly = $derived(appliedFlag(pg.readonly))
   const demoClassName = $derived(applied(pg.className) || undefined)
   const demoTextAlign = $derived(
     (applied(pg.textAlign) || undefined) as 'start' | 'center' | 'end' | undefined,
@@ -136,6 +146,7 @@
       variant: pg.variant,
       disabled: pg.disabled,
       hideOutline: pg.hideOutline,
+      fullWidth: pg.fullWidth,
       showControls: pg.showControls,
       slider: pg.slider,
       clearable: pg.clearable,
@@ -145,6 +156,10 @@
       decrementLabel: pg.decrementLabel,
       incrementLabel: pg.incrementLabel,
       id: pg.id,
+      name: pg.name,
+      required: pg.required,
+      readonly: pg.readonly,
+      inputClass: pg.inputClass,
       inputStyle: pg.inputStyle,
       className: pg.className,
       textAlign: pg.textAlign,
@@ -164,14 +179,20 @@
     textField({ name: 'decrementLabel', type: 'string?', defaultValue: 'locale', note: 'Accessible name for the down button.', clearable: true, ...eye(pg.decrementLabel) }),
     textField({ name: 'defaultValue', type: 'string?', defaultValue: "''", note: 'Baseline the clear button compares against; the cross hides while the value matches it.', editorDefaultValue: '', clearable: true, ...eye(pg.defaultValue) }),
     boolField({ name: 'disabled', defaultValue: 'false', note: 'Disables the input and steppers.', ...eyeFlag(pg.disabled) }),
+    boolField({ name: 'fullWidth', defaultValue: 'false', note: 'Stretches the field to its container width, for a field in a flex or grid row.', ...eyeFlag(pg.fullWidth) }),
     boolField({ name: 'hideOutline', defaultValue: 'false', note: 'Drops the bordered field’s border and focus border while keeping its surface, padding, and text metrics.', ...eyeFlag(pg.hideOutline) }),
     textField({ name: 'id', type: 'string?', defaultValue: '—', note: 'Native input id.', clearable: true, ...eye(pg.id) }),
     textField({ name: 'incrementLabel', type: 'string?', defaultValue: 'locale', note: 'Accessible name for the up button.', clearable: true, ...eye(pg.incrementLabel) }),
+    textField({ name: 'inputClass', type: 'string?', defaultValue: 'built-in', note: 'Replaces the default input classes.', clearable: true, ...eye(pg.inputClass) }),
+    { name: 'inputRef', type: 'HTMLInputElement | null', defaultValue: 'null', note: 'Bindable native input.' },
     textField({ name: 'inputStyle', type: 'string?', defaultValue: '—', note: 'Inline style for the input; widths the field when steppers are hidden.', clearable: true, ...eye(pg.inputStyle) }),
     { name: 'max', type: 'number?', defaultValue: '—', note: 'Upper clamp on typing, blur, and step.', editor: 'number', clearable: true, ...eye(pg.max), onChange: value => stage(pg.max, value), toggle: eyeToggle(pg.max), sync: { kind: 'number' } },
     { name: 'min', type: 'number?', defaultValue: '—', note: 'Lower clamp on blur and step (and on typing when a longer entry could not fit).', editor: 'number', clearable: true, ...eye(pg.min), onChange: value => stage(pg.min, value), toggle: eyeToggle(pg.min), sync: { kind: 'number' } },
+    textField({ name: 'name', type: 'string?', defaultValue: '—', note: 'Native input name.', clearable: true, ...eye(pg.name) }),
     textField({ name: 'placeholder', type: 'string?', defaultValue: '—', note: 'Native placeholder.', clearable: true, ...eye(pg.placeholder) }),
     componentRatiosField({ base: NUMBER_INPUT_RATIOS, type: 'NumberInputRatioOverrides?', note: 'Partial override of the field and stepper-column ratios; the line box follows the font.', value: pg.ratios }),
+    boolField({ name: 'readonly', defaultValue: 'false', note: 'Read-only field; the steppers, wheel, and slider never step it.', ...eyeFlag(pg.readonly) }),
+    boolField({ name: 'required', defaultValue: 'false', note: 'Native required flag.', ...eyeFlag(pg.required) }),
     boolField({ name: 'showControls', defaultValue: 'true', note: 'Renders the stepper buttons; hiding them leaves the box and chrome untouched.', ...eyeFlag(pg.showControls) }),
     sizeField({ note: 'Control scale; numbers are icon-scale pixels scaled by fixed ratios.', ...eye(pg.size) }),
     boolField({ name: 'slider', defaultValue: 'false', note: "Renders a range slider under the box for scrubbing a long numeric range; a fully bounded field uses the fixed min/max track, an unbounded field starts with a half-width from its first value (zero starts at ±100), keeps that window while the value stays inside it, and grows it as soon as a value falls outside it (typing included); the track freezes from pointerdown or focus until pointerup or blur so the thumb maps linearly; a floor-only field doubles upward and a ceiling-only field anchors at zero and doubles outward, capped at max.", ...eyeFlag(pg.slider) }),
@@ -241,32 +262,35 @@
 
     sync={{ tag: 'NumberInput' }}
   >
-    <div class="flex flex-col gap-1">
-      <NumberInput
-        bind:value={pg.value.value}
-        ariaLabel={demoAriaLabel}
-        caretAtEnd={appliedFlag(pg.caretAtEnd)}
-        {min}
-        {max}
-        {step}
-        decrementLabel={applied(pg.decrementLabel) || undefined}
-        incrementLabel={applied(pg.incrementLabel) || undefined}
-        id={applied(pg.id) || undefined}
-        inputStyle={applied(pg.inputStyle) || undefined}
-        placeholder={applied(pg.placeholder) || undefined}
-        size={demoSize}
-        ratios={demoRatios}
-        {disabled}
-        {showControls}
-        slider={showSlider}
-        variant={demoVariant}
-        hideOutline={hideOutline}
-        {clearable}
-        clearLabel={demoClearLabel}
-        clearPlacement={demoClearPlacement}
-        defaultValue={demoDefaultValue}
-        className={demoClassName}
-        textAlign={demoTextAlign} />
-      <span class="text-sm text-slate-400">value: {pg.value.value}</span>
-    </div>
+    <NumberInput
+      bind:value={pg.value.value}
+      ariaLabel={demoAriaLabel}
+      caretAtEnd={appliedFlag(pg.caretAtEnd)}
+      {min}
+      {max}
+      {step}
+      decrementLabel={applied(pg.decrementLabel) || undefined}
+      incrementLabel={applied(pg.incrementLabel) || undefined}
+      id={applied(pg.id) || undefined}
+      name={demoName}
+      {required}
+      {readonly}
+      inputClass={demoInputClass}
+      inputStyle={applied(pg.inputStyle) || undefined}
+      placeholder={applied(pg.placeholder) || undefined}
+      size={demoSize}
+      ratios={demoRatios}
+      {disabled}
+      {showControls}
+      slider={showSlider}
+      variant={demoVariant}
+      hideOutline={hideOutline}
+      fullWidth={fullWidth}
+      {clearable}
+      clearLabel={demoClearLabel}
+      clearPlacement={demoClearPlacement}
+      defaultValue={demoDefaultValue}
+      className={demoClassName}
+      textAlign={demoTextAlign} />
+    <span class="text-sm text-slate-400">value: {pg.value.value}</span>
   </ShowcasePage>

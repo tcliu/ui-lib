@@ -16,7 +16,9 @@ function state(overrides: Partial<TextAreaSnippetState> = {}): TextAreaSnippetSt
     disabled: staged('', true),
     hideOutline: staged('', true),
     readonly: staged('', true),
+    required: staged('', true),
     id: staged(''),
+    name: staged(''),
     inputClass: staged(''),
     variant: staged(''),
     className: staged(''),
@@ -39,6 +41,8 @@ describe('buildTextAreaSnippet', () => {
     expect(source).not.toContain('disabled')
     expect(source).not.toContain('hideOutline')
     expect(source).not.toContain('id=')
+    expect(source).not.toContain('name=')
+    expect(source).not.toContain('required')
     expect(source).not.toContain('className=')
     expect(source).not.toContain('variant=')
     expect(source).not.toContain('clearable')
@@ -49,7 +53,7 @@ describe('buildTextAreaSnippet', () => {
 
   it('emits placeholder, rows, size, flags, id, inputClass, variant, and className', () => {
     const source = buildTextAreaSnippet(
-      state({ ariaLabel: staged('Notes', true), placeholder: staged('Write…', true), rows: staged('5', true), size: staged('lg', true), disabled: staged('yes', true), hideOutline: staged('yes', true), readonly: staged('yes', true), id: staged('notes', true), inputClass: staged('ml-2', true), variant: staged('embedded', true), className: staged('italic', true) }),
+      state({ ariaLabel: staged('Notes', true), placeholder: staged('Write…', true), rows: staged('5', true), size: staged('lg', true), disabled: staged('yes', true), hideOutline: staged('yes', true), readonly: staged('yes', true), required: staged('yes', true), id: staged('notes', true), name: staged('notes', true), inputClass: staged('ml-2', true), variant: staged('embedded', true), className: staged('italic', true) }),
     )
     expect(source).toContain('ariaLabel="Notes"')
     expect(source).toContain('placeholder="Write…"')
@@ -58,7 +62,9 @@ describe('buildTextAreaSnippet', () => {
     expect(source).toContain('  disabled\n')
     expect(source).toContain('  hideOutline\n')
     expect(source).toContain('  readonly\n')
+    expect(source).toContain('  required\n')
     expect(source).toContain('id="notes"')
+    expect(source).toContain('name="notes"')
     expect(source).toContain('inputClass="ml-2"')
     expect(source).toContain('variant="embedded"')
     expect(source).toContain('className="italic"')

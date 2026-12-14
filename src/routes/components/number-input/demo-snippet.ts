@@ -21,6 +21,7 @@ export interface NumberInputSnippetState {
   variant?: Staged<string>
   disabled: Staged<TriState>
   hideOutline: Staged<TriState>
+  fullWidth: Staged<TriState>
   showControls: Staged<TriState>
   slider: Staged<TriState>
   clearable: Staged<TriState>
@@ -30,6 +31,10 @@ export interface NumberInputSnippetState {
   decrementLabel: Staged<string>
   incrementLabel: Staged<string>
   id: Staged<string>
+  name: Staged<string>
+  required: Staged<TriState>
+  readonly: Staged<TriState>
+  inputClass: Staged<string>
   inputStyle: Staged<string>
   className: Staged<string>
   textAlign: Staged<string>
@@ -67,6 +72,7 @@ export function buildNumberInputSnippet(state: NumberInputSnippetState): string 
     variant,
     disabled,
     hideOutline,
+    fullWidth,
     showControls,
     slider,
     clearable,
@@ -76,6 +82,10 @@ export function buildNumberInputSnippet(state: NumberInputSnippetState): string 
     decrementLabel,
     incrementLabel,
     id,
+    name,
+    required,
+    readonly,
+    inputClass,
     inputStyle,
     className,
     textAlign,
@@ -85,12 +95,11 @@ export function buildNumberInputSnippet(state: NumberInputSnippetState): string 
     // JSON.stringify keeps the literal valid no matter what the value holds.
     `  let value = $state(${JSON.stringify(value.value)})`,
     '</script>',
-    '<div class="flex flex-col gap-1">',
     // A custom label renders as a literal while its eye is on; unset, the
     // control reads the scope label, so the scope ref stands in.
     ...(ariaLabel.on && ariaLabel.value
-      ? [`  <NumberInput bind:value={value} ariaLabel="${escapeAttr(ariaLabel.value)}"`]
-      : ['  <NumberInput bind:value={value} ariaLabel={applyLabel}']),
+      ? [`<NumberInput bind:value={value} ariaLabel="${escapeAttr(ariaLabel.value)}"`]
+      : ['<NumberInput bind:value={value} ariaLabel={applyLabel}']),
     ...boolAttrLine('caretAtEnd', caretAtEnd, 'no'),
     ...numberLine('min', min),
     ...numberLine('max', max),
@@ -100,6 +109,10 @@ export function buildNumberInputSnippet(state: NumberInputSnippetState): string 
     ...textAttrLine('decrementLabel', decrementLabel),
     ...textAttrLine('incrementLabel', incrementLabel),
     ...textAttrLine('id', id),
+    ...textAttrLine('name', name),
+    ...boolAttrLine('required', required, 'no'),
+    ...boolAttrLine('readonly', readonly, 'no'),
+    ...textAttrLine('inputClass', inputClass),
     ...textAttrLine('inputStyle', inputStyle),
     ...textAttrLine('placeholder', placeholder),
     ...(size ? sizeAttrLine(size) : []),
@@ -107,6 +120,7 @@ export function buildNumberInputSnippet(state: NumberInputSnippetState): string 
     ...(variant ? enumAttrLine('variant', variant, 'bordered') : []),
     ...boolAttrLine('disabled', disabled, 'no'),
     ...boolAttrLine('hideOutline', hideOutline, 'no'),
+    ...boolAttrLine('fullWidth', fullWidth, 'no'),
     ...boolAttrLine('showControls', showControls, 'yes'),
     ...boolAttrLine('slider', slider, 'no'),
     ...textAttrLine('textAlign', textAlign),
@@ -115,9 +129,8 @@ export function buildNumberInputSnippet(state: NumberInputSnippetState): string 
     ...textAttrLine('clearLabel', clearLabel),
     ...enumAttrLine('clearPlacement', clearPlacement, 'auto'),
     ...textAttrLine('defaultValue', defaultValue),
-    '  />',
-    '  <span class="text-sm text-slate-400">value: {value}</span>',
-    '</div>',
+    '/>',
+    `<span class="text-sm text-slate-400">value: {value}</span>`,
   ]
   return lines.join('\n')
 }

@@ -10,7 +10,6 @@
 // snippet carries only the demo content the page authors inside that frame.
 
 import { DEFAULT_DATE_FORMAT } from '#lib/components/date-input-core.js'
-import { DATE_STAGE_CONTENT } from '#showcase/shell/date-stage.js'
 import { boolAttrLine, enumAttrLine, escapeAttr, type TriState } from '#showcase/playground/snippet-build.js'
 import { sizeAttributeFragment } from '#showcase/playground/size-input.js'
 import type { Staged } from '#showcase/playground/staged.js'
@@ -25,10 +24,14 @@ export interface DateInputSnippetState {
   time: Staged<TriState>
   format: Staged<string>
   placeholder: Staged<string>
+  ariaLabel: Staged<string>
+  inputClass: Staged<string>
+  className: Staged<string>
   closeOnSelect: Staged<TriState>
   highlightRange: Staged<TriState>
   variant: Staged<string>
   hideOutline: Staged<TriState>
+  fullWidth: Staged<TriState>
   size: Staged<string>
   ratios: Staged<PickerRatioOverrides>
 }
@@ -41,10 +44,14 @@ export function buildDateInputSnippet({
   time,
   format,
   placeholder,
+  ariaLabel,
+  inputClass,
+  className,
   closeOnSelect,
   highlightRange,
   variant,
   hideOutline,
+  fullWidth,
   size,
   ratios,
 }: DateInputSnippetState): string {
@@ -53,12 +60,17 @@ export function buildDateInputSnippet({
   const formatAttr = format.on && format.value && format.value !== DEFAULT_DATE_FORMAT ? ` format="${escapeAttr(format.value)}"` : ''
   const sizeAttr = size.on && size.value && size.value !== 'md' ? sizeAttributeFragment(size.value) : ''
   const placeholderAttr = placeholder.on && placeholder.value ? ` placeholder="${escapeAttr(placeholder.value)}"` : ''
+  // `ariaLabel` names the single field only; a range pair names each end.
+  const ariaLabelAttr = ariaLabel.on && ariaLabel.value ? ` ariaLabel="${escapeAttr(ariaLabel.value)}"` : ''
+  const inputClassAttr = inputClass.on && inputClass.value ? ` inputClass="${escapeAttr(inputClass.value)}"` : ''
+  const classNameAttr = className.on && className.value ? ` className="${escapeAttr(className.value)}"` : ''
   const ratiosAttr = ratiosAttributeFragment(ratios)
   const flags = [
     ...(isRange ? ['range'] : boolAttrLine('range', range, '', '')),
     ...boolAttrLine('time', time, '', ''),
     ...boolAttrLine('closeOnSelect', closeOnSelect, '', ''),
     ...boolAttrLine('hideOutline', hideOutline, 'no', ''),
+    ...boolAttrLine('fullWidth', fullWidth, 'no', ''),
     ...boolAttrLine('highlightRange', highlightRange, '', ''),
     ...enumAttrLine('variant', variant, 'bordered', ''),
   ].map(line => `${indent}${line}`)
@@ -69,14 +81,14 @@ export function buildDateInputSnippet({
         `${indent}from={from}`,
         `${indent}to={to}`,
         `${indent}onFrom={next => (from = next)}`,
-        `${indent}onTo={next => (to = next)}${formatAttr}${sizeAttr}${ratiosAttr} />`,
+        `${indent}onTo={next => (to = next)}${formatAttr}${sizeAttr}${inputClassAttr}${classNameAttr}${ratiosAttr} />`,
         `<span class="text-sm text-slate-400">range: {from || '—'} – {to || '—'}</span>`,
       ]
     : [
         '<DateInput',
         ...flags,
         `${indent}value={value}`,
-        `${indent}onChange={next => (value = next)}${formatAttr}${sizeAttr}${placeholderAttr}${ratiosAttr} />`,
+        `${indent}onChange={next => (value = next)}${formatAttr}${sizeAttr}${placeholderAttr}${ariaLabelAttr}${inputClassAttr}${classNameAttr}${ratiosAttr} />`,
         `<span class="text-sm text-slate-400">value: {value || '—'}</span>`,
       ]
   return [
@@ -85,8 +97,6 @@ export function buildDateInputSnippet({
     `${indent}let from = $state(${JSON.stringify(from.value)})`,
     `${indent}let to = $state(${JSON.stringify(to.value)})`,
     '</script>',
-    `<div class="${DATE_STAGE_CONTENT}">`,
     ...body,
-    '</div>',
   ].join('\n')
 }

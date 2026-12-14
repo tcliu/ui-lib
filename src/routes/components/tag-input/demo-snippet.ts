@@ -22,6 +22,7 @@ export interface TagInputSnippetState {
   value: Staged<string[]>
   options: Staged<string[]>
   defaultValue: Staged<string[]>
+  ariaLabel: Staged<string>
   placeholder: Staged<string>
   size: Staged<string>
   ratios: Staged<TagInputRatioOverrides>
@@ -58,7 +59,7 @@ export function parseTagListJson(text: string): string[] | null {
 }
 
 export function buildTagInputSnippet(state: TagInputSnippetState): string {
-  const { value, options, defaultValue, placeholder, size, ratios, palette, disabled, clearable, clearLabel, clearPlacement, id, chipClass, chip, option } = state
+  const { value, options, defaultValue, ariaLabel, placeholder, size, ratios, palette, disabled, clearable, clearLabel, clearPlacement, id, chipClass, chip, option } = state
   // The frame is shell chrome, so the component sits at the snippet root with
   // its attributes one step in; the tag lists are script-local state.
   // JSON.stringify keeps the seeded lists valid no matter what the tags hold.
@@ -82,6 +83,7 @@ export function buildTagInputSnippet(state: TagInputSnippetState): string {
     ...(value.on ? [`${indent}value={value}`] : []),
     ...(options.on ? [`${indent}options={options}`] : []),
     ...(defaultValue.on ? [`${indent}defaultValue={defaultValue}`] : []),
+    ...textAttrLine('ariaLabel', ariaLabel, indent),
     ...textAttrLine('placeholder', placeholder, indent),
     // The size row prefills its component default in the Value column; the
     // builder omits the default so Show-code stays minimal.
