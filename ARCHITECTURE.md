@@ -425,16 +425,43 @@ of building a parallel control.
   `hideOutline`, which drops the bordered outline while keeping the surface,
   padding, and text metrics. The same family carries one `variant` axis —
   `bordered` (default) or `embedded` — so `TextInput`, `NumberInput`,
-  `SelectDropdown`, and `TextArea` drop the border, surface, and focus ring
-  together for a field inside another surface; composites (`AutoComplete`,
-  `DateInput`/`DateField`) forward both props to their inner field instead of
-  re-declaring chrome. `TextInput` also owns `textAlign` (`start`, `center`, or
-  `end`; logical values follow the writing direction), and `NumberInput`,
-  `SearchInput`, `PasswordInput`, and `AutoComplete` forward it, so a
-  right-aligned value never needs a `text-right` class; `AutoComplete`'s own
-  `align` stays the option-panel edge.
-  `TextArea` is a
-  `<textarea>`, so it
+  `SearchInput`, `PasswordInput`, `SelectDropdown`, and `TextArea` drop the
+  border, surface, and focus ring together for a field inside another surface
+  (the text field's embedded base leaves its font and padding to the caller);
+  composites (`AutoComplete`, `DateInput`/`DateField`) forward those props to
+  their inner field instead of re-declaring chrome. `TextInput` and the composites that wrap it —
+  `NumberInput`, `SearchInput`, `PasswordInput`, and `AutoComplete` — share one
+  `TextEntryProps` contract in `field-props.ts` (`value`, `ariaLabel`,
+  `placeholder`, and `textAlign`), with `TextAlign` and its `TEXT_ALIGN_CLASS`
+  utilities beside the field chrome in `input-chrome.ts`; `TextInput` keeps
+  re-exporting both from its component path for existing consumers. `ariaLabel`
+  is optional in the group so an external label can name the field;
+  `SearchInput` and `NumberInput` require it. The same module carries
+  `FieldChromeProps` (`size`, `ratios`, `variant`, `hideOutline`, and
+  `fullWidth`), so no single-line field re-declares the chrome or sizing it
+  shares (`TextArea` keeps its own multi-line set). A bordered field starts at
+  the shared size-scaled default width (`TEXT_INPUT_RATIOS.width`, about 18%
+  under the native 20-character input) capped at its cell; `fullWidth` adds
+  `w-full` to the field's own box (its input, adornment frame, trigger, or leaf
+  base; the select adds `min-w-0` on its root) so it fills a flex or grid cell
+  instead of needing a wrapper, a composite forwards it to the inner field, and
+  the date field replaces its pattern-hugging `ch` width with the container's.
+  `embedded`, `inputClass`, and `inputStyle` hand sizing back to the caller. The composites forward
+  `textAlign` (`start`, `center`, or `end`; logical values follow the writing
+  direction), so a right-aligned value never needs a `text-right` class, and
+  `AutoComplete`'s own `align` stays the option-panel edge; `TextArea` and the
+  tag field keep their own `value`/`placeholder`. `TextInput`, its composites,
+  and `TextArea` take `className` (append) and `inputClass` (replace), forward
+  the native `id`/`name`/`disabled`/`required`/`readonly` their input supports,
+  and expose the input as bindable `inputRef`; `AutoComplete` omits `readonly`
+  because a pick writes the value. The date fields expose their prompt/name,
+  class hooks, and `inputRef` instead. `PasswordInput`, `NumberInput`, and
+  `TagInput` keep a `focus()` convenience, `DateField` a `focusAndOpen()` wired
+  between a range pair's ends, and `DateInput` binds `inputRef` to the single
+  field or the range's `from` end. A caller-supplied placeholder never names a
+  control: `AutoComplete` takes `id`, `TagInput` and `DateInput` take
+  `ariaLabel`, and `DateField` defaults its `ariaLabel` to the visible `label`.
+  `TextArea` is a `<textarea>`, so it
   cannot compose an `<input>` and imports the same base directly, adding
   `h-full` so it fills its container height by default. It takes the same
   `ClearableProps` and renders the shared clear cross anchored to its first line,
@@ -448,6 +475,12 @@ of building a parallel control.
   chooses that box with its own `variant` and toggles the stepper overlay with
   `showControls` independently, so hiding the steppers leaves the bordered box
   intact (the stepless demo is `showControls={false}` plus `hideOutline`).
+  Its bordered box keeps a narrower default width
+  (`NUMBER_INPUT_RATIOS.width`, a quarter under the native 20-character input)
+  because the stepper column shares the box; the plain text fields sit at the
+  shared `TEXT_INPUT_RATIOS.width`. `fullWidth` hands it
+  the row, `variant="embedded"` leaves sizing to the caller, and the props
+  table's number editor is not stretched to the cell.
   Every in-field affordance — the clear cross, `NumberInput`'s stepper pair, a
   chip's remove cross, the password reveal, and the date trigger — cancels its
   pointerdown, so a press never moves focus out of the field. Without that, a
@@ -722,7 +755,10 @@ of building a parallel control.
   on phones while a compact select keeps its anchored popover. The select
   defaults its cutoff to `PHONE_SHEET_MAX`; `phoneSheetMax` widens it when the
   host layout switches to mobile later, as `Pagination` does for its
-  bottom-edge picker.
+  bottom-edge picker. Both dropdowns name the filter with
+  `filterLabel`/`filterPlaceholder` and label an empty list with `emptyLabel`
+  (default `dropdown.noOptions`); both expose `disabled`, and a disabled select
+  never opens.
 - **AutoComplete** — a free-text field composing `TextInput` + `useListbox` +
   `ListboxPanel`: picking an option writes its label to the bindable `value` and
   reports the option's `value` via `onSelect`, filtering through
@@ -829,10 +865,10 @@ of building a parallel control.
   pairs a summary of the field's value with the shared icon-only `Button` as its
   clear affordance (the field cross, named for assistive tech rather than
   labelled in text, riding `0.8×` of the icon slot so it reads lighter than the
-  calendar glyph). Each field's width hugs
-  the pattern's own text in `ch`, plus the chrome the input carries (its padding
-  and the calendar gutter), so the value sits close to the affordance rather than
-  in a wide field with slack. Each time segment is edited as clock seconds, so a
+  calendar glyph). Each field's width hugs the pattern's own text in `ch` plus
+  the chrome the input carries (its padding, the calendar icon, and a
+  `--pick-icon-gap` 50% wider than the range separator's gap), so the value sits
+  close to the affordance without pressing against the icon or leaving slack. Each time segment is edited as clock seconds, so a
   step or entry past its own range carries into the next unit and a clock at the
   top of the day rolls the date (23:59:59 + 1s is the next day's 00:00:00)
   instead of clamping; the inputs carry no `min`/`max` for exactly that reason,
@@ -1175,7 +1211,10 @@ A page composes shared pieces from `src/app/showcase/`:
   `data-showcase-props` (named "Props", no visible heading), its container
   `data-showcase-layout` with the effective mode, and
   `data-showcase-tab-capable` when the page has a props table (the clip rule
-  needs a tab to escape to). A measured mirror on the
+  needs a tab to escape to). The demo row and a stage's content pane are
+  full-width flex rows, so a page demo of a width prop places the field as a
+  direct item and a page-owned column wrapper would hide the change. A measured
+  mirror on the
   page's content box (a `ResizeObserver`) owns the whole presentation rule:
   stacked is the base, and when the remaining height left for the props table
   would fall below its own floor the shell switches `data-showcase-layout` to

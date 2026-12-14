@@ -102,12 +102,38 @@ are in `ARCHITECTURE.md`.
   `buttonLabel` only to override it.
 - `SelectDropdown` exposes `leading` and `trailer`; its `trailing` slot belongs
   to the built-in chevron.
-- Text-like inputs share one base chrome from `input-chrome.ts`; every
-  input-family control forwards `hideOutline` and the `variant` axis
-  (`bordered` default, `embedded`), and composites forward both.
+- `TextInput` and its single-line composites (`NumberInput`, `SearchInput`,
+  `PasswordInput`, `AutoComplete`) extend the shared chrome, `TextAlign`
+  utilities, sizing, and `TextEntryProps` (`value`, `ariaLabel`, `placeholder`,
+  `textAlign`) contracts in `input-chrome.ts`/`field-props.ts`; `TextArea` and
+  the tag row declare their own.
+- A single-line field takes `size`, `ratios`, `variant`, `hideOutline`, and
+  `fullWidth` from `field-props.ts`'s `FieldChromeProps` (`TextArea` keeps its
+  own multi-line set); a composite forwards `fullWidth` so the whole control
+  stretches.
+- A single-line field forwards `className` (append) and `inputClass` (replace)
+  to its inner input; `TextArea` does the same.
+- `TextInput`, its composites, and `TextArea` forward `id`, `name`, `disabled`,
+  `required`, and `readonly` where their input supports them; `AutoComplete`
+  omits `readonly`. The date fields expose prompt/name/ref instead. A custom
+  trigger (`SelectDropdown`, `ChipDropdown`) exposes `disabled`.
+- A text field exposes its native input as bindable `inputRef` (`DateInput`
+  binds the single field or the range's `from` end), keeping `focus()` where it
+  exists.
+- A caller-supplied placeholder never names a control: `AutoComplete` exposes
+  `id`, `TagInput` and `DateInput` take `ariaLabel` (a date field's `label`
+  still names it by default).
+- Both filterable dropdowns expose `filterLabel`/`filterPlaceholder` and
+  `emptyLabel` (default `dropdown.noOptions`); a disabled `SelectDropdown`
+  never opens.
 - A text-field control's metrics live in one partial `ratios` prop over its own
   exported ratio set; derive interrelated metrics (`withLine`, the clear inset)
   and hand inner fields their subset via `fieldOverrides`.
+- A bordered single-line field keeps a size-scaled default width
+  (`TEXT_INPUT_RATIOS.width`); `NumberInput` keeps a narrower width for its
+  stepper column, and `fullWidth` opts into the row. `embedded` and a caller's
+  `inputClass`/`inputStyle` leave sizing to the caller, and a table cell keeps
+  that width instead of stretching.
 - Every text-field control exposes that prop and its showcase row through
   `componentRatiosField`/`ratiosAttrLine`.
 - `NumberInput`'s `showControls` hides only the stepper overlay; `embedded` is
@@ -118,14 +144,16 @@ are in `ARCHITECTURE.md`.
   any two a hundred, all three a thousand, on the field arrows, steppers, and
   slider keys; Alt/Shift also step the wheel, a shifted wheel reads horizontal,
   ctrl-wheel zooms.
-- A clearable field extends the shared `ClearableProps` group, never re-declares
-  it or hand-rolls a cross.
+- A clearable field extends the shared `ClearableProps` group (generic when the
+  value is not a string), never re-declares it or hand-rolls a cross.
 - An in-field affordance (clear cross, stepper, chip remove) never takes pointer
   focus: a press that blurs the field closes the touch keyboard, and refocusing
   reopens it — a resize pair that blinks a height-driven layout.
 - A standalone clear action is `ClearButton`, never a default `Button`.
 - A clearable multi-row field (`TagInput`, `TextArea`) anchors its cross to the
   first row or line, not the field's height.
+- A search field hides the browser's native `::-webkit-search-*` cancel glyph,
+  so its only clear affordance is the shared cross.
 - A `number` Value cell driving live interaction state stays non-clearable.
 - A composite field uses `TextInput`'s `trailer` slot for content outside the
   field area rather than re-declaring an input.
@@ -230,8 +258,9 @@ are in `ARCHITECTURE.md`.
 - A date field edits its value as text: filter to the pattern's characters,
   parse strictly on commit, revert anything else; clock tokens accept partial
   entry with the missing units defaulted.
-- A date field's width hugs the `format` pattern in `ch`, so the value sits
-  close to its calendar affordance.
+- A date field's width hugs the `format` pattern in `ch` plus the 50%-wider
+  value→icon gap, so the value sits close to its calendar affordance; its
+  `fullWidth` is the one opt-out.
 - A `time` field's segments carry instead of clamping: 23:59:59 + 1s rolls to
   the next day's 00:00:00.
 - Icon glyphs share one square viewBox (`0 0 20 20`), authored in it and
@@ -298,6 +327,9 @@ are in `ARCHITECTURE.md`.
   returns to the page demo.
 - A Show-code snippet reproduces its static demo exactly, never including a
   shell-owned resize frame.
+- A demo for a width prop places the field as a direct item of the shell's
+  full-width demo row (no page-owned column wrapper), so the flag visibly
+  changes the box; the value readout stays a sibling.
 - A snippet passes page bindings through `scope`; its own data lives in one
   leading `<script>` block, local names overriding `scope` keys.
 - Never assign a constructed collection (`new Set()`/`new Map()`) to snippet

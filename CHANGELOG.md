@@ -5,6 +5,68 @@ version has one section, newest first; the format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.10] - 2026-12-14
+
+### Added
+
+- `SelectDropdown`, `TextInput`, `NumberInput`, `SearchInput`, `PasswordInput`,
+  `AutoComplete`, `DateInput`, and `DateField` accept `fullWidth`, stretching
+  the field to its container for a flex or grid row instead of requiring a
+  wrapper; the date field trades its pattern-hugging width for the container's.
+- `SearchInput` and `PasswordInput` accept the shared `variant`, so an embedded
+  variant drops their bordered chrome like the other text fields.
+- `PasswordInput` accepts `ariaLabel`, forwarded to its field, so a standalone
+  use can name the input (previously only through an external `<label for>`).
+- `SearchInput`, `PasswordInput`, `NumberInput`, `AutoComplete`, and `TextArea`
+  forward the native `id`/`name`/`disabled`/`required`/`readonly` their input
+  supports; `SelectDropdown` accepts `disabled` and never opens while set.
+- `PasswordInput`, `NumberInput`, `TagInput`, `DateField`, and `DateInput`
+  expose their native input as bindable `inputRef` (`DateInput` binds the
+  single field or the range's `from` end); `PasswordInput`/`NumberInput`/
+  `TagInput` keep `focus()`, and `DateField` keeps `focusAndOpen()`.
+- `TagInput`, `DateInput`, and `DateField` accept `ariaLabel`; `AutoComplete`
+  accepts `id`, so a placeholder never has to serve as the accessible name.
+- `SelectDropdown` accepts `filterLabel`, `filterPlaceholder`, and `emptyLabel`;
+  an omitted empty label defaults to the shared "No options" like
+  `ChipDropdown`, and its filter input falls back to the shared search name and
+  placeholder.
+
+### Changed
+
+- The field chrome and sizing props — `size`, `ratios`, `variant`,
+  `hideOutline`, `fullWidth` — come from one `FieldChromeProps` contract, and
+  `defaultValue` joins `ClearableProps` (now generic for array values), so a new
+  knob is declared once instead of per component.
+- The single-line text-entry props — `value`, `ariaLabel`, `placeholder`, and
+  `textAlign` — come from one `TextEntryProps` contract, with `TextAlign` and
+  `TEXT_ALIGN_CLASS` beside the shared field chrome (still re-exported from
+  `TextInput`), so a text field declares them once instead of per component.
+- Every single-line field and `TextArea` takes `className` (append) and
+  `inputClass` (replace), so a caller styles any field the same way;
+  `SearchInput` gains `className`, `PasswordInput`/`NumberInput` gain
+  `inputClass`, and `AutoComplete`/`DateInput`/`DateField` gain both.
+- A date field's width counts separators at their own advance instead of a full
+  `ch`, and its value→calendar gap is 50% wider, so a date-time pattern no
+  longer reserves several columns of slack while the value stays clear of the
+  icon.
+- `NumberInput`'s `readonly` stops the steppers, wheel, arrows, and slider from
+  writing the value.
+- `ChipDropdown`'s `emptyText` is renamed `emptyLabel` to match `SelectDropdown`
+  and the shared listbox (breaking for callers using the old name).
+- `TextInput` and the single-line fields that compose it start at a
+  size-scaled default width (`TEXT_INPUT_RATIOS.width`, about 18% narrower than
+  the native 20-character input) capped at their cell; `NumberInput` keeps a
+  narrower `NUMBER_INPUT_RATIOS.width` for its stepper column. `fullWidth` hands
+  the width to the row, `embedded` and a caller's `inputClass`/`inputStyle` keep
+  their own, and the showcase props table keeps text and number cells at that
+  width instead of stretching them.
+
+### Fixed
+
+- `SearchInput` hides the browser's native `::-webkit-search-cancel-button`
+  and `::-webkit-search-decoration`, so `clearable` shows one shared cross
+  instead of the native glyph plus the cross.
+
 ## [0.4.9] - 2026-12-11
 
 ### Added
