@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+// Warm the compiler graph at collection time: `createSnippetComponent` imports
+// `svelte/compiler` dynamically, and on a cold, loaded machine that import can
+// outlast the test's wait budget. Loading it here leaves the budget for the
+// debounce and render.
+import 'svelte/compiler'
 import { flushSync, mount, unmount } from 'svelte'
 import Harness from './use-snippet-preview.harness.svelte'
 import type { SnippetPreview } from './use-snippet-preview.svelte'
