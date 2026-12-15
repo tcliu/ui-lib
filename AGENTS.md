@@ -482,6 +482,10 @@ are in `ARCHITECTURE.md`.
 - Release with `npm version <patch|minor|major>` then `npm publish`; take the
   next patch from `npm view <pkg> version` and never skip one (an added glyph is
   a patch).
+- This app ships no database: it keeps the shared DB scripts (other apps consume
+  them) but no `sql/schema.sql`, so `npm run deploy` never asks about a schema
+  apply and an explicit `--apply-schema` degrades to a skip; restoring a
+  database means restoring that file.
 - Run the full suite before finishing behavior-affecting changes or handing
   off a worktree:
 

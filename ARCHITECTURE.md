@@ -76,8 +76,6 @@ ui-lib/
 │   ├── copy-worktree-config.mjs  # Copy gitignored local config into a worktree
 │   ├── find-running-apps.mjs     # Probe for running dev servers
 │   └── run-e2e.mjs               # E2E entry point (resolve or start a server)
-├── sql/
-│   └── schema.sql                # Schema source of truth (applied via npm run schema:apply)
 ├── tests/                        # Playwright browser specs (*.spec.ts)
 ├── docs/
 │   ├── design.md                 # User-facing behavior

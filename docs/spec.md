@@ -24,28 +24,24 @@ organized, see `ARCHITECTURE.md`; for how to write code in this project, see
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare only | — | Cloudflare account ID for the Worker/API steps |
 | `DEV_TAG` | No | — | Worktree badge label (set in `.env.local` by `tools/create-worktree.mjs`) |
 | `PROFILE` | No | — | Explicit `dev`/`prod` runtime profile. The scripts fall back to `dev` when it is unset; the `/api/info` card reports it as `null` in an app with no runtime profile |
-| `SQLITE_PATH` | No | `.data/dev.sqlite` | Dev database file (SQLite) |
-| `DATABASE_URL` | Prod tooling only | — | Neon connection string; required by the schema and deploy scripts when `PROFILE=prod` |
-| `SCHEMA_NAME` | No | `public` | Postgres schema to create tables in |
-| `SCHEMA_VERIFY_TABLES` | No | `app_meta` | Comma-separated tables `npm run schema:apply` must find after applying |
 | `APP_ACTIVE` | No | `true` | `false` opts this instance out of catalog scans (`active` field of `GET /api/info`) |
 
 The server runtime reads only `DEV_TAG`, `VERCEL_GIT_COMMIT_REF`, `PROFILE`, and
 `APP_ACTIVE`, declared in `src/env.ts` and imported from `$app/env/private`; a
 value that reaches server code needs its entry there, since an undeclared
-variable reads as `undefined`. The remaining variables are read by the schema
-and deploy scripts, not by the running app.
+variable reads as `undefined`. The remaining variables are read by the sync and
+deploy scripts, not by the running app.
 
-## Schema
+## Database
 
-`sql/schema.sql` is the source of truth for the database schema. Apply it with
-`npm run schema:apply`, which targets the dev SQLite file (`PROFILE=dev`) or
-Neon (`PROFILE=prod`). Requests never run DDL.
-
-Keep the file portable: `toSqliteSql` in `scripts/db-config.mjs` rewrites `$n`
-placeholders, `bigserial`, and `current_timestamp` for the SQLite path, so use
-only DDL both backends accept. Replace the placeholder `app_meta` table with
-your domain tables and list them in `SCHEMA_VERIFY_TABLES`.
+This project has no database: it ships no `sql/schema.sql`, no schema command,
+and no `DATABASE_URL`, so the shared deploy pipeline skips database setup. The
+shared scripts still ship here as the canonical copy other apps consume, and
+they gate database setup on the schema file's presence: the deploy interview
+does not ask about a schema apply, and an explicit `--apply-schema` becomes a
+skip with a notice instead of a failure. Adding a database means restoring
+`sql/schema.sql` plus the schema script and connection values, at which point
+the same scripts resume asking.
 
 ## API routes
 

@@ -73,7 +73,6 @@
     "heartbeat": "node scripts/heartbeat.mjs",
     "env:sync:vercel": "node ./scripts/sync-vercel-env.mjs",
     "env:sync:cloudflare": "node ./scripts/sync-cloudflare-env.mjs",
-    "schema:apply": "node ./scripts/apply-schema.mjs",
     "prepublishOnly": "node tools/check-publish-auth.mjs && npm run publish:check"
   },
   "publishConfig": {
