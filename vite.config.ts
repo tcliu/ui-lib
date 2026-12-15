@@ -1,10 +1,8 @@
 import path from 'node:path'
-import adapterCloudflare from '@sveltejs/adapter-cloudflare'
-import adapterVercel from '@sveltejs/adapter-vercel'
 import { sveltekit } from '@sveltejs/kit/vite'
 import tailwindcss from '@tailwindcss/vite'
-import { defineConfig } from 'vitest/config'
-import { loadEnv } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
+import type { ViteUserConfig } from 'vitest/config'
 
 // Vite exposes only VITE_* to the client and never puts dotenv values into
 // the server's process.env, but server code reads process.env directly.
@@ -38,7 +36,7 @@ function isWorktreesPath(id: string) {
   return abs.startsWith(prefix)
 }
 
-export default defineConfig(async ({ command, mode }) => {
+export default defineConfig(async ({ command, mode, isPreview }): Promise<ViteUserConfig> => {
   if (command === 'serve' && mode === 'development') {
     loadDevEnv(mode)
   }
@@ -48,14 +46,18 @@ export default defineConfig(async ({ command, mode }) => {
   // `scripts/deploy.mjs --target cloudflare`.
   // Read after `loadDevEnv` so a dotenv-provided flag is honored too.
   const useCloudflare = process.env.CF_WORKERS === '1'
+  // Dev and Vitest never invoke the adapter, and importing one eagerly loads
+  // its entire deploy toolchain (the Cloudflare SDK alone is thousands of
+  // modules) on every `npm run dev` start.
+  const useAdapter = command === 'build' || isPreview
+  const adapter = useAdapter
+    ? useCloudflare
+      ? (await import('@sveltejs/adapter-cloudflare')).default()
+      : (await import('@sveltejs/adapter-vercel')).default({ runtime: 'nodejs24.x' })
+    : undefined
 
   return {
-    plugins: [
-      sveltekit({
-        adapter: useCloudflare ? adapterCloudflare() : adapterVercel({ runtime: 'nodejs24.x' }),
-      }),
-      tailwindcss(),
-    ],
+    plugins: [sveltekit({ adapter }), tailwindcss()],
     // Vitest runs the SSR transform pipeline, so `svelte` resolves to its
     // server entry and component mounting is unavailable. Scope the browser
     // export conditions to vitest only (Svelte's testing guidance); dev/build
