@@ -171,7 +171,7 @@
   // props (A–Z).
   const fields: SyncableFieldConfig[] = $derived([
     { name: 'ariaLabel', type: 'string', defaultValue: '—', note: 'Accessible name for the control.', editor: 'text', clearable: true, ...eye(pg.ariaLabel), onChange: value => stage(pg.ariaLabel, value), toggle: eyeToggle(pg.ariaLabel), sync: { kind: 'scopeText', scopeRef: 'applyLabel' } },
-    boolField({ name: 'caretAtEnd', defaultValue: 'false', note: 'Places the caret after the last character on focus and click instead of at the clicked position.', ...eyeFlag(pg.caretAtEnd) }),
+    boolField({ name: 'caretAtEnd', defaultValue: 'false', note: 'Places the caret after the last character on focus and single click instead of at the clicked position; double-click and drag selections stay.', ...eyeFlag(pg.caretAtEnd) }),
     textField({ name: 'className', type: 'string?', defaultValue: "''", note: 'Extra classes for the input.', editorDefaultValue: '', clearable: true, ...eye(pg.className) }),
     textField({ name: 'clearLabel', type: 'string?', defaultValue: "'Clear'", note: 'Accessible name for the clear button.', editorDefaultValue: 'Clear', clearable: true, placeholder: 'Clear', ...eye(pg.clearLabel) }),
     enumField({ name: 'clearPlacement', type: "'auto' | 'inside' | 'outside'", defaultValue: "'auto'", note: 'Inside sits left of the steppers; outside sits after them; auto renders outside because the steppers own the right edge.', options: clearPlacementOptions, placeholder: 'auto', clearLabel: 'Clear placement', ...eye(pg.clearPlacement) }),

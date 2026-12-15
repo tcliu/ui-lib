@@ -97,6 +97,10 @@
   // crosses with `clearable`.
   const HIDE_NATIVE_CANCEL =
     '[&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden'
+  // Keep the gutter class in a plain string so Tailwind's source scanner emits
+  // it; a class that appears only inside an interpolated template literal is
+  // never generated.
+  const SEARCH_GUTTER_CLASS = 'pl-[var(--search-pad-left)]'
 </script>
 
 <div class="{wrapperClass}{fullWidth ? ' w-full min-w-0' : ''}">
@@ -118,7 +122,7 @@
     {hideOutline}
     {variant}
     {textAlign}
-    className={`${HIDE_NATIVE_CANCEL} pl-[var(--search-pad-left)]${className ? ` ${className}` : ''}`}
+    className={`${HIDE_NATIVE_CANCEL} ${SEARCH_GUTTER_CLASS}${className ? ` ${className}` : ''}`}
     wrapperStyle={style}
     {defaultValue}
     {clearable}

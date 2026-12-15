@@ -666,7 +666,8 @@ of building a parallel control.
   `field-sizing: content`
   (falling back to the fixed square where unsupported), so the active cell
   matches a page button holding the same text, and `caretAtEnd` places its
-  caret after the value on focus and click so typing replaces the page number.
+  caret after the value on focus and single click so typing replaces the page
+  number while double-click and drag selections still highlight it.
   `variant="compact"` keeps the previous/next buttons around the
   `pagination.pageOf` summary (`{page}`/`{total}` labels) and omits the numbered
   blocks and page-size selector, so a tight footer still navigates.

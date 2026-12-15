@@ -63,6 +63,11 @@ version has one section, newest first; the format follows
 
 ### Fixed
 
+- `NumberInput`'s `caretAtEnd` preserves double-click, triple-click, and drag
+  selections, moving the caret to the end only on focus and a plain single
+  click.
+- `SearchInput`'s icon gutter is emitted as a static class, so Tailwind
+  generates the padding that keeps its placeholder clear of the search glyph.
 - `SearchInput` hides the browser's native `::-webkit-search-cancel-button`
   and `::-webkit-search-decoration`, so `clearable` shows one shared cross
   instead of the native glyph plus the cross.

@@ -8,8 +8,8 @@ const { mountInput } = fixture
 // browser's own placement.
 const settle = () => Promise.resolve()
 
-function click(element: HTMLElement): void {
-  element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+function click(element: HTMLElement, detail = 1): void {
+  element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))
 }
 
 describe('NumberInput caret placement', () => {
@@ -32,6 +32,26 @@ describe('NumberInput caret placement', () => {
     click(input)
     expect(input.selectionStart).toBe(3)
     expect(input.selectionEnd).toBe(3)
+  })
+
+  it('keeps a double-click selection instead of collapsing it to the end', async () => {
+    const input = await mountInput({ value: '123', caretAtEnd: true })
+    input.focus()
+    await settle()
+    input.setSelectionRange(0, 3)
+    click(input, 2)
+    expect(input.selectionStart).toBe(0)
+    expect(input.selectionEnd).toBe(3)
+  })
+
+  it('keeps a drag selection on a single click', async () => {
+    const input = await mountInput({ value: '123', caretAtEnd: true })
+    input.focus()
+    await settle()
+    input.setSelectionRange(0, 2)
+    click(input)
+    expect(input.selectionStart).toBe(0)
+    expect(input.selectionEnd).toBe(2)
   })
 
   it('keeps the caret where the default mode puts it', async () => {

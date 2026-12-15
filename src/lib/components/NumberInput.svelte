@@ -50,10 +50,10 @@
     // bordered field keeps its chrome and metrics — so a stepless field is
     // `showControls={false}` plus whatever outline the caller wants.
     showControls?: boolean
-    // Caret placement on focus and click: the default keeps the browser's caret
-    // at the clicked position; this puts it after the last character, for a
-    // field whose whole value is replaced by typing (a page jump). A drag-select
-    // inside the field collapses to the end, so keep it to a single-token value.
+    // Caret placement on focus and single click: the default keeps the browser's
+    // caret at the clicked position; this puts it after the last character, for
+    // a field whose whole value is replaced by typing (a page jump). Double-,
+    // triple-, and drag-selections stay so the value can still be highlighted.
     caretAtEnd?: boolean
     // Inline style forwarded to the native input, for a caller that sizes the
     // field itself (runtime widths must not be utilities).
@@ -249,9 +249,13 @@
 
   // A click on an already-focused field fires no focus event, so the caret is
   // placed here too; the click runs after the browser's caret placement, so it
-  // wins over the clicked position.
+  // wins over the clicked position. Only a plain single click moves the caret:
+  // a double/triple click or a drag-select leaves its selection intact.
   function handleClick(event: MouseEvent) {
-    if (caretAtEnd) placeCaretAtEnd(event.currentTarget as HTMLInputElement)
+    if (!caretAtEnd || event.detail !== 1) return
+    const input = event.currentTarget as HTMLInputElement
+    if (input.selectionStart !== input.selectionEnd) return
+    placeCaretAtEnd(input)
   }
 
   function moveCaretToEndIfKeyboardFocus(event: FocusEvent) {
