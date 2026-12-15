@@ -22,3 +22,12 @@ export function hasNeonSchema(root) {
     return false
   }
 }
+
+// Settle a requested schema apply against the project's own files. A project
+// that ships no `sql/schema.sql` has no database to set up, so a requested yes
+// becomes the same `skip` the interview records: the deploy continues and no
+// apply script runs, instead of failing on the missing file.
+export function resolveSchemaApply({ requested = '', hasSchema = false } = {}) {
+  if (requested !== 'yes' || hasSchema) return requested
+  return 'skip'
+}

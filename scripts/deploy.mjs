@@ -27,6 +27,7 @@ import { planDeployBackends } from './_deploy/backend.mjs'
 import { runCloudflareFlow } from './_deploy/targets/cloudflare.mjs'
 import { runVercelFlow } from './_deploy/targets/vercel.mjs'
 import { loadTargetFileEnv } from './lib/target-env.mjs'
+import { hasNeonSchema, resolveSchemaApply } from './db-schema-path.mjs'
 
 function usage() {
   console.log(`Usage:
@@ -240,12 +241,22 @@ async function loadDeployConfig() {
 
 // Runs each selected target. The database backend is resolved from each
 // target's config (never from the target name) and the schema apply is shared:
-// it runs once up front whenever a selected target uses Neon; a D1-backed flow
-// applies its own schema. Env sync is per target.
+// it runs once up front whenever a selected target uses Neon and the project
+// ships a schema file; a D1-backed flow applies its own schema. Env sync is per
+// target.
 async function runDeployTargets(
   targets,
   { profile, syncEnv, applySchema, heartbeat, projectFlag, config, plugins, linkTargets },
 ) {
+  // A project that ships no `sql/schema.sql` has no database to set up, so a
+  // requested apply becomes a skip instead of a failure in the apply script.
+  // The interview already skips the question for the same reason; this covers
+  // an explicit --apply-schema and a non-interactive run.
+  const schemaApply = resolveSchemaApply({ requested: applySchema, hasSchema: hasNeonSchema(ROOT_DIR) })
+  if (schemaApply !== applySchema) {
+    logEvent({ action: 'neon_schema_skip', details: { reason: 'missing sql/schema.sql' } })
+    console.error('-> This project ships no sql/schema.sql: skipping the schema apply.')
+  }
   // Fail fast on missing per-target env props before any deploy CLI (or the
   // shared schema apply) runs.
   const requiredEnv = requiredEnvFromConfig(config)
@@ -253,8 +264,8 @@ async function runDeployTargets(
     preflightDeploy({ target, requiredEnv, projectFlag, linkTargets })
   }
   const { backends, needsNeonSchema } = planDeployBackends(targets, target => loadTargetFileEnv(target))
-  let schema = applySchema
-  if (applySchema === 'yes' && needsNeonSchema) {
+  let schema = schemaApply
+  if (schemaApply === 'yes' && needsNeonSchema) {
     logEvent({ action: 'neon_schema_apply' })
     runScript('apply-schema.mjs', { ...process.env, PROFILE: 'prod' })
     schema = 'done'
@@ -264,14 +275,14 @@ async function runDeployTargets(
     const backend = backends.get(target)
     logEvent({
       action: 'deploy_start',
-      details: { target, backend, profile, sync_env: syncEnv, apply_schema: applySchema, heartbeat },
+      details: { target, backend, profile, sync_env: syncEnv, apply_schema: schemaApply, heartbeat },
     })
     try {
       const url =
         target === 'cloudflare'
           ? await runCloudflareFlow({
               syncEnv,
-              applySchema: backend === 'd1' ? applySchema : schema,
+              applySchema: backend === 'd1' ? schemaApply : schema,
               backend,
               heartbeat,
               plugins,

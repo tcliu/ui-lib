@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Database from 'better-sqlite3'
@@ -7,20 +7,27 @@ import { describe, expect, it } from 'vitest'
 import { needsD1Bootstrap, parseD1TableNames, planD1Bootstrap, translateSchemaForD1 } from './d1-schema.mjs'
 
 const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..')
-const schema = readFileSync(join(ROOT_DIR, 'sql', 'schema.sql'), 'utf8')
+const SCHEMA_PATH = join(ROOT_DIR, 'sql', 'schema.sql')
+// A project with no database ships no schema file: the assertions that read the
+// app's own schema skip there instead of failing, so the shared suite runs in
+// every app.
+const hasSchema = existsSync(SCHEMA_PATH)
+const schema = hasSchema ? readFileSync(SCHEMA_PATH, 'utf8') : ''
 
 describe('translateSchemaForD1', () => {
+  it('strips a caller-supplied schema qualifier and nothing otherwise', () => {
+    const qualified = 'create table "myapp".widgets (id integer);\nselect "myapp".x;'
+    expect(translateSchemaForD1(qualified, '"myapp".')).not.toContain('"myapp".')
+    expect(translateSchemaForD1(qualified)).toContain('"myapp".')
+  })
+})
+
+describe.skipIf(!hasSchema)('translateSchemaForD1 (app schema)', () => {
   it('strips Postgres-only types and defaults', () => {
     const ddl = translateSchemaForD1(schema)
     expect(ddl).not.toMatch(/timestamptz/i)
     expect(ddl).not.toMatch(/now\(\)/i)
     expect(ddl).toContain('create table if not exists app_meta (')
-  })
-
-  it('strips a caller-supplied schema qualifier and nothing otherwise', () => {
-    const qualified = 'create table "myapp".widgets (id integer);\nselect "myapp".x;'
-    expect(translateSchemaForD1(qualified, '"myapp".')).not.toContain('"myapp".')
-    expect(translateSchemaForD1(qualified)).toContain('"myapp".')
   })
 
   it('applies cleanly to SQLite with the app tables', () => {
@@ -52,7 +59,7 @@ describe('needsD1Bootstrap', () => {
   })
 })
 
-describe('planD1Bootstrap', () => {
+describe.skipIf(!hasSchema)('planD1Bootstrap', () => {
   const requiredTables = ['app_meta']
 
   it('returns translated SQL only when bootstrapping', () => {
