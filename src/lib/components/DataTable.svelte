@@ -786,7 +786,8 @@
             onkeydown={onSearchKeydown}
             ariaLabel={resolvedSearchAriaLabel}
             placeholder={resolvedSearchPlaceholder}
-            wrapperClass="min-w-0 flex-1" />
+            fullWidth
+            wrapperClass="flex-1" />
         {:else}
           <SearchInput
             bind:value={searchValue}
@@ -795,7 +796,8 @@
             onkeydown={onSearchKeydown}
             ariaLabel={resolvedSearchAriaLabel}
             placeholder={resolvedSearchPlaceholder}
-            wrapperClass="min-w-0 flex-1" />
+            fullWidth
+            wrapperClass="flex-1" />
         {/if}
       {/if}
       {#if hasColumnFilters}

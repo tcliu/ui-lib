@@ -26,6 +26,8 @@
 
   interface Props extends ClearableProps, FieldChromeProps<SearchInputRatioOverrides>, TextEntryProps {
     ariaLabel: string
+    // Contextual layout for the outer wrapper (caps, flex grow/basis,
+    // margins); `fullWidth` adds the stretch (`w-full min-w-0`) itself.
     wrapperClass?: string
     // Replaces the whole input class string (the override owns the metrics).
     inputClass?: string

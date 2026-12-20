@@ -54,6 +54,14 @@ describe('SearchInput', () => {
     expect(input().className).not.toContain('border-slate-700')
   })
 
+  it('adds the fullWidth stretch without dropping wrapperClass', () => {
+    render({ fullWidth: true, wrapperClass: 'sm:flex-1' })
+    const wrapper = target.firstElementChild
+    expect(wrapper?.className).toContain('sm:flex-1')
+    expect(wrapper?.className).toContain('w-full')
+    expect(wrapper?.className).toContain('min-w-0')
+  })
+
   it('forwards typing through the field', () => {
     const oninput = vi.fn()
     render({ oninput })
