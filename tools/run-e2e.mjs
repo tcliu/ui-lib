@@ -163,7 +163,7 @@ async function main() {
   echoCommand('npx', ['playwright', 'test', ...playArgs])
   const child = spawn('npx', ['playwright', 'test', ...playArgs], {
     stdio: 'inherit',
-    env: { ...process.env, E2E_BASE_URL: resolved.url },
+    env: { ...process.env, ...extraSpawnEnv, E2E_BASE_URL: resolved.url },
   })
   const code = await new Promise(resolve => child.on('exit', c => resolve(c ?? 1)))
   if (resolved.server) await stopServer(resolved.server)
