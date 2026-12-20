@@ -240,9 +240,11 @@ are in `ARCHITECTURE.md`.
   `outline`) from `chip-variants.ts`; `chipClass` stays the full override.
 - `FormField` and `Tabs` scale their own chrome on the shared axis; controls
   slotted into a `FormField` stay the caller's to size.
-- `Tabs` takes `variant` (`underline` default, `segmented`, `stacked`); a
-  stacked pane's height role and floor ride its `pane` data (`grow`,
-  `minHeight`) and `hidden` keeps it out of the column, inert while tabbed.
+- `Tabs` takes `variant` (`underline` default, `segmented`, `stacked`,
+  `footer`), optional per-tab `icon` snippets, and `matchPath="prefix"` for
+  subpath-active route links; stacked pane roles and floors ride `pane`
+  (`grow`, `minHeight`), and a bar renders nav-only when no tab carries
+  `content` or `toolbar`.
 - A `Tabs` strip is a `nav` landmark only in route mode; a selection strip is a
   labelled `group`, since its buttons navigate nowhere.
 - `Tabs`' `activePath` + `onSelect` make the caller own the selection, so a
@@ -479,9 +481,7 @@ are in `ARCHITECTURE.md`.
 
 - Trivial non-behavioral edits (docs, comments, strings) need only a targeted
   check (e.g. `npm run check` or the single affected test).
-- Release with `npm version <patch|minor|major>` then `npm publish`; take the
-  next patch from `npm view <pkg> version` and never skip one (an added glyph is
-  a patch).
+- Release with `npm version <patch|minor|major>` then `npm publish`; reuse an unpublished patch on a local registry by removing the local copy and reinstalling consumers; bump when the public registry advances; never skip a version.
 - This app ships no database: it keeps the shared DB scripts (other apps consume
   them) but no `sql/schema.sql`, so `npm run deploy` never asks about a schema
   apply and an explicit `--apply-schema` degrades to a skip; restoring a

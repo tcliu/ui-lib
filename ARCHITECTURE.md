@@ -683,12 +683,26 @@ of building a parallel control.
   gap (and the remove cross) from the dimension; its named `variant` (color) and
   `appearance` (`soft`/`solid`/`outline`) come from `chip-variants.ts`, while a
   caller `chipClass` still owns the whole custom pill. `FormField` scales its label, gaps, and
-  inline label column; `Tabs` scales the nav and tab text, padding, and radius,
-  and in the stacked variant the column gap, and exposes `variant` for the
-  underline baseline strip, the segmented pill row, or `stacked` — no strip,
+  inline label column; `Tabs` scales the nav and tab text, padding, radius, and
+  icon slot (with the glyph at `ICON_RATIO`) from its own fixed ratio set per
+  presentation, and in the stacked variant the column gap, and exposes
+  `variant` for the underline baseline strip, the icon-and-label `segmented`
+  pill bar (`SEGMENTED_TABS_RATIOS`: 14px label, 10/6px padding, 6px tab radius,
+  2px nav padding and 2px gap at `md`), `stacked` — no strip,
   every pane in one column, each sized by its own `pane` data (`grow` picks
   natural, yielding, or the column's leftover; `minHeight` is the caller's
-  floor; `hidden` keeps a pane out of the column and is ignored while tabbed).
+  floor; `hidden` keeps a pane out of the column and is ignored while tabbed) —
+  or the `footer` equal-cell icon-over-label bottom bar, rendered below the
+  panes when tabs carry content. Tabs take an optional
+  `icon` snippet; a nav-only segmented bar (or any footer bar with no content
+  or toolbar) renders a `display: contents` root so the bar lands directly in
+  its host row. A bar owns its own chrome and takes `className` on the bar
+  itself; its `display: contents` root contributes no box, so style the bar
+  rather than `data-tabs-root`. `matchPath="prefix"` extends route-mode active
+  matching from exact paths to slash-delimited subpaths; the longest matching
+  tab owns the route (`aria-current="page"` for the exact path,
+  `aria-current="true"` for a matched ancestor), so nested tabs mark only one
+  current page and render the deeper pane.
   The host sizes panes from their `pane` data instead of styling
   `data-tabs-pane`; the fit rule still reads those panes' rendered boxes through
   that hook. Every pane stays mounted in both modes. The underline header row paints the
@@ -699,8 +713,9 @@ of building a parallel control.
   tabs' own vertical padding, so the gap scales with the size axis. A controlled
   `activePath` plus
   `onSelect` makes the caller own the selection, so a click can be refused or
-  paired with side effects; `pathname` still wins for link mode. With no strip,
-  those inputs and the toolbar, label, and `className` are inert. The baseline
+  paired with side effects; `pathname` still wins for link mode. With
+  `variant="stacked"`, those inputs and the toolbar, label, and `className` are
+  inert. The baseline
   is a background clipped to the content box, so a caller's own background
   class is clipped with it; put a surface on a wrapper instead.
   `Buttons` scales the gap between the buttons from the dimension.

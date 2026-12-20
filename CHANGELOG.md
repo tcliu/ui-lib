@@ -5,6 +5,32 @@ version has one section, newest first; the format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.11] - 2026-12-15
+
+### Added
+
+- `Tabs` takes an optional per-tab `icon` snippet, `variant="footer"` adds the
+  equal-cell icon-over-label bottom bar (below the panes when tabs carry
+  content), and `matchPath="prefix"` marks a link active on its slash-delimited
+  subpaths; one longest match owns the current page and marks a matched ancestor
+  with `aria-current="true"`.
+- `Tabs` renders a nav-only bar (a `display: contents` root with no pane
+  wrapper) when no tab carries `content` or `toolbar`, and a bar takes caller
+  `className` on itself.
+
+### Changed
+
+- `Tabs`' `segmented` variant now uses neutral compact styling (`bg-slate-900/70`
+  nav, active pill `bg-slate-800 text-cyan-200`) instead of the accent-filled
+  pill; a bar receives `className` on the bar itself rather than a header-row
+  wrapper.
+
+### Fixed
+
+- `DataTable`'s built-in search field now sets `fullWidth`, so it fills its
+  filter row up to the column chooser and filter controls instead of keeping
+  the default fixed field width.
+
 ## [0.4.10] - 2026-12-14
 
 ### Added

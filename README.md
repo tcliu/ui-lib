@@ -276,10 +276,12 @@ explicit tag keeps a rehearsal working once the registry already holds a higher
 version. `--ignore-scripts` skips the `prepublishOnly` gate, since the rehearsal
 already built the package and a real publish runs the full check.
 
-Two consequences: a registry never accepts the same version twice, so every
-shared-surface change needs a new version; and the consumer's lockfile pins the
-registry's URL, so it is a local artifact until the package is published for
-real.
+Two consequences: a registry never accepts the same version twice, so reusing
+the pending version on the local registry means removing its local copy
+(`npm unpublish <pkg>@<version> --registry <registry-url> --force`) and
+reinstalling every consumer, and bumping only when the public registry advances;
+and the consumer's lockfile pins the registry's URL, so it is a local artifact
+until the package is published for real.
 
 ## Deployment
 
