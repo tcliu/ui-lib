@@ -100,6 +100,10 @@ export const ALLOWED = {
       tokens: ['basis-[max-content]'],
       reason: 'strip keeps its single-line width so the toolbar wraps; layout, not a control metric',
     },
+    {
+      tokens: ['pb-[env(safe-area-inset-bottom)]'],
+      reason: 'bottom-bar safe-area inset owned by the device, not the control size metric',
+    },
   ],
   'TagInput.svelte': [],
   'TextArea.svelte': [],

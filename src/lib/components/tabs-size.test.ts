@@ -42,6 +42,47 @@ describe('Tabs dimension ratios', () => {
       expect(num(style, 'nav-pad') / px).toBeCloseTo(0.25)
       expect(num(style, 'nav-radius') / px).toBeCloseTo(0.75)
       expect(num(style, 'stack-gap') / px).toBeCloseTo(0.75)
+      expect(num(style, 'icon-slot') / px).toBeCloseTo(1)
+      expect(num(style, 'icon') / px).toBeCloseTo(0.8125)
+      expect(num(style, 'icon-gap') / px).toBeCloseTo(0.46875)
+    }
+  })
+
+  it('keeps the segmented and footer bars on their own fixed ratios', async () => {
+    for (const [variant, ratios] of [
+      [
+        'segmented',
+        {
+          font: 0.875,
+          'pad-x': 0.625,
+          'pad-y': 0.375,
+          radius: 0.375,
+          'nav-pad': 0.125,
+          'nav-radius': 0.5,
+          'nav-gap': 0.125,
+          'icon-gap': 0.46875,
+          'icon-slot': 1,
+          icon: 0.8125,
+        },
+      ],
+      [
+        'footer',
+        { font: 0.625, 'pad-x': 0.75, 'pad-y': 0.375, 'icon-gap': 0.14375, 'icon-slot': 1, icon: 0.8125 },
+      ],
+    ] as const) {
+      for (const name of Object.keys(AXIS) as (keyof typeof AXIS)[]) {
+        if (instance) {
+          await unmount(instance)
+          instance = null
+        }
+        instance = mount(Harness, { target, props: { size: name, variant } })
+        flushSync()
+        const style = styleOf()
+        const px = AXIS[name]
+        for (const [key, ratio] of Object.entries(ratios)) {
+          expect(num(style, key) / px).toBeCloseTo(ratio)
+        }
+      }
     }
   })
 

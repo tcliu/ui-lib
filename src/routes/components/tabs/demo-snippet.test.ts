@@ -11,6 +11,7 @@ function state(overrides: Partial<TabsSnippetState> = {}): TabsSnippetState {
     keepMounted: staged('' as TriState),
     ariaLabel: staged('', true),
     pathname: staged(''),
+    matchPath: staged(''),
     size: staged(''),
     variant: staged(''),
     paneGrow: 'fill',
@@ -26,6 +27,12 @@ describe('buildTabsSnippet', () => {
     expect(source).toContain(`toolbar: overviewToolbar, pane: { grow: '${OVERVIEW_PANE.grow}' }`)
     expect(source).toContain("pane: { grow: 'fill', minHeight: '8rem' }")
     expect(source).not.toContain('hidden: true')
+  })
+
+  it('emits the demo icon snippets on both tabs', () => {
+    const source = buildTabsSnippet(state())
+    expect(source).toContain('icon: overviewIcon, content: overviewContent')
+    expect(source).toContain('icon: detailsIcon, content: detailsContent')
   })
 
   it('follows the pane controls', () => {
@@ -115,8 +122,21 @@ describe('buildTabsSnippet', () => {
   it('emits a non-default variant and omits the underline default', () => {
     expect(buildTabsSnippet(state({ variant: staged('segmented', true) }))).toContain('  variant="segmented"')
     expect(buildTabsSnippet(state({ variant: staged('stacked', true) }))).toContain('  variant="stacked"')
+    expect(buildTabsSnippet(state({ variant: staged('footer', true) }))).toContain('  variant="footer"')
     expect(buildTabsSnippet(state({ variant: staged('underline', true) }))).not.toContain('variant=')
     expect(buildTabsSnippet(state({ variant: staged('segmented') }))).not.toContain('variant=')
+  })
+
+  it('emits a non-default matchPath in route mode and omits the exact default', () => {
+    expect(buildTabsSnippet(state({ matchPath: staged('prefix', true), routeMode: 'yes' }))).toContain(
+      '  matchPath="prefix"',
+    )
+    expect(buildTabsSnippet(state({ matchPath: staged('exact', true), routeMode: 'yes' }))).not.toContain('matchPath=')
+    expect(buildTabsSnippet(state({ matchPath: staged('prefix'), routeMode: 'yes' }))).not.toContain('matchPath=')
+  })
+
+  it('omits an inert matchPath outside route mode', () => {
+    expect(buildTabsSnippet(state({ matchPath: staged('prefix', true) }))).not.toContain('matchPath=')
   })
 
   it('emits keepMounted only while applied', () => {

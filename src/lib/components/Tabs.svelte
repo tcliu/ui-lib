@@ -1,7 +1,7 @@
 <script lang="ts" generics="TState">
   import type { Snippet } from 'svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
-  import type { SizeInput } from '#lib/size-scale.js'
+  import { ICON_RATIO, type SizeInput } from '#lib/size-scale.js'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
 
   const i18n = getI18nContext()
@@ -22,8 +22,12 @@
   export interface Tab<TState> {
     label: string
     path: string
+    // Decorative glyph beside (or, in the footer bar, above) the label; the
+    // label remains the accessible name.
+    icon?: Snippet
     toolbar?: Snippet<[TState]>
-    content: Snippet<[TState]>
+    // Optional for nav-only bars: no pane wrapper renders without it.
+    content?: Snippet<[TState]>
     // Stacked presentation only; ignored while tabbed.
     pane?: TabPane
   }
@@ -41,11 +45,16 @@
     className?: string
     // Presentation variant. `underline` (default) is the bordered baseline
     // strip where each tab carries a bottom accent on the active one;
-    // `segmented` is the pill row inside a bordered nav; `stacked` drops the
-    // strip and lays every pane in one column, sized by each tab's `pane`.
-    // With no strip, `pathname`, `activePath`, `onSelect`, `toolbar`,
-    // `ariaLabel`, and `className` are inert.
-    variant?: 'segmented' | 'underline' | 'stacked'
+    // `segmented` is the compact icon-and-label pill bar inside a bordered nav
+    // (nav-only when no tab carries `content` or `toolbar`); `stacked` drops the strip and lays
+    // every pane in one column, sized by each tab's `pane`; `footer` is the
+    // full-width equal-cell bottom bar with icons over labels.
+    // With `variant="stacked"`, `pathname`, `activePath`, `onSelect`, `matchPath`,
+    // `toolbar`, `ariaLabel`, and `className` are inert.
+    variant?: 'segmented' | 'underline' | 'stacked' | 'footer'
+    // Route-mode active matching: exact path equality by default, or a link
+    // plus its slash-delimited subpaths with `prefix`.
+    matchPath?: 'exact' | 'prefix'
     size?: SizeInput
     // Render every pane and hide the inactive ones instead of unmounting
     // them, so a pane's live state (an editor, a table's own scroll) survives
@@ -68,6 +77,7 @@
     ariaLabel,
     className = '',
     variant = 'underline',
+    matchPath = 'exact',
     size = 'md',
     keepMounted = false,
   }: Props<TState> = $props()
@@ -87,13 +97,51 @@
     navRadius: 0.75,
     // The stacked column gap is the tab padding's ratio (12px at `md`).
     stackGap: PAD_X_RATIO,
+    // The icon slot is the size dimension; the glyph inside it renders at
+    // `ICON_RATIO`, so a sized tab keeps the shared slot-to-glyph relation.
+    iconSlot: 1,
+    icon: ICON_RATIO,
+    // 7.5px at `md`.
+    iconGap: 0.46875,
+    // The segmented bar's item gap; the underline strip spaces with `nav-pad`.
+    navGap: 0,
+  }
+  // The segmented pill bar is the compact icon-and-label navigation style:
+  // a 14px label, 10/6 padding, 6px tab radius, 2px nav padding and item gap,
+  // 8px nav radius; its label font, icon, and icon gap follow the underline
+  // variant's shared ratio set.
+  const SEGMENTED_TABS_RATIOS = {
+    ...TABS_RATIOS,
+    padX: 0.625,
+    padY: 0.375,
+    radius: 0.375,
+    navPad: 0.125,
+    navRadius: 0.5,
+    navGap: 0.125,
+  }
+  // The footer bar is the mobile bottom bar: 10px semibold label, 12/6
+  // padding, a 2.3px icon-to-label gap over equal-width columns, and the shared
+  // icon ratio inherited from TABS_RATIOS.
+  const FOOTER_TABS_RATIOS = {
+    ...TABS_RATIOS,
+    font: 0.625,
+    padY: 0.375,
+    navPad: 0,
+    navRadius: 0,
+    iconGap: 0.14375,
   }
 
-  const metrics = $derived(dimensionMetrics(size, TABS_RATIOS))
+  const isSegmented = $derived(variant === 'segmented')
+  const isFooter = $derived(variant === 'footer')
+  const activeRatios = $derived(isSegmented ? SEGMENTED_TABS_RATIOS : isFooter ? FOOTER_TABS_RATIOS : TABS_RATIOS)
+  const metrics = $derived(dimensionMetrics(size, activeRatios))
   const tabsStyle = $derived(sizeVarStyle('tabs', metrics))
 
   const isUnderline = $derived(variant === 'underline')
   const isStacked = $derived(variant === 'stacked')
+  const hasContent = $derived(tabs.some(tab => tab.content !== undefined))
+  const hasToolbar = $derived(tabs.some(tab => tab.toolbar !== undefined))
+  const isBar = $derived(isFooter || (isSegmented && !hasContent && !hasToolbar))
 
   // Built-in header row classes; `className` appends to these. The underline
   // strip paints its baseline across the row's *content* box (a background
@@ -106,24 +154,32 @@
     `${HEADER_ROW_CLASS} ${isUnderline ? `items-end ${BASELINE_CLASS} mb-3` : 'pb-3'} ${className}`,
   )
 
-  const NAV_CLASS =
-    'inline-flex rounded-[var(--tabs-nav-radius)] border border-slate-700 bg-slate-950 p-[var(--tabs-nav-pad)]'
+  const SEGMENTED_NAV_CLASS =
+    'inline-flex items-center gap-[var(--tabs-nav-gap)] rounded-[var(--tabs-nav-radius)] border border-slate-800 bg-slate-900/70 p-[var(--tabs-nav-pad)]'
   // The underline nav keeps its single-line content basis, so a toolbar that no
   // longer fits drops to its own row instead of squeezing the tabs into a stack.
   const UNDERLINE_NAV_CLASS = 'flex min-w-0 grow basis-[max-content] flex-wrap items-end gap-[var(--tabs-nav-pad)]'
+  // The footer and nav-only segmented bars own their compact chrome;
+  // `className` appends to the bar itself rather than to a separate header row.
+  const FOOTER_BAR_CLASS = 'flex flex-none items-stretch border-t border-slate-800 bg-slate-950 pb-[env(safe-area-inset-bottom)]'
 
   function tabClass(active: boolean): string {
     const base =
-      'text-[length:var(--tabs-font)] font-medium transition outline-none focus-visible:ring-2 motion-reduce:transition-none'
+      'text-[length:var(--tabs-font)] transition outline-none focus-visible:ring-2 motion-reduce:transition-none'
     if (isUnderline) {
-      return `${base} inline-flex items-center rounded-t-[var(--tabs-underline-radius)] border-b-2 px-[var(--tabs-pad-x)] py-[var(--tabs-pad-y)] focus-visible:ring-inset focus-visible:ring-cyan-500/45 ${
+      return `${base} font-medium inline-flex items-center gap-[var(--tabs-icon-gap)] rounded-t-[var(--tabs-underline-radius)] border-b-2 px-[var(--tabs-pad-x)] py-[var(--tabs-pad-y)] focus-visible:ring-inset focus-visible:ring-cyan-500/45 ${
         active
           ? 'border-cyan-500 text-slate-200 hover:bg-slate-900/60'
           : 'border-transparent text-slate-400 hover:bg-slate-900/60 hover:text-cyan-300 focus-visible:text-cyan-300'
       }`
     }
-    return `${base} rounded-[var(--tabs-radius)] px-[var(--tabs-pad-x)] py-[var(--tabs-pad-y)] focus-visible:ring-cyan-500 ${
-      active ? 'bg-cyan-500 text-onaccent' : 'text-slate-300 hover:text-cyan-300 focus-visible:text-cyan-300'
+    if (isFooter) {
+      return `${base} font-semibold flex flex-1 flex-col items-center justify-center gap-[var(--tabs-icon-gap)] border-t-2 px-[var(--tabs-pad-x)] py-[var(--tabs-pad-y)] focus-visible:ring-inset focus-visible:ring-cyan-500/45 ${
+        active ? 'border-cyan-400 text-cyan-200' : 'border-transparent text-slate-400 hover:text-slate-200'
+      }`
+    }
+    return `${base} font-medium inline-flex items-center gap-[var(--tabs-icon-gap)] rounded-[var(--tabs-radius)] px-[var(--tabs-pad-x)] py-[var(--tabs-pad-y)] focus-visible:ring-cyan-500 ${
+      active ? 'bg-slate-800 text-cyan-200' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
     }`
   }
 
@@ -163,10 +219,46 @@
 
   let localPath = $state('')
 
+  function isRouteActive(path: string): boolean {
+    if (pathname === undefined) return false
+    if (pathname === path) return true
+    return matchPath === 'prefix' && pathname.startsWith(`${path}/`)
+  }
+
+  // One tab owns the route even when a prefix match also covers its ancestors:
+  // the longest matching path wins, so nested links never mark two current
+  // pages or render the wrong pane.
+  const routeMatch = $derived(
+    pathname === undefined
+      ? undefined
+      : tabs.filter(tab => isRouteActive(tab.path)).sort((a, b) => b.path.length - a.path.length)[0],
+  )
+
+  // A prefix-matched ancestor is the current section, not the current page.
+  function routeCurrent(path: string): 'page' | 'true' | undefined {
+    if (routeMatch?.path === path) return pathname === path ? 'page' : 'true'
+    if (matchPath === 'prefix' && pathname !== undefined && pathname.startsWith(`${path}/`)) return 'true'
+    return undefined
+  }
+
   // Link mode keys off `pathname`; otherwise a controlled `activePath` wins over
   // internal state, so the caller's selection (and its refusal) is the truth.
   const selectedPath = $derived(pathname ?? controlledPath ?? localPath)
-  const activeTab = $derived(tabs.find(tab => tab.path === selectedPath) ?? tabs[0])
+  const activeTab = $derived(
+    pathname === undefined
+      ? (tabs.find(tab => tab.path === selectedPath) ?? tabs[0])
+      : (routeMatch ?? tabs[0]),
+  )
+
+  // Nav-only bars generate no box, so the bar lands directly in its host row;
+  // any panes or toolbar bring the usual column wrapper back.
+  const rootClass = $derived(
+    isStacked
+      ? 'flex min-h-0 flex-1 flex-col gap-[var(--tabs-stack-gap)]'
+      : isBar && !hasContent && !hasToolbar
+        ? 'contents'
+        : 'flex min-h-0 flex-1 flex-col',
+  )
 
   function selectPath(path: string): void {
     if (controlledPath !== undefined) onSelect?.(path)
@@ -174,55 +266,90 @@
   }
 </script>
 
-<div
-  data-tabs-root
-  class={isStacked ? 'flex min-h-0 flex-1 flex-col gap-[var(--tabs-stack-gap)]' : 'flex min-h-0 flex-1 flex-col'}
-  style={tabsStyle}>
-  {#if !isStacked}
-    <div class={headerRowClass} data-tabs-header>
-      <!-- A route-mode strip links, so it is a nav landmark; a selection strip
-           only toggles panes, so it is a labelled group instead. -->
-      <svelte:element
-        this={pathname === undefined ? 'div' : 'nav'}
-        role={pathname === undefined ? 'group' : undefined}
-        aria-label={resolvedAriaLabel}
-        class={isUnderline ? UNDERLINE_NAV_CLASS : NAV_CLASS}>
-        {#each tabs as tab}
-          {#if pathname !== undefined}
-            <a
-              href={tab.path}
-              aria-current={tab.path === pathname ? 'page' : undefined}
-              onclick={event => {
-                if (tab.path === pathname) {
-                  event.preventDefault()
-                }
-              }}
-              class={tabClass(tab.path === pathname)}>
-              {tab.label}
-            </a>
-          {:else}
-            <button
-              type="button"
-              aria-pressed={tab.path === activeTab?.path}
-              onclick={() => selectPath(tab.path)}
-              class={tabClass(tab.path === activeTab?.path)}>
-              {tab.label}
-            </button>
-          {/if}
-        {/each}
-      </svelte:element>
-      {#if activeTab?.toolbar}
-        <div class={isUnderline ? 'flex items-center gap-2 pb-[var(--tabs-pad-y)]' : 'flex items-center gap-2'}>
-          {@render activeTab.toolbar(tabState)}
-        </div>
-      {/if}
+{#snippet tabFace(icon: Snippet | undefined, label: string)}
+  {#if icon}
+    <span
+      class="inline-flex h-[var(--tabs-icon-slot)] w-[var(--tabs-icon-slot)] shrink-0 items-center justify-center [&_svg]:h-[var(--tabs-icon)] [&_svg]:w-[var(--tabs-icon)]"
+      aria-hidden="true">
+      {@render icon()}
+    </span>
+  {/if}
+  {label}
+{/snippet}
+
+{#snippet tabCells()}
+  {#each tabs as tab (tab.path)}
+    {#if pathname !== undefined}
+      <a
+        href={tab.path}
+        aria-current={routeCurrent(tab.path)}
+        onclick={event => {
+          if (tab.path === pathname) {
+            event.preventDefault()
+          }
+        }}
+        class={tabClass(routeMatch?.path === tab.path)}>
+        {@render tabFace(tab.icon, tab.label)}
+      </a>
+    {:else}
+      <button
+        type="button"
+        aria-pressed={tab.path === activeTab?.path}
+        onclick={() => selectPath(tab.path)}
+        class={tabClass(tab.path === activeTab?.path)}>
+        {@render tabFace(tab.icon, tab.label)}
+      </button>
+    {/if}
+  {/each}
+{/snippet}
+
+{#snippet bar()}
+  <svelte:element
+    this={pathname === undefined ? 'div' : 'nav'}
+    role={pathname === undefined ? 'group' : undefined}
+    aria-label={resolvedAriaLabel}
+    data-tabs-header=""
+    class={`${isFooter ? FOOTER_BAR_CLASS : SEGMENTED_NAV_CLASS}${className ? ` ${className}` : ''}`}>
+    {@render tabCells()}
+  </svelte:element>
+  {#if activeTab?.toolbar}
+    <div class="flex items-center gap-2">
+      {@render activeTab.toolbar(tabState)}
     </div>
   {/if}
+{/snippet}
+
+<div data-tabs-root class={rootClass} style={tabsStyle}>
+  {#if !isStacked && !(isFooter && hasContent)}
+    {#if isBar}
+      {@render bar()}
+    {:else}
+      <div class={headerRowClass} data-tabs-header>
+        <!-- A route-mode strip links, so it is a nav landmark; a selection strip
+             only toggles panes, so it is a labelled group instead. -->
+        <svelte:element
+          this={pathname === undefined ? 'div' : 'nav'}
+          role={pathname === undefined ? 'group' : undefined}
+          aria-label={resolvedAriaLabel}
+          class={isUnderline ? UNDERLINE_NAV_CLASS : SEGMENTED_NAV_CLASS}>
+          {@render tabCells()}
+        </svelte:element>
+        {#if activeTab?.toolbar}
+          <div class={isUnderline ? 'flex items-center gap-2 pb-[var(--tabs-pad-y)]' : 'flex items-center gap-2'}>
+            {@render activeTab.toolbar(tabState)}
+          </div>
+        {/if}
+      </div>
+    {/if}
+  {/if}
   {#each tabs as tab (tab.path)}
-    {#if isStacked || keepMounted || tab.path === activeTab?.path}
+    {#if tab.content && (isStacked || keepMounted || tab.path === activeTab?.path)}
       <div data-tabs-pane={tab.path} class={paneClass(tab)} style={paneStyle(tab)}>
         {@render tab.content(tabState)}
       </div>
     {/if}
   {/each}
+  {#if !isStacked && isFooter && hasContent}
+    {@render bar()}
+  {/if}
 </div>

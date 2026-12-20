@@ -13,6 +13,7 @@ export interface TabsSnippetState {
   keepMounted: Staged<TriState>
   ariaLabel: Staged<string>
   pathname: Staged<string>
+  matchPath: Staged<string>
   size: Staged<string>
   variant: Staged<string>
   // The demo tab list's pane data: the customized tab's grow role, its floor,
@@ -40,7 +41,7 @@ function paneLiteral(grow: PaneGrow, floor: string, hidden: boolean): string {
   return `{ ${entries.join(', ')} }`
 }
 
-export function buildTabsSnippet({ routeMode, activePath, className, keepMounted, ariaLabel, pathname, size, variant, paneGrow, paneFloor, paneHidden }: TabsSnippetState): string {
+export function buildTabsSnippet({ routeMode, activePath, className, keepMounted, ariaLabel, pathname, matchPath, size, variant, paneGrow, paneFloor, paneHidden }: TabsSnippetState): string {
   const overviewPath = routeMode ? '#overview' : 'overview'
   const detailsPath = routeMode ? '#details' : 'details'
   const pathnameAttr = textAttrLine('pathname', pathname)
@@ -56,14 +57,17 @@ export function buildTabsSnippet({ routeMode, activePath, className, keepMounted
       : []),
     '<Tabs',
     '  tabs={[',
-    `    { label: defaultLabel, path: '${overviewPath}', content: overviewContent, toolbar: overviewToolbar, pane: { grow: '${OVERVIEW_PANE.grow}' } },`,
-    `    { label: customizedLabel, path: '${detailsPath}', content: detailsContent, pane: ${paneLiteral(paneGrow, paneFloor, paneHidden)} },`,
+    `    { label: defaultLabel, path: '${overviewPath}', icon: overviewIcon, content: overviewContent, toolbar: overviewToolbar, pane: { grow: '${OVERVIEW_PANE.grow}' } },`,
+    `    { label: customizedLabel, path: '${detailsPath}', icon: detailsIcon, content: detailsContent, pane: ${paneLiteral(paneGrow, paneFloor, paneHidden)} },`,
     '  ]}',
     '  state={demoState}',
     // A controlled path carries its click handler from scope.
     ...(activePathAttr.length ? [...activePathAttr, '  onSelect={setActivePath}'] : []),
     // A literal pathname wins; unset, route mode reads the path from scope.
     ...(pathnameAttr.length ? pathnameAttr : routeMode ? ['  pathname={routePath}'] : []),
+    // The matchPath row prefills its `exact` default; the builder omits it, and
+    // the prop is inert outside route mode with no literal pathname.
+    ...(pathnameAttr.length || routeMode ? enumAttrLine('matchPath', matchPath, 'exact') : []),
     ...textAttrLine('className', className),
     ...boolAttrLine('keepMounted', keepMounted, 'no'),
     // The variant row prefills its `underline` default; the builder omits it.

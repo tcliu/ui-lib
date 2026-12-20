@@ -4,6 +4,8 @@
   import FormField from '#lib/components/FormField.svelte'
   import SelectDropdown from '#lib/components/SelectDropdown.svelte'
   import Tabs from '#lib/components/Tabs.svelte'
+  import DashboardIcon from '#lib/icons/DashboardIcon.svelte'
+  import GridIcon from '#lib/icons/GridIcon.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
@@ -35,6 +37,7 @@
     keepMounted: staged('no' as TriState),
     ariaLabel: staged('Components', true),
     pathname: staged(''),
+    matchPath: staged(''),
     size: staged('md'),
     variant: staged('underline'),
     // The demo tab list's pane data; it has no prop row, so the settings panel
@@ -47,7 +50,8 @@
 
   const modeOptions = [{ value: 'yes', label: 'Route mode' }]
 
-  const variants = ['segmented', 'underline', 'stacked']
+  const variants = ['segmented', 'underline', 'stacked', 'footer']
+  const matchPaths = ['exact', 'prefix']
 
   const paneGrowOptions: { value: PaneGrow; label: string }[] = [
     { value: 'auto', label: 'auto' },
@@ -76,7 +80,7 @@
     return value === undefined ? undefined : parseSizeValue(value)
   })
   const demoVariant = $derived(
-    (applied(pg.variant) || undefined) as 'segmented' | 'underline' | 'stacked' | undefined,
+    (applied(pg.variant) || undefined) as 'segmented' | 'underline' | 'stacked' | 'footer' | undefined,
   )
 
   function clearPlayground() {
@@ -91,6 +95,7 @@
       keepMounted: pg.keepMounted,
       ariaLabel: pg.ariaLabel,
       pathname: pg.pathname,
+      matchPath: pg.matchPath,
       size: pg.size,
       variant: pg.variant,
       paneGrow: pg.paneGrow,
@@ -130,14 +135,15 @@
       },
     }),
     { name: 'ariaLabel', type: 'string?', defaultValue: "'Tabs'", editorDefaultValue: 'Tabs', note: 'Accessible name for the strip (a nav in route mode, a group otherwise); inert with variant="stacked".', editor: 'text', clearable: true, ...eye(pg.ariaLabel), onChange: value => stage(pg.ariaLabel, value), placeholder: 'Tabs', toggle: eyeToggle(pg.ariaLabel), sync: { kind: 'scopeText', scopeRef: 'componentsLabel' } },
-    textField({ name: 'className', type: 'string?', defaultValue: "''", note: 'Extra classes appended to the header row; inert with variant="stacked".', editorDefaultValue: '', clearable: true, ...eye(pg.className) }),
+    textField({ name: 'className', type: 'string?', defaultValue: "''", note: 'Extra classes appended to the header row, or to the bar itself for nav-only segmented or footer bars; inert with variant="stacked".', editorDefaultValue: '', clearable: true, ...eye(pg.className) }),
     boolField({ name: 'keepMounted', defaultValue: 'false', note: 'Render every pane and hide the inactive ones, so pane state survives a switch instead of unmounting.', ...eyeFlag(pg.keepMounted) }),
+    enumField({ name: 'matchPath', type: "'exact' | 'prefix'", defaultValue: "'exact'", note: 'Route-mode active matching: exact path equality, or a link plus its slash-delimited subpaths with prefix.', options: matchPaths.map(value => ({ value, label: value })), placeholder: 'exact', clearLabel: 'Clear match path', ...eye(pg.matchPath) }),
     textField({ name: 'pathname', type: 'string?', defaultValue: '—', note: 'Route mode: active path drives link rendering; inert with variant="stacked".', clearable: true, ...eye(pg.pathname) }),
-    sizeField({ note: 'Control scale; numbers are icon-scale pixels. Scales the nav and tab text, chrome, and the stacked column gap.', ...eye(pg.size) }),
-    enumField({ name: 'variant', type: "'segmented' | 'underline' | 'stacked'", defaultValue: "'underline'", note: 'Presentation: a baseline strip with a bottom accent per active tab, a pill row in a bordered nav, or no strip with every pane in one column (each pane sized by its own `pane` data).', options: variants.map(value => ({ value, label: value })), placeholder: 'underline', clearLabel: 'Clear variant', ...eye(pg.variant) }),
+    sizeField({ note: 'Control scale; numbers are icon-scale pixels. Scales the nav and tab text, chrome, icon, and the stacked column gap.', ...eye(pg.size) }),
+    enumField({ name: 'variant', type: "'segmented' | 'underline' | 'stacked' | 'footer'", defaultValue: "'underline'", note: 'Presentation: a baseline strip with a bottom accent per active tab, a compact icon-and-label pill row in a bordered nav, no strip with every pane in one column, or an equal-cell footer bar with icons over labels.', options: variants.map(value => ({ value, label: value })), placeholder: 'underline', clearLabel: 'Clear variant', ...eye(pg.variant) }),
     // Read-only: the generic demo state object has no literal editor.
     { name: 'state', type: 'TState', defaultValue: '—', note: 'Passed to the toolbar/content snippets.' },
-    { name: 'tabs', type: 'Tab<TState>[]', defaultValue: '—', note: 'Label, path, optional toolbar snippet, content snippet, and the stacked pane data (`grow`, `minHeight`, `hidden`).' },
+    { name: 'tabs', type: 'Tab<TState>[]', defaultValue: '—', note: 'Label, path, optional icon snippet, optional toolbar snippet, optional content snippet, and the stacked pane data (`grow`, `minHeight`, `hidden`).' },
     { name: 'onSelect', type: '(path: string) => void', defaultValue: '—', note: 'Called with the clicked path while activePath is controlled; inert with variant="stacked".' },
   ])
 
@@ -157,6 +163,14 @@
 
 {#snippet detailsContent(state: DemoState)}
   <p class="text-sm text-slate-300">details content — {state.note}</p>
+{/snippet}
+
+{#snippet overviewIcon()}
+  <DashboardIcon />
+{/snippet}
+
+{#snippet detailsIcon()}
+  <GridIcon />
 {/snippet}
 
 {#snippet settingsPanel()}
@@ -221,6 +235,8 @@
       overviewContent,
       overviewToolbar,
       detailsContent,
+      overviewIcon,
+      detailsIcon,
       demoState,
       routePath: pg.routePath,
       defaultLabel: i18n.t('showcase.default'),
@@ -242,6 +258,7 @@
         {
           label: i18n.t('showcase.default'),
           path: overviewPath,
+          icon: overviewIcon,
           content: overviewContent,
           toolbar: overviewToolbar,
           pane: OVERVIEW_PANE,
@@ -249,6 +266,7 @@
         {
           label: i18n.t('showcase.customized'),
           path: detailsPath,
+          icon: detailsIcon,
           content: detailsContent,
           pane: { grow: pg.paneGrow, minHeight: pg.paneFloor || undefined, hidden: pg.paneHidden },
         },
@@ -257,6 +275,7 @@
       activePath={applied(pg.activePath) || undefined}
       onSelect={path => stage(pg.activePath, path)}
       pathname={applied(pg.pathname) || (pg.routeMode ? pg.routePath : undefined)}
+      matchPath={(applied(pg.matchPath) || undefined) as 'exact' | 'prefix' | undefined}
       className={applied(pg.className) || undefined}
       ariaLabel={applied(pg.ariaLabel) || i18n.t('showcase.components')}
       variant={demoVariant}

@@ -2,7 +2,7 @@
   import Tabs from './Tabs.svelte'
 
   interface Props {
-    variant?: 'segmented' | 'underline' | 'stacked'
+    variant?: 'segmented' | 'underline' | 'stacked' | 'footer'
     activePath?: string
     keepMounted?: boolean
     // A controlled caller decides whether a reported click moves the selection.

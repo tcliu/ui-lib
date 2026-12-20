@@ -4,9 +4,10 @@
 
   interface Props {
     size?: SizeInput
+    variant?: 'segmented' | 'underline' | 'stacked' | 'footer'
   }
 
-  let { size }: Props = $props()
+  let { size, variant }: Props = $props()
 </script>
 
 {#snippet oneContent()}
@@ -23,4 +24,5 @@
     { label: 'Two', path: 'two', content: twoContent },
   ]}
   state={{}}
-  {size} />
+  {size}
+  {variant} />

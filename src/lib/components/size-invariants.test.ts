@@ -232,7 +232,7 @@ const CASES: ComponentCase[] = [
   },
   {
     name: 'Tabs',
-    keys: ['tabs-font', 'tabs-pad-x', 'tabs-pad-y', 'tabs-radius', 'tabs-underline-radius', 'tabs-nav-pad', 'tabs-nav-radius', 'tabs-stack-gap'],
+    keys: ['tabs-font', 'tabs-pad-x', 'tabs-pad-y', 'tabs-radius', 'tabs-underline-radius', 'tabs-nav-pad', 'tabs-nav-radius', 'tabs-stack-gap', 'tabs-icon', 'tabs-icon-slot', 'tabs-icon-gap', 'tabs-nav-gap'],
     render: size => renderStyle(TabsHarness, { size }),
   },
   {
