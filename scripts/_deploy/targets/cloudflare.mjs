@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // _deploy/targets/cloudflare.mjs — Cloudflare Workers deploy target: auth
 // check, env sync, D1 provisioning/binding, isolation gate, build, and
-// `wrangler deploy`. Built on the shared deploy core (`../core.mjs`) and lib/.
+// `cf deploy --prebuilt`. Built on the shared deploy core (`../core.mjs`) and lib/.
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -11,18 +11,18 @@ import { assembleSteps, pluginSteps, ROOT_DIR, formatElapsedTime, runScript, run
 import {
   cloudflareForbiddenKeys,
   fetchWorkersSubdomain,
-  GENERATED_WRANGLER_CONFIG,
+  GENERATED_CLOUDFLARE_CONFIG,
   desiredWorkerVars,
   ensureD1Database,
-  generatedWranglerProjectName,
+  generatedCloudflareProjectName,
   listWorkerScripts,
-  renderWranglerConfig,
+  renderCloudflareConfig,
   resolveCloudflareProjectName,
   resolveD1DatabaseName,
   splitCloudflareEnv,
   workersHost,
-  wranglerArgs,
-  wranglerBin,
+  cfArgs,
+  cfBin,
 } from '../../lib/cloudflare.mjs'
 import { diffDesiredSecrets, readWorkerSecretNames } from '../../lib/cloudflare-worker-env.mjs'
 import {
@@ -53,18 +53,18 @@ function pushSecrets(d1Mode) {
 function cloudflareProjectName() {
   // Overlay owns the name (mirrors VERCEL_PROJECT); the generated config is
   // the fallback so a checkout that predates the key keeps working.
-  const name = resolveCloudflareProjectName(cloudflareEnv(), generatedWranglerProjectName(ROOT_DIR))
+  const name = resolveCloudflareProjectName(cloudflareEnv(), generatedCloudflareProjectName(ROOT_DIR))
   if (!name) {
     throw new Error('Missing CLOUDFLARE_PROJECT in .env.cloudflare: set it to the Worker name.')
   }
   return name
 }
 
-function seedWranglerToken() {
-  // Wrangler authenticates from the process env. The operator token lives in
-  // `.env.local`/shell only (never synced); the account id may come from either
-  // the operator layer or the synced `.env.cloudflare`, matching the preflight.
-  // Seed both so `wrangler` children see them; shell values always win.
+function seedCloudflareToken() {
+  // The Cloudflare API and `cf` authenticate from the process env. The operator
+  // token lives in `.env.local`/shell only (never synced); the account id may
+  // come from either the operator layer or the synced `.env.cloudflare`,
+  // matching the preflight. Seed both; shell values always win.
   const operator = loadTargetOperatorEnv(ROOT_DIR)
   // Match the preflight's accepted layers for the account id exactly: the
   // synced push universe plus the operator layer (never `.env`).
@@ -72,29 +72,35 @@ function seedWranglerToken() {
   seedCloudflareCredentials({ token: operator, accountId: accountIdEnv })
 }
 
-// Regenerates the gitignored root `wrangler.toml` from the overlay
+// Regenerates the gitignored root `cloudflare.config.ts` from the overlay
 // (idempotent, so both the auth step and env-sync can call it): `--no-sync-env`
-// runs still get a complete config for `wrangler deploy`. Split shared with
-// sync-cloudflare-env.mjs so vars/secrets/local-only handling cannot drift.
+// runs still get a complete config for the Cloudflare build and `cf deploy`.
+// Split shared with sync-cloudflare-env.mjs so vars/secrets/local-only handling
+// cannot drift.
 function ensureGeneratedConfig(d1 = null) {
-  const { vars } = splitCloudflareEnv(loadTargetFileEnv('cloudflare', ROOT_DIR))
+  const { vars, secrets } = splitCloudflareEnv(loadTargetFileEnv('cloudflare', ROOT_DIR))
   const project = cloudflareProjectName()
   writeFileSync(
-    join(ROOT_DIR, GENERATED_WRANGLER_CONFIG),
-    renderWranglerConfig({ project, vars: desiredWorkerVars(vars), d1 }),
+    join(ROOT_DIR, GENERATED_CLOUDFLARE_CONFIG),
+    renderCloudflareConfig({
+      project,
+      vars: desiredWorkerVars(vars),
+      secrets: Object.keys(secrets),
+      d1,
+    }),
   )
   return project
 }
 
 // Auth check before any build/deploy CLI: listing the account's Workers proves
 // the token and account id resolve. It needs Workers Scripts:Read, the same
-// scope `wrangler deploy` uses.
+// scope `cf deploy` uses.
 async function ensureCloudflareAccess() {
-  seedWranglerToken()
+  seedCloudflareToken()
   const project = cloudflareProjectName()
   const hasToken = Boolean(String(process.env.CLOUDFLARE_API_TOKEN || '').trim())
   const hasAccountId = Boolean(String(process.env.CLOUDFLARE_ACCOUNT_ID || '').trim())
-  const context = `worker "${project}", wrangler bin "${wranglerBin()}", token ${hasToken ? 'present' : 'missing'}, account ${hasAccountId ? 'present' : 'missing'}`
+  const context = `worker "${project}", cf bin "${cfBin()}", token ${hasToken ? 'present' : 'missing'}, account ${hasAccountId ? 'present' : 'missing'}`
   try {
     await listWorkerScripts({
       accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
@@ -139,16 +145,21 @@ function runCloudflareBuild() {
   }
 }
 
-// Secrets file for `wrangler deploy --secrets-file`: JSON so values are never
-// dotenv-expanded, written under the gitignored `.wrangler/` directory with an
-// owner-only mode and removed after the deploy.
+// Secrets file for `cf deploy --prebuilt --secrets-file`: JSON so values are
+// never dotenv-expanded, written under the gitignored `.cloudflare/` directory
+// with an owner-only mode and removed after the deploy.
+function secretsFilePath() {
+  return join(ROOT_DIR, '.cloudflare', 'secrets.json')
+}
+
 function writeSecretsFile(secrets) {
+  const file = secretsFilePath()
   if (Object.keys(secrets).length === 0) {
+    // A leftover file from an interrupted earlier deploy must never survive.
+    rmSync(file, { force: true })
     return ''
   }
-  const dir = join(ROOT_DIR, '.wrangler')
-  mkdirSync(dir, { recursive: true })
-  const file = join(dir, 'secrets.json')
+  mkdirSync(join(ROOT_DIR, '.cloudflare'), { recursive: true, mode: 0o700 })
   writeFileSync(file, JSON.stringify(secrets), { mode: 0o600 })
   chmodSync(file, 0o600)
   return file
@@ -156,17 +167,17 @@ function writeSecretsFile(secrets) {
 
 function runCloudflareDeploy(secrets = {}) {
   const project = cloudflareProjectName()
-  const bin = wranglerBin()
+  const bin = cfBin()
   const secretsFile = writeSecretsFile(secrets)
-  // No `--config`: `wrangler deploy` auto-discovers the generated root config
-  // and follows `.wrangler/deploy/config.json` to the adapter output. The
-  // `--secrets-file` upload is additive, so a first deploy starts with its
-  // runtime secrets already in place instead of needing a second deploy.
-  const args = ['deploy']
+  // `--prebuilt` deploys the Build Output Specification written by the
+  // Cloudflare adapter's Vite build without rebuilding. The `--secrets-file`
+  // upload is additive, so a first deploy starts with its runtime secrets
+  // already in place instead of needing a second deploy.
+  const args = ['deploy', '--prebuilt']
   if (secretsFile) {
     args.push('--secrets-file', secretsFile)
   }
-  const fullArgs = wranglerArgs(args, bin)
+  const fullArgs = cfArgs(args, bin)
   console.log(formatCommand(bin, fullArgs))
   let result
   try {
@@ -175,14 +186,12 @@ function runCloudflareDeploy(secrets = {}) {
       encoding: 'utf8',
     })
   } finally {
-    if (secretsFile) {
-      rmSync(secretsFile, { force: true })
-    }
+    rmSync(secretsFilePath(), { force: true })
   }
   const output = `${result?.stdout ?? ''}${result?.stderr ?? ''}`
   process.stderr.write(output)
   if ((result?.status ?? 1) !== 0) {
-    throw new Error(`wrangler deploy failed (exit ${result?.status ?? 1}).`)
+    throw new Error(`cf deploy failed (exit ${result?.status ?? 1}).`)
   }
   const match = /https:\/\/[^\s"']+\.workers\.dev/.exec(output)
   return match ? match[0] : ''
@@ -191,13 +200,14 @@ function runCloudflareDeploy(secrets = {}) {
 // Hard isolation gate: forbidden secrets on the Worker are a fatal
 // misconfiguration (in D1 mode a remote Neon URL silently wins over the D1
 // binding; anywhere, Vercel credentials re-couple the target). Plain vars need
-// no check — `wrangler deploy` replaces them with the generated `[vars]`. The
-// env sync removes forbidden secrets; this re-reads to prove it and aborts
-// before build/deploy when one survives. A failed read is only a warning.
+// no check — `cf deploy` replaces them with the generated config. The env sync
+// removes forbidden secrets; this re-reads to prove it and aborts before
+// build/deploy when one survives. Only a 404 (Worker not deployed yet) skips
+// the gate; any other read failure throws and aborts the deploy (fail closed).
 async function assertCloudflareIsolation(forbidden) {
-  const secretNames = readWorkerSecretNames({ worker: cloudflareProjectName(), cwd: ROOT_DIR })
+  const secretNames = await readWorkerSecretNames({ worker: cloudflareProjectName() })
   if (secretNames === null) {
-    logEvent({ action: 'cloudflare_isolation_skip', details: { level: 'WARN' } })
+    logEvent({ action: 'cloudflare_isolation_skip', details: { reason: 'worker not deployed yet' } })
     return
   }
   const found = secretNames.filter(key => forbidden.has(key))
@@ -209,18 +219,22 @@ async function assertCloudflareIsolation(forbidden) {
   }
 }
 
-// Post-deploy safety net: `wrangler deploy --secrets-file` uploads the desired
+// Post-deploy safety net: `cf deploy --secrets-file` uploads the desired
 // secrets additively, so a missing name means the upload dropped something.
 // Re-read the deployed secret names and warn on any desired key that is
 // missing; never fails the deploy.
 async function verifyCloudflareSecrets(d1Mode) {
-  const secretNames = readWorkerSecretNames({ worker: cloudflareProjectName(), cwd: ROOT_DIR })
+  const secretNames = await readWorkerSecretNames({ worker: cloudflareProjectName() })
   if (secretNames === null) {
     logEvent({ action: 'cloudflare_verify_skip', details: { error: 'secret list unavailable', level: 'WARN' } })
     return
   }
   const { missing } = diffDesiredSecrets(pushSecrets(d1Mode), secretNames)
   if (missing.length > 0) {
+    logEvent({
+      action: 'cloudflare_verify_missing_secrets',
+      details: { count: missing.length, keys: missing, level: 'WARN' },
+    })
     console.error(
       `-> WARNING: Cloudflare Worker is missing ${missing.length} desired secret(s) (${missing.join(', ')}). ` +
         'Re-run the Cloudflare deploy to re-apply the secrets file.',
@@ -268,20 +282,20 @@ function cloudflareSteps(ctx) {
     {
       name: 'd1',
       phase: 'provision',
-      run: () => {
+      run: async () => {
         if (!d1Mode) {
           logEvent({ action: 'cloudflare_neon_backend' })
           return
         }
         const databaseName = resolveD1DatabaseName(cloudflareEnv())
-        const { status, databaseId } = ensureD1Database(databaseName)
+        const { status, databaseId } = await ensureD1Database(databaseName)
         state.d1 = { binding: D1_BINDING_NAME, databaseName, databaseId }
         logEvent({
           action: status === 'created' ? 'd1_database_created' : 'd1_database_ready',
           details: { databaseName, databaseId },
         })
         // Regenerate the config with the binding: the env sync writes it without
-        // one, and `wrangler deploy` reads the config at deploy time.
+        // one, and the Cloudflare build and `cf deploy` read it from the root.
         ensureGeneratedConfig(state.d1)
       },
     },

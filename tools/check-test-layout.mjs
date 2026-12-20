@@ -35,6 +35,7 @@ const IGNORED_DIRS = new Set([
   'test-results',
   '.vercel',
   '.wrangler',
+  '.cloudflare',
   '.netlify',
   '.output',
   '.pnpm-store',

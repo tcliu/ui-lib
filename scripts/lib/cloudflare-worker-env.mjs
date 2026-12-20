@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-// Worker secret state through wrangler: list the deployed secret names, then
-// diff them against the desired set. Secret values are write-only, so only
-// existence can be compared (that is why `--secrets=always` stays the default).
-// Plain `[vars]` need no remote read: `wrangler deploy` replaces all vars with
-// the generated `[vars]`, so omitting a key deletes it.
+// Worker secret state through the Cloudflare API: list the deployed secret
+// names, then diff them against the desired set. Secret values are write-only,
+// so only existence can be compared (that is why `--secrets=always` stays the
+// default). Plain text bindings need no remote read: `cf deploy` replaces all
+// vars with the generated cloudflare.config.ts, so omitting a key deletes it.
 //
-// The runner is injectable so unit tests never touch the network.
-import { defaultWranglerRunner } from './cloudflare.mjs'
+// The fetch implementation is injectable so unit tests never touch the network.
+import { cfRequest } from './cloudflare.mjs'
 
-// Parses `wrangler secret list --format json`; null when the output is not a
-// JSON array (the caller treats that as "remote state unavailable").
-export function parseWorkerSecretList(output) {
+// Parses a secret-list payload (array or JSON string); null when the value is
+// not an array (the caller treats that as "remote state unavailable").
+export function parseWorkerSecretList(value) {
   try {
-    const parsed = JSON.parse(String(output || ''))
+    const parsed = Array.isArray(value) ? value : JSON.parse(String(value || ''))
     if (!Array.isArray(parsed)) {
       return null
     }
@@ -22,15 +22,71 @@ export function parseWorkerSecretList(output) {
   }
 }
 
-// Deployed secret names for `worker`, or null when the Worker is missing (first
-// deploy) or the read failed. Never throws: a missing Worker is a normal state
-// before the first deploy, and the caller falls back to a full write.
-export function readWorkerSecretNames({ worker, runner = defaultWranglerRunner, cwd = process.cwd() } = {}) {
-  const result = runner(['secret', 'list', '--name', worker, '--format', 'json'], { cwd, capture: true })
-  if (result.status !== 0) {
-    return null
+// A Worker that was never deployed is a 404 (or Cloudflare's script-not-found
+// code); every other failure is a real error the caller must fail closed on.
+export function isMissingWorkerError(error) {
+  return error?.status === 404 || (Array.isArray(error?.codes) && error.codes.includes(10007))
+}
+
+// Deployed secret names for `worker`, or null only when the Worker is missing
+// (first deploy). Auth, network, and API errors throw so callers fail closed
+// instead of mistaking a failed read for an empty Worker.
+export async function readWorkerSecretNames({
+  worker,
+  accountId = process.env.CLOUDFLARE_ACCOUNT_ID,
+  token = process.env.CLOUDFLARE_API_TOKEN,
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  if (!worker) return null
+  try {
+    const result = await cfRequest({
+      path: `/workers/scripts/${encodeURIComponent(worker)}/secrets`,
+      accountId,
+      token,
+      fetchImpl,
+    })
+    return parseWorkerSecretList(result)
+  } catch (error) {
+    if (isMissingWorkerError(error)) {
+      return null
+    }
+    throw error
   }
-  return parseWorkerSecretList(result.output)
+}
+
+// Create/update `secrets` and delete `deleteNames` in one merge-patch request.
+// Returns false when there is nothing to change.
+export async function bulkEditWorkerSecrets({
+  worker,
+  secrets = {},
+  deleteNames = [],
+  accountId = process.env.CLOUDFLARE_ACCOUNT_ID,
+  token = process.env.CLOUDFLARE_API_TOKEN,
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  if (!worker) {
+    throw new Error('bulkEditWorkerSecrets: worker is required.')
+  }
+  const entries = {}
+  for (const [key, value] of Object.entries(secrets)) {
+    entries[key] = { name: key, text: String(value), type: 'secret_text' }
+  }
+  for (const key of deleteNames) {
+    entries[key] = null
+  }
+  if (Object.keys(entries).length === 0) {
+    return false
+  }
+  await cfRequest({
+    path: `/workers/scripts/${encodeURIComponent(worker)}/secrets-bulk`,
+    method: 'PATCH',
+    body: { secrets: entries },
+    contentType: 'application/merge-patch+json',
+    accountId,
+    token,
+    fetchImpl,
+  })
+  return true
 }
 
 // Secret drift by name only.

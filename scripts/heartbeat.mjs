@@ -101,7 +101,7 @@ async function main() {
   try {
     // The Cloudflare live URL is the Worker's Workers.dev host derived from
     // the name: resolve it instead of reading APP_BASE_URL (absent on that
-    // target). Wrangler authenticates from the process env, so seed the
+    // target). The Cloudflare API authenticates from the process env, so seed the
     // operator token from .env.local first — shell values always win.
     let baseUrl
     if (target === 'cloudflare') {

@@ -72,10 +72,11 @@ describe.skipIf(!hasSchema)('planD1Bootstrap', () => {
 })
 
 describe('parseD1TableNames', () => {
-  it('reads table names from wrangler --json output', () => {
+  it('reads table names from a D1 query result', () => {
     expect(
       parseD1TableNames(JSON.stringify([{ results: [{ name: 'app_meta' }, { name: 'other' }] }])),
     ).toEqual(['app_meta', 'other'])
+    expect(parseD1TableNames([{ results: [{ name: 'app_meta' }] }])).toEqual(['app_meta'])
     expect(parseD1TableNames('[]')).toEqual([])
   })
 

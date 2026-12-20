@@ -1,13 +1,12 @@
 #!/usr/bin/env node
-// Shared Cloudflare Workers helpers: the generated root wrangler config, the
-// worker-scoped wrangler commands, the Workers.dev host resolution, and D1
-// provisioning. The generated config must sit at the project root under a
-// standard name so every wrangler command auto-discovers it; the adapter's
-// build output config (referenced from `.wrangler/deploy/config.json`) carries
-// the Worker entry and static-asset directory.
+// Shared Cloudflare Workers helpers: the generated root Cloudflare config, the
+// Cloudflare API calls (Workers, secrets, D1), the Workers.dev host resolution,
+// and D1 provisioning. The generated config sits at the project root as
+// `cloudflare.config.ts` so the Cloudflare Vite plugin and `cf deploy` both
+// read it; the adapter writes Build Output Specification files under
+// `.cloudflare/output/`.
 //
-// The runner and the fetch implementation are injectable so tests stay
-// hermetic.
+// The fetch implementation is injectable so tests stay hermetic.
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,88 +17,70 @@ import { LOCAL_ONLY_ENV_KEYS } from '../env-file.mjs'
 // the shared defaults only.
 import * as deployConfig from '../deploy.config.mjs'
 import { logEvent } from '../log-event.mjs'
-import { echoCommand } from '../_run.mjs'
 import { loadTargetEnv } from './target-env.mjs'
 
-export const GENERATED_WRANGLER_CONFIG = 'wrangler.toml'
+export const GENERATED_CLOUDFLARE_CONFIG = 'cloudflare.config.ts'
 export const CF_API_BASE = 'https://api.cloudflare.com/client/v4'
 
-// Static Workers stanza: compat only. `[vars]` below is rewritten by
-// renderWranglerConfig (pruned to desired), so per-target values live in
-// `.env.prod` + `.env.cloudflare`, never here. No `main`/`assets`:
-// adapter-cloudflare 9's vite plugin sets the Worker entry and writes
-// `.wrangler/deploy/config.json`, which `wrangler deploy` follows; adding a
-// `main` under `.svelte-kit/cloudflare` is rejected.
-const WRANGLER_STATIC_STANZA = [
-  'compatibility_date = "2026-09-01"',
-  'compatibility_flags = ["nodejs_compat"]',
-  '',
-]
+// Static Worker settings: compatibility only. Bindings and vars are rendered
+// from the target overlay, never hardcoded here. No entrypoint/assets: the
+// adapter-cloudflare 10 Vite plugin supplies the Worker entrypoint and asset
+// routing and writes the Build Output Specification consumed by `cf deploy`.
+const CLOUDFLARE_STATIC_STANZA = {
+  compatibilityDate: '2026-09-01',
+  compatibilityFlags: ['nodejs_compat'],
+}
 
-// `npx wrangler` pays package resolution on every invocation; a PATH
-// wrangler skips it. Resolved once per process (every caller is short-lived,
-// so no staleness concern); falls back to npx when absent.
-let resolvedWranglerBin = null
-export function wranglerBin() {
-  if (!resolvedWranglerBin) {
-    const probe = spawnSync('command -v wrangler', { shell: true, encoding: 'utf8' })
-    resolvedWranglerBin = probe.status === 0 && probe.stdout.trim() ? 'wrangler' : 'npx'
+// `npx cf` pays package resolution on every invocation; a PATH cf skips it.
+// Resolved once per process (every caller is short-lived, so no staleness
+// concern); falls back to npx when absent.
+let resolvedCfBin = null
+export function cfBin() {
+  if (!resolvedCfBin) {
+    const probe = spawnSync('command -v cf', { shell: true, encoding: 'utf8' })
+    resolvedCfBin = probe.status === 0 && probe.stdout.trim() ? 'cf' : 'npx'
   }
-  return resolvedWranglerBin
+  return resolvedCfBin
 }
 
-// Full argv for the resolved wrangler binary: `npx` needs the shim name
-// prepended, a PATH `wrangler` does not. Shared so every spawn site agrees.
-export function wranglerArgs(args, bin = wranglerBin()) {
-  return bin === 'npx' ? ['wrangler', ...args] : args
+// Full argv for the resolved cf binary: `npx` needs the shim name prepended, a
+// PATH `cf` does not. Shared so every spawn site agrees.
+export function cfArgs(args, bin = cfBin()) {
+  return bin === 'npx' ? ['cf', ...args] : args
 }
 
-export function defaultWranglerRunner(args, { cwd, input, capture = false } = {}) {
-  const bin = wranglerBin()
-  // No `--config`: every worker command auto-discovers the generated root
-  // config from `cwd`, and `deploy` follows `.wrangler/deploy/config.json` to
-  // the adapter output.
-  const fullArgs = wranglerArgs(args, bin)
-  // Echo before every run, including captured ones, so logs show what executed.
-  echoCommand(bin, fullArgs)
-  const result = spawnSync(bin, fullArgs, {
-    cwd,
-    encoding: 'utf8',
-    input,
-    stdio: capture ? ['ignore', 'pipe', 'pipe'] : input === undefined ? 'inherit' : ['pipe', 'inherit', 'inherit'],
-  })
-  return { status: result.status ?? 1, output: `${result.stdout ?? ''}${result.stderr ?? ''}` }
-}
-
-// Last non-empty lines of captured wrangler output, so failures carry the
-// platform's own reason (bad token, missing account, network) instead of a
-// bare exit code. Never includes credential values: wrangler prints
-// diagnostics, not the token itself.
-export function tailWranglerOutput(output, maxLines = 8) {
-  return String(output || '')
-    .split('\n')
-    .map(line => line.trimEnd())
-    .filter(line => line.trim() !== '')
-    .slice(-maxLines)
-    .join('\n')
-    .trim()
-}
+const CF_TIMEOUT_MS = 30_000
+const CF_RETRIES = 2
+const CF_RETRY_DELAY_MS = 250
+const CF_RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504])
 
 function apiError(status, payload) {
-  const detail = (payload?.errors || [])
+  const errors = payload?.errors || []
+  const detail = errors
     .map(error => error?.message)
     .filter(Boolean)
     .join('; ')
-  return new Error(`Cloudflare API ${status}${detail ? `: ${detail}` : ''}`)
+  const error = new Error(`Cloudflare API ${status}${detail ? `: ${detail}` : ''}`)
+  // Callers distinguish a missing Worker (404) from auth/network failure, so
+  // the HTTP status and Cloudflare error codes ride the thrown error.
+  error.status = status
+  error.codes = errors.map(entry => entry?.code).filter(code => code !== undefined)
+  return error
 }
 
-async function cfRequest({
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+export async function cfRequest({
   path,
-  accountId,
-  token,
+  accountId = process.env.CLOUDFLARE_ACCOUNT_ID,
+  token = process.env.CLOUDFLARE_API_TOKEN,
   method = 'GET',
   body,
+  contentType = 'application/json',
   fetchImpl = globalThis.fetch,
+  timeoutMs = CF_TIMEOUT_MS,
+  retries = CF_RETRIES,
+  retryDelayMs = CF_RETRY_DELAY_MS,
 }) {
   if (!String(token || '').trim()) {
     throw new Error('CLOUDFLARE_API_TOKEN is empty: cannot manage the Workers deployment.')
@@ -107,16 +88,41 @@ async function cfRequest({
   if (!String(accountId || '').trim()) {
     throw new Error('CLOUDFLARE_ACCOUNT_ID is empty: cannot manage the Workers deployment.')
   }
-  const response = await fetchImpl(`${CF_API_BASE}/accounts/${accountId}${path}`, {
-    method,
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  const payload = await response.json().catch(() => ({}))
-  if (!response.ok || payload.success === false) {
-    throw apiError(response.status, payload)
+  const headers = { authorization: `Bearer ${token}` }
+  if (body !== undefined) {
+    headers['content-type'] = contentType
   }
-  return payload.result
+  const url = `${CF_API_BASE}/accounts/${accountId}${path}`
+  // Only idempotent reads retry: a POST (D1 create/query) or PATCH (secrets)
+  // must never replay after an ambiguous failure.
+  const canRetry = method === 'GET'
+  for (let attempt = 0; ; attempt += 1) {
+    let response
+    try {
+      response = await fetchImpl(url, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined,
+      })
+    } catch (error) {
+      if (canRetry && attempt < retries) {
+        await sleep(retryDelayMs * 2 ** attempt)
+        continue
+      }
+      throw error
+    }
+    const payload = await response.json().catch(() => ({}))
+    if (!response.ok || payload.success === false) {
+      const error = apiError(response.status, payload)
+      if (canRetry && attempt < retries && CF_RETRYABLE_STATUS.has(response.status)) {
+        await sleep(retryDelayMs * 2 ** attempt)
+        continue
+      }
+      throw error
+    }
+    return payload.result
+  }
 }
 
 // Workers in the account. Doubles as the auth check: a bad token or account id
@@ -145,10 +151,10 @@ export function workersHost(project, subdomain) {
 // Name from the last generated config: fallback so a checkout that predates
 // CLOUDFLARE_PROJECT keeps working. Shared by the env sync and the
 // deploy/heartbeat flows so the fallback cannot drift.
-export function generatedWranglerProjectName(root = process.cwd()) {
+export function generatedCloudflareProjectName(root = process.cwd()) {
   try {
-    const content = readFileSync(join(root, GENERATED_WRANGLER_CONFIG), 'utf8')
-    return /^name\s*=\s*"([^"]+)"/m.exec(content)?.[1] || ''
+    const content = readFileSync(join(root, GENERATED_CLOUDFLARE_CONFIG), 'utf8')
+    return /name:\s*"([^"]+)"/.exec(content)?.[1] || ''
   } catch {
     return ''
   }
@@ -173,7 +179,7 @@ export function resolveCloudflareProjectName(merged = {}, generatedName = '') {
 // default reads the real target env).
 export async function resolveCloudflareAppUrl({ root = process.cwd(), env, fetchImpl } = {}) {
   const merged = env ?? loadTargetEnv('cloudflare', root)
-  const project = resolveCloudflareProjectName(merged, generatedWranglerProjectName(root))
+  const project = resolveCloudflareProjectName(merged, generatedCloudflareProjectName(root))
   if (!project) {
     throw new Error('Missing CLOUDFLARE_PROJECT in .env.cloudflare: set it to the Worker name.')
   }
@@ -199,12 +205,12 @@ export async function resolveCloudflareAppUrl({ root = process.cwd(), env, fetch
 }
 
 // Splits a file-env merge into the generator inputs: `project` from the
-// overlay, `vars` (plain [vars], forced CF_WORKERS/PROFILE applied at render),
-// `secrets` (secret-store only). Local-only keys never sync; empty values keep
-// the remote value. Shared by sync-cloudflare-env.mjs and deploy.mjs (auth-step
-// generation) so the split cannot drift.
-// Credential key names uploaded as Worker secrets instead of a plaintext
-// [vars] entry. The defaults cover the shared surface; an app adds its own
+// overlay, `vars` (plain text bindings, forced CF_WORKERS/PROFILE applied at
+// render), `secrets` (secret bindings only). Local-only keys never sync; empty
+// values keep the remote value. Shared by sync-cloudflare-env.mjs and
+// deploy.mjs (auth-step generation) so the split cannot drift.
+// Credential key names uploaded as Worker secrets instead of a plaintext text
+// binding. The defaults cover the shared surface; an app adds its own
 // database/credential names through `secretKeys` in the ungated
 // `deploy.config.json`, so a project-owned key never has to be hardcoded here.
 export const CLOUDFLARE_SECRET_KEYS = new Set([
@@ -226,7 +232,7 @@ export const CLOUDFLARE_SECRET_KEYS = new Set([
 // Keys that must never exist on the Worker, whatever the app: a synced Neon URL
 // silently wins over the D1 binding, and synced Vercel credentials would
 // re-couple the Cloudflare target to Vercel. The env sync removes secrets; the
-// deploy's `[vars]` replaces plain vars.
+// deploy's config replaces plain vars.
 export const CLOUDFLARE_FORBIDDEN_KEYS = new Set([
   'DATABASE_URL',
   'VERCEL_TOKEN',
@@ -279,40 +285,56 @@ export function splitCloudflareEnv(raw = {}, { forbidden = CLOUDFLARE_FORBIDDEN_
 // at both build and runtime.
 export const FORCED_WORKER_VARS = { CF_WORKERS: '1', PROFILE: 'prod' }
 
-// Desired `[vars]` for a Workers deploy: overlay vars with the forced build
-// vars last. Callers pass the result to renderWranglerConfig, so the deployed
-// set and the rendered set cannot drift.
+// Desired text bindings for a Workers deploy: overlay vars with the forced
+// build vars last. Callers pass the result to renderCloudflareConfig, so the
+// deployed set and the rendered set cannot drift.
 export function desiredWorkerVars(vars = {}) {
   return { ...vars, ...FORCED_WORKER_VARS }
 }
 
-// Renders the generated wrangler config: `name` from the overlay, the static
-// Workers stanza, and `[vars]` pruned to exactly `vars`. Local-only keys must
-// already be excluded by the caller, and the forced build vars come from
+// Renders the generated Cloudflare config: `name` from the overlay, the static
+// Worker settings, and env bindings pruned to exactly `vars` (text), `secrets`
+// (secret), plus the optional D1 binding. Local-only keys must already be
+// excluded by the caller, and the forced build vars come from
 // desiredWorkerVars. Pure (string in, string out) so tests assert it without
 // disk.
-export function renderWranglerConfig({ project, vars = {}, d1 = null }) {
-  const lines = [`name = ${JSON.stringify(project)}`, ...WRANGLER_STATIC_STANZA, '[vars]']
+export function renderCloudflareConfig({ project, vars = {}, secrets = [], d1 = null }) {
+  const secretKeys = Array.isArray(secrets) ? secrets : Object.keys(secrets ?? {})
+  const envLines = []
   for (const [key, value] of Object.entries(vars)) {
-    lines.push(`${key} = ${JSON.stringify(String(value))}`)
+    envLines.push(`      ${JSON.stringify(key)}: bindings.text(${JSON.stringify(String(value))}),`)
+  }
+  for (const key of secretKeys) {
+    envLines.push(`      ${JSON.stringify(key)}: bindings.secret(),`)
   }
   if (d1) {
     // The binding name is per-app (callers pass it explicitly); no default
     // lives in shared code. Fail closed on a partial descriptor rather than
-    // rendering `binding = undefined` into a config wrangler would push.
+    // rendering `id: undefined` into a config cf would push.
     for (const key of ['binding', 'databaseName', 'databaseId']) {
       if (!d1[key]) {
-        throw new Error(`renderWranglerConfig: d1.${key} is required.`)
+        throw new Error(`renderCloudflareConfig: d1.${key} is required.`)
       }
     }
-    lines.push(
-      '',
-      '[[d1_databases]]',
-      `binding = ${JSON.stringify(d1.binding)}`,
-      `database_name = ${JSON.stringify(d1.databaseName)}`,
-      `database_id = ${JSON.stringify(d1.databaseId)}`,
+    envLines.push(
+      `      ${JSON.stringify(d1.binding)}: bindings.d1({ id: ${JSON.stringify(d1.databaseId)}, name: ${JSON.stringify(d1.databaseName)} }),`,
     )
   }
+  const lines = [
+    '// Generated by scripts/sync-cloudflare-env.mjs and scripts/deploy.mjs; do not edit.',
+    "import { bindings, defineConfig } from 'cf/config'",
+    '',
+    'export default defineConfig({',
+    '  worker: {',
+    `    name: ${JSON.stringify(project)},`,
+    `    compatibilityDate: ${JSON.stringify(CLOUDFLARE_STATIC_STANZA.compatibilityDate)},`,
+    `    compatibilityFlags: [${CLOUDFLARE_STATIC_STANZA.compatibilityFlags.map(flag => JSON.stringify(flag)).join(', ')}],`,
+    '    env: {',
+    ...envLines,
+    '    },',
+    '  },',
+    '})',
+  ]
   return `${lines.join('\n')}\n`
 }
 
@@ -323,44 +345,90 @@ export function resolveD1DatabaseName(merged = {}) {
   return String(merged?.CLOUDFLARE_D1_DATABASE || '').trim()
 }
 
-// D1 database id from `wrangler d1 list --json`; '' when absent. Field names
-// vary across wrangler versions (uuid vs database_id), so accept both.
+// D1 database id from a list response or JSON string; '' when absent. Field
+// names vary across Cloudflare responses (uuid vs database_id vs id), so accept
+// all three.
 export function findD1DatabaseId(listOutput, name) {
-  const entry = (() => {
-    try {
-      const parsed = JSON.parse(String(listOutput || ''))
-      return Array.isArray(parsed) ? parsed : []
-    } catch {
-      return []
+  const parsed = (() => {
+    if (Array.isArray(listOutput)) return listOutput
+    if (typeof listOutput === 'string') {
+      try {
+        const value = JSON.parse(listOutput)
+        return Array.isArray(value) ? value : []
+      } catch {
+        return []
+      }
     }
-  })().find(db => String(db?.name || '').trim() === name)
-  return entry ? String(entry.uuid || entry.database_id || '').trim() : ''
+    if (listOutput && typeof listOutput === 'object') return [listOutput]
+    return []
+  })()
+  const entry = parsed.find(db => String(db?.name || '').trim() === name)
+  return entry ? String(entry.uuid || entry.database_id || entry.id || '').trim() : ''
 }
 
-// Idempotent D1 provisioning: list, create when missing, re-list for the id
-// (wrangler's create output is not machine-readable). The runner is injectable
-// so tests stub wrangler.
-export function ensureD1Database(name, runner = defaultWranglerRunner, cwd = process.cwd()) {
-  const list = () => runner(['d1', 'list', '--json'], { cwd, capture: true })
-  const listed = list()
-  if (listed.status !== 0) {
-    const detail = tailWranglerOutput(listed.output)
-    throw new Error(`wrangler d1 list failed (exit ${listed.status})${detail ? `: ${detail}` : '.'}`)
-  }
-  const existing = findD1DatabaseId(listed.output, name)
+// D1 databases in the account, optionally filtered by name.
+export async function listD1Databases({
+  name = '',
+  accountId = process.env.CLOUDFLARE_ACCOUNT_ID,
+  token = process.env.CLOUDFLARE_API_TOKEN,
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  const path = name ? `/d1/database?name=${encodeURIComponent(name)}` : '/d1/database'
+  const result = await cfRequest({ path, accountId, token, fetchImpl })
+  return Array.isArray(result) ? result : []
+}
+
+// Idempotent D1 provisioning: list, create when missing, re-list for the id.
+export async function ensureD1Database(
+  name,
+  {
+    accountId = process.env.CLOUDFLARE_ACCOUNT_ID,
+    token = process.env.CLOUDFLARE_API_TOKEN,
+    fetchImpl = globalThis.fetch,
+  } = {},
+) {
+  const listed = await listD1Databases({ name, accountId, token, fetchImpl })
+  const existing = findD1DatabaseId(listed, name)
   if (existing) {
     return { status: 'exists', databaseId: existing }
   }
   console.log(`-> Creating Cloudflare D1 database ${name}...`)
-  const created = runner(['d1', 'create', name], { cwd })
-  if (created.status !== 0) {
-    const detail = tailWranglerOutput(created.output)
-    throw new Error(`Failed to create D1 database ${name} (exit ${created.status})${detail ? `: ${detail}` : '.'} Create it in the dashboard and retry.`)
+  const created = await cfRequest({
+    path: '/d1/database',
+    method: 'POST',
+    body: { name },
+    accountId,
+    token,
+    fetchImpl,
+  })
+  const createdId = findD1DatabaseId(created, name)
+  if (createdId) {
+    return { status: 'created', databaseId: createdId }
   }
-  const relisted = list()
-  const createdId = findD1DatabaseId(relisted.output, name)
-  if (!createdId) {
-    throw new Error(`Created D1 database ${name} but could not resolve its id; run \`wrangler d1 list\` and retry.`)
+  const relisted = await listD1Databases({ name, accountId, token, fetchImpl })
+  const id = findD1DatabaseId(relisted, name)
+  if (!id) {
+    throw new Error(`Created D1 database ${name} but could not resolve its id; run \`cf d1 list\` and retry.`)
   }
-  return { status: 'created', databaseId: createdId }
+  return { status: 'created', databaseId: id }
+}
+
+// Execute one or more semicolon-separated SQL statements against a D1 database.
+export async function queryD1Database(
+  databaseId,
+  sql,
+  {
+    accountId = process.env.CLOUDFLARE_ACCOUNT_ID,
+    token = process.env.CLOUDFLARE_API_TOKEN,
+    fetchImpl = globalThis.fetch,
+  } = {},
+) {
+  return cfRequest({
+    path: `/d1/database/${encodeURIComponent(databaseId)}/query`,
+    method: 'POST',
+    body: { sql },
+    accountId,
+    token,
+    fetchImpl,
+  })
 }

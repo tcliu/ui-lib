@@ -6,8 +6,7 @@
 // sort lexicographically, which is what `max(updated_at)` and the history
 // ordering rely on), then applies the shared `toSqliteSql` rewrite so
 // `bigserial` and `current_timestamp` match the dev SQLite adapter. Prints to
-// stdout; pipe into
-// `wrangler d1 execute <database> --remote --file schema.sql` or save the output for review.
+// stdout; save the output for review or apply it through the D1 query API.
 // Schemas with a qualifier (e.g. `"myapp".`) pass D1_SCHEMA_QUALIFIER in the
 // environment so the standalone output matches what planD1Bootstrap applies;
 // apply-d1-schema.mjs passes its qualifier explicitly instead.
@@ -47,15 +46,20 @@ export function planD1Bootstrap({ schema, existingTables = [], requiredTables = 
     : { action: 'skip', sql: '' }
 }
 
-// Table names from `wrangler d1 execute --json` output (`[{ results: [{ name }] }]`).
+// Table names from a D1 query result (`[{ results: [{ name }] }]`) or rows.
 export function parseD1TableNames(output) {
   let parsed
   try {
-    parsed = JSON.parse(String(output || ''))
+    parsed = Array.isArray(output) ? output : JSON.parse(String(output || ''))
   } catch {
-    throw new Error('Could not parse `wrangler d1 execute --json` output.')
+    throw new Error('Could not parse Cloudflare D1 query output.')
   }
-  const rows = Array.isArray(parsed) ? parsed.flatMap(entry => entry?.results ?? []) : []
+  const rows = Array.isArray(parsed)
+    ? parsed.flatMap(entry => {
+        if (Array.isArray(entry?.results)) return entry.results
+        return entry && typeof entry === 'object' && 'name' in entry ? [entry] : []
+      })
+    : []
   return rows.map(row => String(row?.name || '').trim()).filter(Boolean)
 }
 

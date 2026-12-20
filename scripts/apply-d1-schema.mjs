@@ -7,13 +7,19 @@
 // explicit (`CLOUDFLARE_D1_DATABASE` must be set), so this file is identical
 // in every app. Run by the Cloudflare deploy flow, or directly:
 //   CLOUDFLARE_D1_DATABASE=<name> node scripts/apply-d1-schema.mjs
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { parseD1TableNames, planD1Bootstrap, translateSchemaForD1 } from './d1-schema.mjs'
-import { defaultWranglerRunner, resolveD1DatabaseName } from './lib/cloudflare.mjs'
+import { parseEnvFile } from './env-file.mjs'
+import {
+  findD1DatabaseId,
+  listD1Databases,
+  queryD1Database,
+  resolveD1DatabaseName,
+} from './lib/cloudflare.mjs'
+import { loadTargetFileEnv, seedCloudflareCredentials } from './lib/target-env.mjs'
 import { errorMessage, logEvent } from './log-event.mjs'
 import { failExit } from './_deploy/core.mjs'
 import { ROOT as ROOT_DIR } from './lib/root.mjs'
@@ -21,7 +27,7 @@ import { ROOT as ROOT_DIR } from './lib/root.mjs'
 const LIST_TABLES_SQL = "select name from sqlite_master where type = 'table'"
 
 // Schema qualifier from `CREATE SCHEMA "name"` (`"name".`, or '' when the
-// schema is unqualified). Pure so tests can assert it without wrangler.
+// schema is unqualified). Pure so tests can assert it without network calls.
 export function parseSchemaQualifier(schema) {
   const match = /create\s+schema\s+(?:if\s+not\s+exists\s+)?(?:"([^"]+)"|([A-Za-z_][\w$]*))/i.exec(
     String(schema || ''),
@@ -31,7 +37,7 @@ export function parseSchemaQualifier(schema) {
 }
 
 // Table names from translated (qualifier-free) DDL: `CREATE TABLE [IF NOT
-// EXISTS] name (`. Pure so tests can assert it without wrangler.
+// EXISTS] name (`. Pure so tests can assert it without network calls.
 export function parseSchemaTableNames(translatedSchema) {
   const names = []
   const pattern = /create\s+table\s+(?:temp\s+|temporary\s+)?(?:if\s+not\s+exists\s+)?(?:"([^"]+)"|([A-Za-z_][\w$]*))\s*\(/gi
@@ -42,55 +48,57 @@ export function parseSchemaTableNames(translatedSchema) {
   return [...new Set(names)]
 }
 
-function listExistingTables(database, runner) {
-  const result = runner(['d1', 'execute', database, '--remote', '--json', '--command', LIST_TABLES_SQL], {
-    cwd: ROOT_DIR,
-    capture: true,
-  })
-  if (result.status !== 0) {
-    throw new Error(`wrangler d1 execute (list tables) failed (exit ${result.status}): ${result.output.trim()}`)
+async function resolveDatabaseId(database) {
+  const databases = await listD1Databases({ name: database })
+  const id = findD1DatabaseId(databases, database)
+  if (!id) {
+    throw new Error(`D1 database ${database} was not found in the account.`)
   }
-  return parseD1TableNames(result.output)
+  return id
 }
 
-function applySchema(database, sql, runner) {
-  // Wrangler's `--file` takes a file path only (no `-` stdin alias): write
-  // the translated schema to a temp file so `d1 execute` ingests it.
-  const dir = mkdtempSync(join(tmpdir(), 'd1-schema-'))
-  const file = join(dir, 'schema.sql')
-  try {
-    writeFileSync(file, sql.endsWith('\n') ? sql : `${sql}\n`)
-    const result = runner(['d1', 'execute', database, '--remote', '--file', file], {
-      cwd: ROOT_DIR,
-    })
-    if (result.status !== 0) {
-      throw new Error(`wrangler d1 execute (apply schema) failed (exit ${result.status}).`)
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
+async function listExistingTables(databaseId) {
+  const result = await queryD1Database(databaseId, LIST_TABLES_SQL)
+  return parseD1TableNames(result)
 }
 
-function main() {
-  const startedAt = Date.now()
+async function applySchema(databaseId, sql) {
+  await queryD1Database(databaseId, sql)
+}
+
+const startedAt = Date.now()
+
+async function main() {
   const database = resolveD1DatabaseName(process.env)
   if (!database) {
     failExit('CLOUDFLARE_D1_DATABASE is empty: set it to the D1 database name to bootstrap.')
   }
+  // Seed the API credentials the same way the deploy target and env sync do,
+  // so a direct invocation authenticates from `.env.local`/`.env.cloudflare`
+  // as well as the shell.
+  const local = parseEnvFile(join(ROOT_DIR, '.env.local'))
+  const accountIdEnv = { ...loadTargetFileEnv('cloudflare', ROOT_DIR), ...local }
+  seedCloudflareCredentials({ token: local, accountId: accountIdEnv })
+  const failSchema = (stage, error) => {
+    logEvent({
+      action: 'd1_schema_error',
+      details: { database, stage, elapsed_ms: Date.now() - startedAt, error: errorMessage(error) },
+    })
+    failExit(error?.message || String(error))
+  }
+  let databaseId
   let existingTables
   try {
-    existingTables = listExistingTables(database, defaultWranglerRunner)
+    databaseId = await resolveDatabaseId(database)
+    existingTables = await listExistingTables(databaseId)
   } catch (error) {
-    failExit(error.message)
+    failSchema('read', error)
   }
   let schema
   try {
     schema = readFileSync(join(ROOT_DIR, 'sql', 'schema.sql'), 'utf8')
   } catch (error) {
-    logEvent({
-      action: 'd1_schema_error',
-      details: { database, source: 'sql/schema.sql', elapsed_ms: Date.now() - startedAt, error: errorMessage(error) },
-    })
+    failSchema('read-file', error)
     process.exit(1)
   }
   const qualifier = parseSchemaQualifier(schema)
@@ -106,13 +114,19 @@ function main() {
   }
   logEvent({ action: 'd1_schema_apply', details: { database, source: 'sql/schema.sql' } })
   try {
-    applySchema(database, plan.sql, defaultWranglerRunner)
+    await applySchema(databaseId, plan.sql)
   } catch (error) {
-    failExit(error.message)
+    failSchema('apply', error)
   }
   logEvent({ action: 'd1_schema_end', details: { database, elapsed_ms: Date.now() - startedAt } })
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main()
+  main().catch(error => {
+    logEvent({
+      action: 'd1_schema_error',
+      details: { elapsed_ms: Date.now() - startedAt, error: errorMessage(error) },
+    })
+    failExit(error.message)
+  })
 }

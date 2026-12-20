@@ -54,7 +54,7 @@ describe('formatCommand', () => {
   })
 
   it('masks --value when no add positional is present', () => {
-    expect(formatCommand('wrangler', ['deploy', '--value', 's3cr3t'])).toBe('wrangler deploy --value ***')
+    expect(formatCommand('cf', ['deploy', '--value', 's3cr3t'])).toBe('cf deploy --value ***')
   })
 
   it('masks the inline --value form', () => {

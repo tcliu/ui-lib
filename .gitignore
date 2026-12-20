@@ -29,5 +29,5 @@ dist/
 
 # Generated Cloudflare Workers config and adapter output (npm run
 # env:sync:cloudflare, npm run build); never commit.
-wrangler.toml
-.wrangler/
+cloudflare.config.ts
+.cloudflare/
