@@ -5,7 +5,7 @@
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { logEvent } from '../../log-event.mjs'
+import { errorMessage, logEvent } from '../../log-event.mjs'
 import { formatCommand } from '../../_run.mjs'
 import { assembleSteps, pluginSteps, ROOT_DIR, formatElapsedTime, runScript, runSteps } from '../core.mjs'
 import {
@@ -77,15 +77,24 @@ function seedCloudflareToken() {
 // runs still get a complete config for the Cloudflare build and `cf deploy`.
 // Split shared with sync-cloudflare-env.mjs so vars/secrets/local-only handling
 // cannot drift.
-function ensureGeneratedConfig(d1 = null) {
-  const { vars, secrets } = splitCloudflareEnv(loadTargetFileEnv('cloudflare', ROOT_DIR))
+export function renderCloudflareTargetConfig({ project, raw, d1Mode = false, d1 = null }) {
+  const { vars, secrets } = splitCloudflareEnv(raw, { forbidden: cloudflareForbiddenKeys(d1Mode) })
+  return renderCloudflareConfig({
+    project,
+    vars: desiredWorkerVars(vars),
+    secrets: Object.keys(secrets),
+    d1,
+  })
+}
+
+function ensureGeneratedConfig({ d1 = null, d1Mode = false } = {}) {
   const project = cloudflareProjectName()
   writeFileSync(
     join(ROOT_DIR, GENERATED_CLOUDFLARE_CONFIG),
-    renderCloudflareConfig({
+    renderCloudflareTargetConfig({
       project,
-      vars: desiredWorkerVars(vars),
-      secrets: Object.keys(secrets),
+      raw: loadTargetFileEnv('cloudflare', ROOT_DIR),
+      d1Mode,
       d1,
     }),
   )
@@ -202,8 +211,9 @@ function runCloudflareDeploy(secrets = {}) {
 // binding; anywhere, Vercel credentials re-couple the target). Plain vars need
 // no check — `cf deploy` replaces them with the generated config. The env sync
 // removes forbidden secrets; this re-reads to prove it and aborts before
-// build/deploy when one survives. Only a 404 (Worker not deployed yet) skips
-// the gate; any other read failure throws and aborts the deploy (fail closed).
+// build/deploy when one survives. Only a missing Worker (404 or Cloudflare
+// error code 10007) skips the gate; any other read failure throws and aborts
+// the deploy (fail closed).
 async function assertCloudflareIsolation(forbidden) {
   const secretNames = await readWorkerSecretNames({ worker: cloudflareProjectName() })
   if (secretNames === null) {
@@ -224,7 +234,16 @@ async function assertCloudflareIsolation(forbidden) {
 // Re-read the deployed secret names and warn on any desired key that is
 // missing; never fails the deploy.
 async function verifyCloudflareSecrets(d1Mode) {
-  const secretNames = await readWorkerSecretNames({ worker: cloudflareProjectName() })
+  let secretNames
+  try {
+    secretNames = await readWorkerSecretNames({ worker: cloudflareProjectName() })
+  } catch (error) {
+    logEvent({
+      action: 'cloudflare_verify_skip',
+      details: { error: errorMessage(error), level: 'WARN' },
+    })
+    return
+  }
   if (secretNames === null) {
     logEvent({ action: 'cloudflare_verify_skip', details: { error: 'secret list unavailable', level: 'WARN' } })
     return
@@ -257,7 +276,7 @@ function cloudflareSteps(ctx) {
       run: async () => {
         // Generate first: the deploy needs the config at its standard root
         // path; this also makes --no-sync-env work on a fresh checkout.
-        ensureGeneratedConfig()
+        ensureGeneratedConfig({ d1Mode })
         await ensureCloudflareAccess()
         const project = cloudflareProjectName()
         const host = await resolveDeployHost(project)
@@ -296,7 +315,7 @@ function cloudflareSteps(ctx) {
         })
         // Regenerate the config with the binding: the env sync writes it without
         // one, and the Cloudflare build and `cf deploy` read it from the root.
-        ensureGeneratedConfig(state.d1)
+        ensureGeneratedConfig({ d1: state.d1, d1Mode: true })
       },
     },
     {

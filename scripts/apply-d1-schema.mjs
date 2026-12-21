@@ -99,7 +99,6 @@ async function main() {
     schema = readFileSync(join(ROOT_DIR, 'sql', 'schema.sql'), 'utf8')
   } catch (error) {
     failSchema('read-file', error)
-    process.exit(1)
   }
   const qualifier = parseSchemaQualifier(schema)
   const plan = planD1Bootstrap({
@@ -125,7 +124,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch(error => {
     logEvent({
       action: 'd1_schema_error',
-      details: { elapsed_ms: Date.now() - startedAt, error: errorMessage(error) },
+      details: { stage: 'unexpected', elapsed_ms: Date.now() - startedAt, error: errorMessage(error) },
     })
     failExit(error.message)
   })
