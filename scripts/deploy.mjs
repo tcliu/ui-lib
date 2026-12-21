@@ -24,6 +24,7 @@ import {
 import { HEARTBEAT_PROVIDERS, shouldAskHeartbeat } from './lib/heartbeat.mjs'
 import { preflightDeploy, targetAvailability } from './_deploy/preflight.mjs'
 import { planDeployBackends } from './_deploy/backend.mjs'
+import { preverifyTargets } from './_deploy/preverify.mjs'
 import { runCloudflareFlow } from './_deploy/targets/cloudflare.mjs'
 import { runVercelFlow } from './_deploy/targets/vercel.mjs'
 import { loadTargetFileEnv } from './lib/target-env.mjs'
@@ -264,6 +265,11 @@ async function runDeployTargets(
     preflightDeploy({ target, requiredEnv, projectFlag, linkTargets })
   }
   const { backends, needsNeonSchema } = planDeployBackends(targets, target => loadTargetFileEnv(target))
+  // Fail fast before any remote mutation: a lockfile entry no remote builder can
+  // reach, a broken local production build, or an unreachable target database
+  // aborts the deploy while the remote env, schema, and deployment are untouched.
+  // Runs sequentially because the Vercel and Cloudflare builds share build output.
+  await preverifyTargets(targets, { backends })
   let schema = schemaApply
   if (schemaApply === 'yes' && needsNeonSchema) {
     logEvent({ action: 'neon_schema_apply' })

@@ -55,9 +55,9 @@ ui-lib/
 ├── static/
 │   └── favicon.svg               # Served as-is (browser tab mark)
 ├── scripts/
-│   ├── deploy.mjs                # Deploy entry (availability/preflight -> interview -> plugin pipeline)
+│   ├── deploy.mjs                # Deploy entry (availability/preflight -> interview -> preverify -> pipeline)
 │   ├── deploy.config.mjs         # Loads the repo-root deploy.config.json (project-owned selection)
-│   ├── _deploy/                  # Pipeline core + backend selection + targets/{vercel,cloudflare} + plugins
+│   ├── _deploy/                  # Pipeline core, preflight/preverify, backend selection, targets + plugins
 │   ├── sync-vercel-env.mjs       # Push .env.vercel values to the Vercel project
 │   ├── sync-cloudflare-env.mjs   # Push .env.cloudflare values to the Worker
 │   ├── heartbeat.mjs             # Liveness heartbeat
@@ -238,6 +238,13 @@ there; an undeclared read resolves to `undefined`.
   appends its canonical prefix, and the caller passes its own prefixes, so no
   module-level `configure` call or global registry makes behavior depend on
   startup order.
+- **Deploy preverify** — `scripts/_deploy/preverify.mjs` runs after target
+  selection and before any remote mutation: each lockfile tarball must resolve
+  from a public registry, a Vercel deploy must pass a local production build
+  (Cloudflare builds locally in its own pipeline before `cf deploy`), and a
+  configured target database must answer `select 1` (Neon pool or D1 API). A
+  failure aborts the deploy while remote env, schema, and deployment stay
+  untouched.
 
 ## Worktrees
 

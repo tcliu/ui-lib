@@ -288,7 +288,10 @@ until the package is published for real.
 The showcase app ships with `@sveltejs/adapter-vercel` (Node.js runtime) and
 `@sveltejs/adapter-cloudflare` (`CF_WORKERS=1` selects it in `vite.config.ts`).
 Deploy plugins and targets are selected by the committed `deploy.config.json`,
-so the shared deploy modules stay app-agnostic.
+so the shared deploy modules stay app-agnostic. Before pushing to any target,
+`npm run deploy` preverifies while the remote is still untouched: it fails on a
+lockfile entry resolved from a local/private registry, a failing local Vercel
+production build, or an unreachable configured database.
 
 `.env.example` is the single example file documenting all knobs; it is never
 loaded. Copy it to `.env` (git-ignored) to override locally — Vite loads `.env`

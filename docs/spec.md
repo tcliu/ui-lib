@@ -41,7 +41,8 @@ they gate database setup on the schema file's presence: the deploy interview
 does not ask about a schema apply, and an explicit `--apply-schema` becomes a
 skip with a notice instead of a failure. Adding a database means restoring
 `sql/schema.sql` plus the schema script and connection values, at which point
-the same scripts resume asking.
+the same scripts resume asking. The deploy preverify database probe is skipped
+for the same reason: without a configured database there is nothing to reach.
 
 ## API routes
 

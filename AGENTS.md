@@ -486,6 +486,9 @@ are in `ARCHITECTURE.md`.
   them) but no `sql/schema.sql`, so `npm run deploy` never asks about a schema
   apply and an explicit `--apply-schema` degrades to a skip; restoring a
   database means restoring that file.
+- `npm run deploy` preverifies before any remote mutation — public-registry
+  lockfile, local Vercel build, reachable target database — and aborts with the
+  remote untouched on failure.
 - Run the full suite before finishing behavior-affecting changes or handing
   off a worktree:
 
