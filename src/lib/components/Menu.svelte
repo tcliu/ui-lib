@@ -1,5 +1,10 @@
 <script module lang="ts">
   import type { Snippet } from 'svelte'
+  import { PANEL_GAP_RATIO } from '#lib/dropdown-chrome.js'
+
+  export const MENU_RATIOS = { panelGap: PANEL_GAP_RATIO }
+  export type MenuRatios = typeof MENU_RATIOS
+  export type MenuRatioOverrides = Partial<MenuRatios>
 
   export interface MenuItemState {
     index: number
@@ -14,6 +19,7 @@
   import { positionPanel } from '#lib/position-panel.svelte.js'
   import { useListbox } from '#lib/actions/use-listbox.svelte.js'
   import { PHONE_SHEET_QUERY, type DropdownPanelProps } from '#lib/dropdown-chrome.js'
+  import { dimensionMetrics } from './size-metrics'
   import type { SizeInput } from '#lib/size-scale.js'
   import Button from './Button.svelte'
   import PhoneSheet from './PhoneSheet.svelte'
@@ -29,8 +35,10 @@
     ariaLabel: string
     id?: string
     // Scale of the trigger button, on the shared size axis. The panel chrome
-    // keeps its own metrics.
+    // keeps its own metrics; the trigger-to-panel gap tracks this size.
     size?: SizeInput
+    // Partial override of the trigger-to-panel gap ratio.
+    ratios?: MenuRatioOverrides
     // Skin of the trigger, on the shared Button variant axis. The default
     // `secondary` keeps the bordered control chrome; `ghost` drops the frame
     // so a menu can sit in a row of existing icon actions.
@@ -65,6 +73,7 @@
     ariaLabel,
     id,
     size = 'md',
+    ratios,
     align = 'right',
     autoPlace = true,
     triggerVariant = 'secondary',
@@ -83,6 +92,8 @@
   const fallbackId = $props.id()
   const menuId = $derived(`menu-${id ?? fallbackId}`)
   const sheetTitleId = $derived(`${menuId}-title`)
+  const resolvedRatios = $derived({ ...MENU_RATIOS, ...ratios })
+  const panelGap = $derived(dimensionMetrics(size, resolvedRatios).panelGap)
   // closeLabel is required alongside phoneSheetTitle (see Props); the
   // fallback only serves plain menus, which never render the sheet branch.
   // Derived (not a plain const) so locale switches re-resolve the label.
@@ -93,7 +104,6 @@
   let triggerRef = $state<HTMLButtonElement | null>(null)
   let overlayRef = $state<HTMLDivElement | null>(null)
   let panelRef = $state<HTMLDivElement | null>(null)
-  let dialogRef = $state<HTMLDivElement | null>(null)
   let itemRefs = $state<HTMLButtonElement[]>([])
   let isPhoneViewport = $state(false)
   let drag = $state<{ offset: number; active: boolean }>({ offset: 0, active: false })
@@ -245,7 +255,6 @@
     revealOnActive: false,
     getContainer: () => containerRef,
     getPanel: () => (usePhoneSheet ? overlayRef : panelRef),
-    getFocusOutPanel: () => (usePhoneSheet ? dialogRef : panelRef),
     getOptionEl: index => itemRefs[index],
     // Read untracked: the type-ahead handle is created once at setup, and
     // `itemLabel` is a stable prop, so no reactive re-read is needed.
@@ -305,15 +314,14 @@
 <div
   class="relative inline-flex"
   bind:this={containerRef}
-  data-escape-capture={open ? '' : null}
-  onfocusout={listbox.handleFocusOut}>
+  data-escape-capture={open ? '' : null}>
   {@render triggerButton()}
   {#if open}
     {#if usePhoneSheet}
+      <!-- The shared overlay stack owns focusout dismissal. -->
       <PhoneSheet
         {containerRef}
         bind:overlayRef
-        bind:dialogRef
         panelId={menuId}
         {sheetTitleId}
         {ariaLabel}
@@ -325,7 +333,6 @@
           drag = { offset, active }
         }}
         onPanelKeydown={handlePanelKeydown}
-        onFocusOut={listbox.handleFocusOut}
         options={menuOptions} />
     {:else}
       <div
@@ -334,9 +341,8 @@
         role="menu"
         tabindex="-1"
         aria-label={ariaLabel}
-        onfocusout={listbox.handleFocusOut}
         onkeydown={handlePanelKeydown}
-        use:positionPanel={() => ({ getTrigger: () => containerRef, getOpen: () => open, align, autoPlace })}
+        use:positionPanel={() => ({ getTrigger: () => containerRef, getOpen: () => open, align, autoPlace, gap: panelGap })}
         class={`fixed top-0 left-0 z-40 overflow-hidden rounded-lg border border-slate-700 bg-slate-900/95 p-1 shadow-2xl shadow-slate-950/60 backdrop-blur will-change-transform ${panelClass}`}>
         {@render menuOptions()}
       </div>

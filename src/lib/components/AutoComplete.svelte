@@ -22,6 +22,7 @@
     optionRadius: SELECT_RATIOS.optionRadius,
     panelPad: SELECT_RATIOS.panelPad,
     panelRadius: SELECT_RATIOS.panelRadius,
+    panelGap: SELECT_RATIOS.panelGap,
   }
   export type AutoCompleteRatios = typeof AUTOCOMPLETE_RATIOS
   export type AutoCompleteRatioOverrides = Partial<AutoCompleteRatios>
@@ -147,6 +148,7 @@
       optionRadius: resolvedRatios.optionRadius,
       panelPad: resolvedRatios.panelPad,
       panelRadius: resolvedRatios.panelRadius,
+      panelGap: resolvedRatios.panelGap,
     }),
   )
   const panelStyle = $derived(
@@ -281,7 +283,7 @@
   })
 </script>
 
-<div class="relative{fullWidth ? ' w-full min-w-0' : ''}" bind:this={containerRef} onfocusout={listbox.handleFocusOut}>
+<div class="relative{fullWidth ? ' w-full min-w-0' : ''}" bind:this={containerRef}>
   <TextInput
     bind:value
     bind:inputRef
@@ -323,6 +325,7 @@
       ariaLabel={ariaLabel}
       panelClass={`fixed top-0 left-0 z-40 will-change-transform ${resolvedPanelClass}`}
       panelStyle={panelStyle}
+      gap={panelBoxMetrics.panelGap}
       optionRowClass={resolvedOptionRowClass}
       optionRowStyle={panelStyle}
       options={filteredOptions}

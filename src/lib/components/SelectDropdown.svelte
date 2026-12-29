@@ -173,6 +173,7 @@
       optionRadius: resolvedRatios.optionRadius,
       panelPad: resolvedRatios.panelPad,
       panelRadius: resolvedRatios.panelRadius,
+      panelGap: resolvedRatios.panelGap,
     }),
   )
   const style = $derived(
@@ -214,8 +215,7 @@
 
   const resolvedButtonClass = $derived(
     [
-      buttonClass ??
-        `${triggerBoxClass} ${outlined ? 'focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-cyan-500' : ''}`.trim(),
+      buttonClass ?? triggerBoxClass,
       fullWidth ? 'w-full' : '',
       disabled ? 'opacity-40 cursor-not-allowed' : '',
     ]
@@ -259,7 +259,6 @@
   let controlRef = $state<HTMLButtonElement | null>(null)
   let panelRef = $state<HTMLDivElement | null>(null)
   let overlayRef = $state<HTMLDivElement | null>(null)
-  let sheetDialogRef = $state<HTMLDivElement | null>(null)
   let isPhoneViewport = $state(false)
   let drag = $state<{ offset: number; active: boolean }>({ offset: 0, active: false })
   let reduceMotion = $state(false)
@@ -650,7 +649,6 @@
     optionLabel: option => option.label,
     getContainer: () => containerRef,
     getPanel: () => (usePhoneSheet ? overlayRef : panelRef),
-    getFocusOutPanel: () => (usePhoneSheet ? sheetDialogRef : panelRef),
     getOptionEl: index => optionEls[index],
     typeahead: true,
     onOutsideClick: close,
@@ -680,8 +678,7 @@
 <div
   class="relative{fullWidth ? ' w-full min-w-0' : ''}"
   bind:this={containerRef}
-  data-escape-capture={open ? '' : null}
-  onfocusout={listbox.handleFocusOut}>
+  data-escape-capture={open ? '' : null}>
   {#snippet triggerChevron()}
     <ChevronDownIcon size={affordanceSize} className="shrink-0 text-slate-400" />
   {/snippet}
@@ -794,10 +791,10 @@
   {/snippet}
   {#if open}
     {#if usePhoneSheet}
+      <!-- The shared overlay stack owns focusout dismissal. -->
       <PhoneSheet
         {containerRef}
         bind:overlayRef
-        bind:dialogRef={sheetDialogRef}
         {panelId}
         {sheetTitleId}
         ariaLabel={ariaLabel ?? phoneSheetTitle ?? resolvedButtonLabel}
@@ -810,7 +807,6 @@
           drag = { offset, active }
         }}
         onPanelKeydown={handleControlKeydown}
-        onFocusOut={listbox.handleFocusOut}
         options={sheetOptions} />
     {:else}
       <ListboxPanel
@@ -819,6 +815,7 @@
         {ariaLabel}
         panelClass={`fixed top-0 left-0 z-40 will-change-transform ${resolvedPanelClass}`}
         panelStyle={style}
+        gap={selectMetrics.panelGap}
         optionRowClass={resolvedOptionRowClass}
         optionRowStyle={resolvedOptionRowStyle}
         options={filteredOptions}

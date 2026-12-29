@@ -1,5 +1,4 @@
 import { flushSync } from 'svelte'
-import { createFocusoutClose } from './use-focusout-close'
 import { useDropdown } from './use-dropdown.svelte'
 import { revealInScrollport, useListSelection, type ListSelection } from './use-list-selection.svelte'
 import { useActiveHighlight, type ActiveHighlight } from './use-active-highlight.svelte'
@@ -9,7 +8,8 @@ import { createTypeahead } from './typeahead'
  * Headless navigation and dismissal core shared by the listbox dropdowns
  * (`SelectDropdown`, `ChipDropdown`, `TagInput`) and `Menu`. It owns the active
  * index, the held-key moves (with optional disabled-item skipping), native
- * type-ahead, the focusout close, and the `useDropdown` open/close lifecycle.
+ * type-ahead, and the `useDropdown` open/close lifecycle (including the shared
+ * overlay stack's focusout dismissal).
  *
  * The caller keeps its own `open` state, filtering, and value commit, because
  * those differ per surface (a select commits and closes; a tag input adds and
@@ -44,9 +44,6 @@ export interface UseListboxConfig<T> {
   getContainer: () => HTMLElement | null
   /** Element for outside-click inclusion (the portalled overlay in a sheet). */
   getPanel: () => HTMLElement | null
-  /** Element for focusout containment; defaults to `getPanel` (they differ in a
-   *  phone sheet, where the focus trap lives in the dialog, not the overlay). */
-  getFocusOutPanel?: () => HTMLElement | null
   /** Element ref by index, for scrollport reveal (registered, never queried). */
   getOptionEl: (index: number) => HTMLElement | null | undefined
   /** Opt into native type-ahead (button triggers, not text inputs). */
@@ -67,7 +64,6 @@ export interface Listbox<T> {
   firstEnabled(): number
   lastEnabled(): number
   handleTypeahead(event: KeyboardEvent): boolean
-  handleFocusOut(event: FocusEvent): void
 }
 
 export function useListbox<T>(config: UseListboxConfig<T>): Listbox<T> {
@@ -164,17 +160,12 @@ export function useListbox<T>(config: UseListboxConfig<T>): Listbox<T> {
     return typeahead ? typeahead.handle(event) : false
   }
 
-  const handleFocusOut = createFocusoutClose(
-    () => config.isOpen(),
-    () => ({ container: config.getContainer(), panel: config.getFocusOutPanel?.() ?? config.getPanel() }),
-    () => config.onClose(),
-  )
-
   useDropdown(() => ({
     isOpen: () => config.isOpen(),
     container: () => config.getContainer(),
     onOutsideClick: () => (config.onOutsideClick ?? config.onClose)(),
     onEscape: (event) => (config.onEscape ? config.onEscape(event) : config.onClose()),
+    onFocusOut: () => config.onClose(),
     onScrollClose: config.onScrollClose,
     panel: () => config.getPanel(),
   }))
@@ -188,6 +179,5 @@ export function useListbox<T>(config: UseListboxConfig<T>): Listbox<T> {
     firstEnabled,
     lastEnabled,
     handleTypeahead,
-    handleFocusOut,
   }
 }

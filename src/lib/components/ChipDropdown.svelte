@@ -1,3 +1,47 @@
+<script module lang="ts">
+  import { PANEL_GAP_RATIO } from '#lib/dropdown-chrome.js'
+
+  // The chip and its floating panel share one public override set. The chip
+  // label and option rows use one typography scale (`font`), with each line
+  // box derived at 4/3 leading; the trigger's clear slot follows the chevron
+  // `icon` share and the chevron→clear `slotGap` follows the chip `gap`, so a
+  // size retune carries the whole row instead of leaving copied values behind.
+  // Panel paddings and radius stay own knobs because they set the floating
+  // surface's independent rhythm.
+  export const CHIP_DROPDOWN_RATIOS = {
+    font: 0.75,
+    padX: 0.5,
+    padY: 0.125,
+    gap: 0.25,
+    icon: 0.625,
+    panelPadX: 0.75,
+    panelPadY: 0.5,
+    panelMinW: 15.375,
+    panelEmptyPadY: 1.5,
+    panelSearchPadX: 0.5,
+    panelSearchPadY: 0.25,
+    panelPad: 0.25,
+    panelSearchRadius: 0.375,
+    panelRowRadius: 0.5,
+    panelGap: PANEL_GAP_RATIO,
+  }
+  export type ChipDropdownRatios = typeof CHIP_DROPDOWN_RATIOS
+  export type ChipDropdownRatioOverrides = Partial<ChipDropdownRatios>
+  const CHIP_DROPDOWN_LEADING = 4 / 3
+  export function resolveChipDropdownRatios(ratios?: ChipDropdownRatioOverrides) {
+    const base = { ...CHIP_DROPDOWN_RATIOS, ...ratios }
+    const line = base.font * CHIP_DROPDOWN_LEADING
+    return {
+      ...base,
+      line,
+      slotGap: base.gap,
+      clear: base.icon,
+      panelFont: base.font,
+      panelLine: line,
+    }
+  }
+</script>
+
 <script lang="ts">
   import { tick } from 'svelte'
   import { useListbox } from '#lib/actions/use-listbox.svelte.js'
@@ -19,45 +63,6 @@
 
   const i18n = getI18nContext()
 
-  // Every chip metric is a fixed ratio of the size dimension, calibrated so the
-  // default `md` step reproduces the chip's original metrics: a 12px label, 8/2
-  // padding, a 4px label→chevron gap, a 4px chip→clear-slot gap, and a 12px
-  // clear slot. The chevron instead rides SelectDropdown's 0.625 affordance
-  // share (a 10px slot at `md`), so the two dropdown markers read at the same
-  // size. Both glyphs render at the shared icon ratio, staying lighter than the
-  // label. The 1px border is size-independent.
-  const CHIP_RATIOS = {
-    font: 0.75,
-    line: 1,
-    padX: 0.5,
-    padY: 0.125,
-    gap: 0.25,
-    slotGap: 0.25,
-    icon: 0.625,
-    clear: 0.625,
-  }
-
-  // Panel metrics scale with the same dimension so the floating list tracks the
-  // chip, mirroring `SelectDropdown`'s panel: the option rows, the empty row,
-  // and the search field take the size-scaled font, line, and padding, and a
-  // row min-width floors the panel (246px content → the original 256px panel at
-  // md once its 4px padding and 1px border are added).
-  const CHIP_PANEL_RATIOS = {
-    font: 0.75,
-    line: 1,
-    padX: 0.75,
-    padY: 0.5,
-    minW: 15.375,
-    emptyPadY: 1.5,
-    searchPadX: 0.5,
-    searchPadY: 0.25,
-    // The panel's own frame: its 4px inner padding and the search field's 6px
-    // radius at `md`, so the floating list tracks the chip's step.
-    pad: 0.25,
-    searchRadius: 0.375,
-    rowRadius: 0.5,
-  }
-
   // The menu panel fits its content and floors at the trigger width (set by the
   // positioner), like `SelectDropdown`'s panel, instead of a fixed width.
   const CHIP_MENU_PANEL_CLASS = `${CHIP_PANEL_BASE} w-max max-w-xs`
@@ -70,6 +75,8 @@
     disabled?: boolean
     variant?: 'sky' | 'violet' | 'amber' | 'fuchsia' | 'emerald'
     size?: SizeInput
+    // Partial override of the chip and panel ratios; omitted keys keep defaults.
+    ratios?: ChipDropdownRatioOverrides
     buttonClass?: string
     filterable?: boolean
     filterPlaceholder?: string
@@ -94,6 +101,7 @@
     disabled = false,
     variant = 'violet',
     size = 'md',
+    ratios,
     panelClass = `${CHIP_MENU_PANEL_CLASS} overflow-y-auto p-[var(--chip-panel-pad)]`,
     buttonClass,
     filterable = false,
@@ -119,28 +127,54 @@
   const normalizedOptions = $derived(normalizeOptions(options))
 
   const VARIANT_CHIP: Record<string, string> = {
-    sky: 'border-sky-500/30 bg-sky-500/10 text-sky-200 hover:border-sky-400 hover:text-sky-100 focus-visible:border-sky-400 focus-visible:text-sky-100 focus-visible:ring-2 focus-visible:ring-sky-400',
-    violet:
-      'border-violet-500/30 bg-violet-500/10 text-violet-200 hover:border-violet-400 hover:text-violet-100 focus-visible:border-violet-400 focus-visible:text-violet-100 focus-visible:ring-2 focus-visible:ring-violet-400',
-    amber:
-      'border-amber-500/30 bg-amber-500/10 text-amber-200 hover:border-amber-400 hover:text-amber-100 focus-visible:border-amber-400 focus-visible:text-amber-100 focus-visible:ring-2 focus-visible:ring-amber-400',
-    fuchsia:
-      'border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-200 hover:border-fuchsia-400 hover:text-fuchsia-100 focus-visible:border-fuchsia-400 focus-visible:text-fuchsia-100 focus-visible:ring-2 focus-visible:ring-fuchsia-400',
-    emerald:
-      'border-emerald-500/30 bg-emerald-500/10 text-emerald-200 hover:border-emerald-400 hover:text-emerald-100 focus-visible:border-emerald-400 focus-visible:text-emerald-100 focus-visible:ring-2 focus-visible:ring-emerald-400',
+    sky: 'border-sky-500/30 bg-sky-500/10 text-sky-200',
+    violet: 'border-violet-500/30 bg-violet-500/10 text-violet-200',
+    amber: 'border-amber-500/30 bg-amber-500/10 text-amber-200',
+    fuchsia: 'border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-200',
+    emerald: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200',
   }
+  // Hover stays neutral so the cyan focus-visible border is the only colored
+  // cue on keyboard focus, matching the bordered select and pagination controls.
+  const CHIP_TRIGGER_BASE =
+    "inline-flex max-w-full items-center gap-[var(--chip-gap)] rounded-full border px-[var(--chip-pad-x)] py-[var(--chip-pad-y)] text-[length:var(--chip-font)] leading-[var(--chip-line)] font-medium outline-none transition hover:border-slate-500 hover:text-slate-100 focus-visible:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50 relative before:absolute before:-inset-1.5 before:content-[''] motion-reduce:transition-none"
 
   // Every metric is a fixed ratio of the size dimension, emitted as `--chip-*`
   // on the root so the trigger and the clear slot both read them; the chevron
   // and the clear cross take their numeric sizes from the same metrics.
-  const metrics = $derived(dimensionMetrics(size, CHIP_RATIOS))
+  const resolvedRatios = $derived(resolveChipDropdownRatios(ratios))
+  const metrics = $derived(
+    dimensionMetrics(size, {
+      font: resolvedRatios.font,
+      line: resolvedRatios.line,
+      padX: resolvedRatios.padX,
+      padY: resolvedRatios.padY,
+      gap: resolvedRatios.gap,
+      slotGap: resolvedRatios.slotGap,
+      icon: resolvedRatios.icon,
+      clear: resolvedRatios.clear,
+    }),
+  )
   const chipStyle = $derived(sizeVarStyle('chip', metrics))
-  const panelMetrics = $derived(dimensionMetrics(size, CHIP_PANEL_RATIOS))
+  const panelMetrics = $derived(
+    dimensionMetrics(size, {
+      font: resolvedRatios.panelFont,
+      line: resolvedRatios.panelLine,
+      padX: resolvedRatios.panelPadX,
+      padY: resolvedRatios.panelPadY,
+      minW: resolvedRatios.panelMinW,
+      emptyPadY: resolvedRatios.panelEmptyPadY,
+      searchPadX: resolvedRatios.panelSearchPadX,
+      searchPadY: resolvedRatios.panelSearchPadY,
+      pad: resolvedRatios.panelPad,
+      searchRadius: resolvedRatios.panelSearchRadius,
+      rowRadius: resolvedRatios.panelRowRadius,
+      panelGap: resolvedRatios.panelGap,
+    }),
+  )
   const panelStyle = $derived(sizeVarStyle('chip-panel', panelMetrics))
 
   const resolvedButtonClass = $derived(
-    buttonClass ??
-      `inline-flex max-w-full items-center gap-[var(--chip-gap)] rounded-full border px-[var(--chip-pad-x)] py-[var(--chip-pad-y)] text-[length:var(--chip-font)] leading-[var(--chip-line)] font-medium outline-none transition disabled:cursor-not-allowed disabled:opacity-50 relative before:absolute before:-inset-1.5 before:content-[''] ${VARIANT_CHIP[variant] ?? VARIANT_CHIP.violet}`,
+    buttonClass ?? `${CHIP_TRIGGER_BASE} ${VARIANT_CHIP[variant] ?? VARIANT_CHIP.violet}`,
   )
 
   const resolvedClearLabel = $derived(clearLabel ?? i18n.t('common.clear'))
@@ -370,8 +404,7 @@
   class="relative inline-flex"
   style={chipStyle}
   bind:this={containerRef}
-  data-escape-capture={open ? '' : null}
-  onfocusout={listbox.handleFocusOut}>
+  data-escape-capture={open ? '' : null}>
   {#snippet triggerButton()}
     <button
       type="button"
@@ -417,7 +450,7 @@
     {#if filterable}
       <div
         bind:this={panelRef}
-        use:positionPanel={() => ({ getTrigger: () => containerRef, getOpen: () => open, align, autoPlace })}
+        use:positionPanel={() => ({ getTrigger: () => containerRef, getOpen: () => open, align, autoPlace, gap: panelMetrics.panelGap })}
         class={resolvedPanelClass}
         style={panelStyle}>
         <div class="shrink-0 bg-slate-900/95 p-[var(--chip-panel-pad)]">
@@ -447,7 +480,7 @@
         id={panelId}
         role="listbox"
         aria-label={ariaLabel}
-        use:positionPanel={() => ({ getTrigger: () => containerRef, getOpen: () => open, align, autoPlace })}
+        use:positionPanel={() => ({ getTrigger: () => containerRef, getOpen: () => open, align, autoPlace, gap: panelMetrics.panelGap })}
         class={resolvedPanelClass}
         style={panelStyle}>
         {@render optionList()}

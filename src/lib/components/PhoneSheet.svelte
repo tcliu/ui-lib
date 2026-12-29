@@ -7,7 +7,6 @@
   interface Props {
     containerRef: HTMLElement | null
     overlayRef: HTMLElement | null
-    dialogRef: HTMLElement | null
     panelId: string
     sheetTitleId: string
     ariaLabel: string
@@ -20,14 +19,12 @@
     onClose: () => void
     onDragUpdate: (offset: number, active: boolean) => void
     onPanelKeydown: (event: KeyboardEvent) => void
-    onFocusOut: (event: FocusEvent) => void
     options: Snippet
   }
 
   let {
     containerRef,
     overlayRef = $bindable(),
-    dialogRef = $bindable(),
     panelId,
     sheetTitleId,
     ariaLabel,
@@ -38,7 +35,6 @@
     onClose,
     onDragUpdate,
     onPanelKeydown,
-    onFocusOut,
     options,
   }: Props = $props()
 </script>
@@ -54,10 +50,8 @@
     class="absolute inset-0 bg-slate-950/80 outline-none"
     onclick={onClose}></button>
   <div
-    bind:this={dialogRef}
     role="dialog"
     aria-labelledby={sheetTitleId}
-    onfocusout={onFocusOut}
     style:transform={drag.active || drag.offset !== 0 ? `translateY(${drag.offset}px)` : undefined}
     style:transition={drag.transition}
     style:animation={drag.active ? 'none' : undefined}

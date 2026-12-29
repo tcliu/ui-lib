@@ -236,6 +236,23 @@ describe('AutoComplete ratios', () => {
 })
 
 describe('AutoComplete keyboard behavior', () => {
+  it('closes when focus leaves the field and portalled panel', async () => {
+    openPanel()
+    expect(optionLabels()).not.toEqual([])
+
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    try {
+      outside.focus()
+      flushSync()
+      await Promise.resolve()
+      flushSync()
+      expect(document.querySelector('[role=listbox]')).toBeNull()
+    } finally {
+      outside.remove()
+    }
+  })
+
   it('closes the panel on Escape without clearing the value', () => {
     openPanel()
     type('Canada')

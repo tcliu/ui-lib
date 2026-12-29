@@ -1,4 +1,5 @@
 import { FIELD_RATIOS, INPUT_PAD_X_CLASS, INPUT_RADIUS_CLASS, INPUT_TEXT_METRIC_CLASS } from './input-chrome'
+import { PANEL_GAP_RATIO } from '#lib/dropdown-chrome.js'
 
 // Numeric sizes are positions on the shared scale (`$lib/size-scale`): names
 // are aliases for its steps and every metric below interpolates from the
@@ -39,6 +40,9 @@ export const SELECT_RATIOS = {
   optionRadius: 0.375,
   panelPad: 0.25,
   panelRadius: 0.5,
+  // Distance between the trigger and its floating panel, matching the field's
+  // vertical rhythm without touching the trigger's border.
+  panelGap: PANEL_GAP_RATIO,
 }
 
 export type SelectRatios = typeof SELECT_RATIOS
@@ -70,14 +74,13 @@ export const DEFAULT_PANEL_CLASS =
 // chevron inset are identical whether the box holds a button or the filterable
 // input, so the two render the same. The filterable box is a `label` so a click
 // anywhere in the padding forwards to the input natively instead of adding a
-// click handler to a non-interactive element. Only the focus trigger differs
-// (the input is focused indirectly through the box). Hover tints the border
-// while keyboard focus draws a ring with the border transparent, so a hovered
-// trigger and the focused trigger are never mistaken for each other — a
-// pointer can hover one while focus sits on another.
+// click handler to a non-interactive element. Only how focus reaches the box
+// differs: the input is focused indirectly through `:focus-within`, while the
+// button carries `:focus`. Hover uses a neutral border/surface, leaving the
+// cyan border as the keyboard-focus highlight.
 const TRIGGER_LAYOUT =
   'inline-flex cursor-pointer items-center justify-between gap-[var(--sel-chevron-text-gap)] text-left outline-none transition motion-reduce:transition-none'
-export const TRIGGER_BASE = `${TRIGGER_LAYOUT} ${INPUT_RADIUS_CLASS} border border-slate-700 bg-slate-950 text-slate-100 hover:border-cyan-500`
+export const TRIGGER_BASE = `${TRIGGER_LAYOUT} ${INPUT_RADIUS_CLASS} border border-slate-700 bg-slate-950 text-slate-100 hover:border-slate-600 hover:bg-slate-900 focus:border-cyan-500`
 // The bordered surface without its outline: the surface and text rules stay,
 // while the border, its hover tint, and its focus color drop, for a trigger
 // that sits inside a caller-owned row without drawing a second box.

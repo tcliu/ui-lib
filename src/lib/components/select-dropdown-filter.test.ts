@@ -345,5 +345,8 @@ describe('SelectDropdown filterable trigger chrome', () => {
     expect(frame?.style.getPropertyValue('min-width')).not.toBe('')
     expect(frame?.style.getPropertyValue('--sel-chevron-glyph')).not.toBe('')
     expect(label?.getAttribute('style')).toContain('--sel-chevron-gap:')
+    // The filterable field uses the same cyan border focus highlight as the
+    // non-filterable trigger's click/Tab treatment.
+    expect(label?.className).toContain('focus-within:border-cyan-500')
   })
 })

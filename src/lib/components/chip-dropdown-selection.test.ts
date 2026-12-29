@@ -126,4 +126,24 @@ describe('ChipDropdown selection', () => {
     flushSync()
     expect(panelOpen()).toBe(false)
   })
+
+  it('closes when focus leaves the trigger and portalled panel', async () => {
+    render()
+    openPanel()
+    trigger().focus()
+    flushSync()
+    expect(panelOpen()).toBe(true)
+
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    try {
+      outside.focus()
+      flushSync()
+      await Promise.resolve()
+      flushSync()
+      expect(panelOpen()).toBe(false)
+    } finally {
+      outside.remove()
+    }
+  })
 })

@@ -20,6 +20,7 @@ describe('SelectDropdown size metrics', () => {
       optionRadius: 5.25,
       panelPad: 3.5,
       panelRadius: 7,
+      panelGap: 14 * SELECT_RATIOS.panelGap,
     })
     for (const px of [12, 14, 16, 18, 20]) {
       const m = dimensionMetrics(px, SELECT_RATIOS)
@@ -36,6 +37,7 @@ describe('SelectDropdown size metrics', () => {
       expect(m.optionRadius / px).toBeCloseTo(0.375)
       expect(m.panelPad / px).toBeCloseTo(0.25)
       expect(m.panelRadius / px).toBeCloseTo(0.5)
+      expect(m.panelGap / px).toBeCloseTo(0.15)
     }
   })
 

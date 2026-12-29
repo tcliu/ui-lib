@@ -37,6 +37,9 @@
     panelEl?: HTMLDivElement | null
     align?: DropdownAlign
     autoPlace?: boolean
+    // Distance between the trigger and the panel in px, derived from the
+    // owner's size ratios by the caller.
+    gap: number
     emptyLabel?: string
     emptyRowClass?: string
     emptyRowStyle?: string
@@ -69,6 +72,7 @@
     panelEl = $bindable(null),
     align,
     autoPlace,
+    gap,
     emptyLabel,
     emptyRowClass,
     emptyRowStyle,
@@ -87,7 +91,7 @@
   id={id}
   role="listbox"
   aria-label={ariaLabel}
-  use:positionPanel={() => ({ getTrigger, getOpen, align, autoPlace })}
+  use:positionPanel={() => ({ getTrigger, getOpen, align, autoPlace, gap })}
   class={panelClass}
   style={panelStyle}>
   <ListboxRows

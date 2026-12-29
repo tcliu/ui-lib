@@ -106,6 +106,24 @@ describe('Menu interaction', () => {
     expect(document.activeElement).toBe(trigger())
   })
 
+  it('closes when focus leaves the menu panel', async () => {
+    mountMenu()
+    await openPanel()
+    expect(panelOpen()).toBe(true)
+
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    try {
+      outside.focus()
+      flushSync()
+      await Promise.resolve()
+      flushSync()
+      expect(panelOpen()).toBe(false)
+    } finally {
+      outside.remove()
+    }
+  })
+
   it('opens onto the first item from the trigger arrows and moves the highlight', async () => {
     mountMenu()
     trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))

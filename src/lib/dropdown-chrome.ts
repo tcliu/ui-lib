@@ -6,6 +6,11 @@
 
 export type DropdownAlign = 'left' | 'right'
 
+// Attachment gap between an anchored trigger and its menu/panel, as a fraction
+// of the shared size axis. A tight gap keeps menu panels visually connected to
+// their trigger while avoiding a border collision.
+export const PANEL_GAP_RATIO = 0.15
+
 export interface DropdownPositionProps {
   /** Which edge of the trigger the panel is anchored to. */
   align?: DropdownAlign

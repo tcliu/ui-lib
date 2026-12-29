@@ -1,11 +1,14 @@
 export interface PositionPanelOptions {
   getTrigger: () => HTMLElement | null
   getOpen: () => boolean
-  align?: 'left' | 'right'
+  align?: 'left' | 'center' | 'right'
   autoPlace?: boolean
+  // Distance between the trigger edge and the panel; defaults to the viewport
+  // margin used to keep panels off the viewport edge.
+  gap?: number
   /**
    * Sheet mode only portals the node to `document.body` (no measuring,
-   * no observers); `align`, `autoPlace`, and `getTrigger` are ignored.
+   * no observers); `align`, `autoPlace`, `getTrigger`, and `gap` are ignored.
    */
   presentation?: 'anchored' | 'sheet'
 }
@@ -63,7 +66,14 @@ export function positionPanel(node: HTMLElement, options: () => PositionPanelOpt
   }
 
   function updatePanelPosition() {
-    const { getTrigger, getOpen, align = 'left', autoPlace = true, presentation = 'anchored' } = options()
+    const {
+      getTrigger,
+      getOpen,
+      align = 'left',
+      autoPlace = true,
+      gap = VIEWPORT_MARGIN,
+      presentation = 'anchored',
+    } = options()
     if (!getOpen()) {
       return
     }
@@ -72,6 +82,7 @@ export function positionPanel(node: HTMLElement, options: () => PositionPanelOpt
       node.style.left = ''
       node.style.top = ''
       node.style.maxWidth = ''
+      node.style.minWidth = ''
       node.style.visibility = 'visible'
       return
     }
@@ -80,22 +91,39 @@ export function positionPanel(node: HTMLElement, options: () => PositionPanelOpt
       return
     }
     const rect = trigger.getBoundingClientRect()
-    const maxWidth = window.innerWidth - VIEWPORT_MARGIN * 2
+    const maxWidth = Math.max(0, window.innerWidth - VIEWPORT_MARGIN * 2)
     // Floor the panel at the trigger width so a narrow option list never
-    // renders a sliver beside a wide control; re-measured with the trigger
-    // (ResizeObserver below) so the two stay in sync while open.
-    node.style.minWidth = `${rect.width}px`
-    const panelWidth = Math.min(node.offsetWidth, maxWidth)
+    // renders a sliver beside a wide control; keep that floor inside the
+    // viewport cap so CSS min-width cannot override max-width and overflow.
+    node.style.minWidth = `${Math.min(rect.width, maxWidth)}px`
+    // Apply the viewport clamp before measuring: clearing it at equality
+    // would oscillate with the ResizeObserver once the clamp itself defines
+    // the measured width.
+    const measured = node.offsetWidth
+    if (measured > maxWidth) {
+      node.style.maxWidth = `${maxWidth}px`
+    } else if (measured < maxWidth && node.style.maxWidth) {
+      // The old clamp sat below the new cap: clear it and re-measure the
+      // natural width, then clamp again if the panel still exceeds the new cap.
+      node.style.maxWidth = ''
+      if (node.offsetWidth > maxWidth) {
+        node.style.maxWidth = `${maxWidth}px`
+      }
+    }
+    const panelWidth = node.offsetWidth
     const panelHeight = node.offsetHeight
-    if (panelWidth < node.offsetWidth) node.style.maxWidth = `${maxWidth}px`
-    else node.style.maxWidth = ''
-    let left = align === 'right' ? rect.right - panelWidth : rect.left
+    let left =
+      align === 'right'
+        ? rect.right - panelWidth
+        : align === 'center'
+          ? rect.left + rect.width / 2 - panelWidth / 2
+          : rect.left
     left = Math.max(VIEWPORT_MARGIN, Math.min(left, window.innerWidth - panelWidth - VIEWPORT_MARGIN))
     const spaceBelow = window.innerHeight - rect.bottom
     const spaceAbove = rect.top
-    let top = rect.bottom + VIEWPORT_MARGIN
+    let top = rect.bottom + gap
     if (autoPlace && spaceBelow < panelHeight && spaceAbove > spaceBelow) {
-      top = rect.top - VIEWPORT_MARGIN - panelHeight
+      top = rect.top - gap - panelHeight
     }
     top = Math.max(VIEWPORT_MARGIN, Math.min(top, window.innerHeight - panelHeight - VIEWPORT_MARGIN))
     // Position the panel using top/left instead of a CSS transform.
