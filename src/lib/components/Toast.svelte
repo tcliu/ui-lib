@@ -2,13 +2,34 @@
   export type ToastPosition = 'top-right' | 'top-center' | 'bottom-right' | 'bottom-center'
   export type ToastType = 'success' | 'info' | 'warning' | 'error'
   export type ToastVariant = 'soft' | 'solid' | 'outline'
+
+  // Continuous text metrics plus the surface's own frame: every metric is a
+  // fixed ratio of the size dimension, so the box, its gaps, and the action's
+  // padding track the text. The line box follows the font at the toast's
+  // 12/7 leading, so a font retune carries the message row height.
+  export const TOAST_RATIOS = {
+    font: 0.875,
+    gap: 0.75,
+    padX: 1,
+    padY: 0.75,
+    radius: 0.375,
+    actionPadX: 0.625,
+    actionPadY: 0.375,
+  }
+  export type ToastRatios = typeof TOAST_RATIOS
+  export type ToastRatioOverrides = Partial<ToastRatios>
+  const TOAST_LEADING = 12 / 7
+  export function resolveToastRatios(ratios?: ToastRatioOverrides) {
+    const base = { ...TOAST_RATIOS, ...ratios }
+    return { ...base, line: base.font * TOAST_LEADING }
+  }
 </script>
 
 <script lang="ts">
   import Button from '#lib/components/Button.svelte'
   import CloseIcon from '#lib/icons/CloseIcon.svelte'
   import { positionPanel } from '#lib/position-panel.svelte.js'
-  import { FONT_RATIO, type SizeInput } from '#lib/size-scale.js'
+  import type { SizeInput } from '#lib/size-scale.js'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
 
   interface Props {
@@ -16,6 +37,8 @@
     closeLabel: string
     position?: ToastPosition
     size?: SizeInput
+    // Partial override of the toast's text and chrome ratios.
+    ratios?: ToastRatioOverrides
     type?: ToastType
     // Presentation: `soft` (default) tints the surface, `solid` fills it, and
     // `outline` keeps a dark surface with a type-colored frame.
@@ -31,6 +54,7 @@
     action,
     position = 'bottom-right',
     size = 'md',
+    ratios,
     type = 'info',
     variant = 'soft',
     onClose,
@@ -46,21 +70,8 @@
     'bottom-center': 'bottom-4 inset-x-4 sm:inset-x-auto sm:bottom-4 sm:left-1/2 sm:w-96 sm:-translate-x-1/2',
   }
 
-  // Continuous text metrics plus the surface's own frame: every metric is a
-  // fixed ratio of the size dimension, so the box, its gaps, and the action's
-  // padding track the text (12/16/12/6px and 10/6px at `md`).
-  const TOAST_RATIOS = {
-    font: FONT_RATIO,
-    line: 1.5,
-    gap: 0.75,
-    padX: 1,
-    padY: 0.75,
-    radius: 0.375,
-    actionPadX: 0.625,
-    actionPadY: 0.375,
-  }
-
-  const toastMetrics = $derived(dimensionMetrics(size, TOAST_RATIOS))
+  const resolvedRatios = $derived(resolveToastRatios(ratios))
+  const toastMetrics = $derived(dimensionMetrics(size, resolvedRatios))
   const toastStyle = $derived(sizeVarStyle('toast', toastMetrics))
 
   const SOFT: Record<ToastType, string> = {

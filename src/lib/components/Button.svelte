@@ -1,6 +1,6 @@
 <script module lang="ts">
   import { ICON_RATIO, type SizeInput } from '#lib/size-scale.js'
-  import { FIELD_RATIOS, INPUT_RATIOS } from './input-chrome'
+  import { FIELD_RATIOS, INPUT_LEADING } from './input-chrome'
   import { dimensionMetrics, iconPadRatio } from './size-metrics'
 
   // A button and a text field are the same size step, so they share the same
@@ -26,7 +26,6 @@
   // text field beside it, whose own text is centered the same way.
   export const BUTTON_RATIOS = {
     font: FIELD_RATIOS.font,
-    line: INPUT_RATIOS.line,
     radius: FIELD_RATIOS.radius,
     padX: 0.65,
     padY: FIELD_RATIOS.padY,
@@ -35,16 +34,30 @@
     gap: 0.5,
     icon: 1,
   }
+  export type ButtonRatios = typeof BUTTON_RATIOS
+  export type ButtonRatioOverrides = Partial<ButtonRatios>
+
+  // The line box follows the field's font through the shared leading, so a
+  // font override carries the button height instead of leaving a fixed line
+  // behind. `iconPad` then follows the resolved line and padding together.
+  export function resolveButtonRatios(ratios?: ButtonRatioOverrides) {
+    const base = { ...BUTTON_RATIOS, ...ratios }
+    return { ...base, line: base.font * INPUT_LEADING }
+  }
   // An icon-only button has no label sharing the slot, so its glyph renders 15%
 // larger than a labelled button's while the slot (and so the button box) stays
 // unchanged: the glyph reads as the control, not as an adornment.
 const BUTTON_ICON_ONLY_GLYPH = ICON_RATIO * 1.15
-export const BUTTON_METRICS = {
-  ...BUTTON_RATIOS,
-  iconPad: iconPadRatio(BUTTON_RATIOS),
-  glyph: ICON_RATIO,
-  iconOnlyGlyph: BUTTON_ICON_ONLY_GLYPH,
+export function resolveButtonMetrics(ratios?: ButtonRatioOverrides) {
+  const resolved = resolveButtonRatios(ratios)
+  return {
+    ...resolved,
+    iconPad: iconPadRatio(resolved),
+    glyph: ICON_RATIO,
+    iconOnlyGlyph: BUTTON_ICON_ONLY_GLYPH,
+  }
 }
+export const BUTTON_METRICS = resolveButtonMetrics()
 
   // A paddingless icon-only button floors its box at the text row height
   // (`min-w`/`min-h` take `--btn-line`), so it renders wider than its icon slot.
@@ -52,7 +65,7 @@ export const BUTTON_METRICS = {
   // derives that box from here instead of assuming the slot, so a row-height
   // retune cannot leave it overlapping the glyph.
   export function iconOnlyBoxPx(size: SizeInput): number {
-    const metrics = dimensionMetrics(size, BUTTON_RATIOS)
+    const metrics = dimensionMetrics(size, resolveButtonRatios())
     return Math.max(metrics.icon, metrics.line)
   }
 </script>
@@ -66,6 +79,8 @@ export const BUTTON_METRICS = {
     variant?: 'primary' | 'secondary' | 'danger' | 'outline' | 'ghost'
     accent?: 'cyan' | 'emerald' | 'amber' | 'violet' | 'rose'
     size?: SizeInput
+    // Partial override of the button's size ratios; omitted keys keep defaults.
+    ratios?: ButtonRatioOverrides
     disabled?: boolean
     pending?: boolean
     type?: 'button' | 'submit' | 'reset'
@@ -97,6 +112,7 @@ export const BUTTON_METRICS = {
     variant = 'secondary',
     accent = 'cyan',
     size = 'md',
+    ratios,
     disabled = false,
     pending = false,
     type = 'button',
@@ -145,7 +161,8 @@ export const BUTTON_METRICS = {
     rose: 'border border-rose-500/40 bg-rose-500/10 text-rose-200 hover:border-rose-400 hover:text-rose-100 focus:border-rose-400 focus:text-rose-100 focus-visible:border-transparent',
   }
 
-  const metrics = $derived({ ...dimensionMetrics(size, BUTTON_METRICS) })
+  const resolvedMetrics = $derived(resolveButtonMetrics(ratios))
+  const metrics = $derived(dimensionMetrics(size, resolvedMetrics))
   const boxStyle = $derived(sizeVarStyle('btn', metrics))
 
   const disabledState = $derived(disabled || pending)

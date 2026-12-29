@@ -1,3 +1,29 @@
+<script module lang="ts">
+  // Every metric is a fixed ratio of the size dimension, calibrated so the
+  // default `md` reproduces the pill's metrics: a 12px label, 8/2 padding, a
+  // 4px label→remove gap, and the remove cross's size-derived slot. The line
+  // box follows the label font (4/3 leading) and the remove slot follows the
+  // font at 75%, so resizing the label carries the pill's text row and cross.
+  export const CHIP_RATIOS = {
+    font: 0.75,
+    padX: 0.5,
+    padY: 0.125,
+    gap: 0.25,
+  }
+  export type ChipRatios = typeof CHIP_RATIOS
+  export type ChipRatioOverrides = Partial<ChipRatios>
+  const CHIP_LEADING = 4 / 3
+  const CHIP_REMOVE_SHARE = 0.75
+  export function resolveChipRatios(ratios?: ChipRatioOverrides) {
+    const base = { ...CHIP_RATIOS, ...ratios }
+    return {
+      ...base,
+      line: base.font * CHIP_LEADING,
+      icon: base.font * CHIP_REMOVE_SHARE,
+    }
+  }
+</script>
+
 <script lang="ts">
   import Tooltip from './Tooltip.svelte'
   import CloseIcon from '#lib/icons/CloseIcon.svelte'
@@ -17,6 +43,8 @@
     variant?: ChipColor
     appearance?: ChipAppearance
     size?: SizeInput
+    // Partial override of the pill's size ratios; omitted keys keep defaults.
+    ratios?: ChipRatioOverrides
     style?: string
     removeLabel?: string
     removeButtonClass?: string
@@ -42,6 +70,7 @@
     variant = 'cyan',
     appearance = 'soft',
     size = 'md',
+    ratios,
     style = '',
     removeLabel,
     removeButtonClass = '',
@@ -61,45 +90,31 @@
   // cross, so the pill never offers an action that does nothing.
   const showRemove = $derived(removable && Boolean(onRemove))
 
-  // Every metric is a fixed ratio of the size dimension, calibrated so the
-  // default `md` reproduces the pill's current metrics: a 12px label, 8/2
-  // padding, a 4px label→remove gap, and the 7.3px remove cross. Chip owns the
-  // size-scaled spacing; the variant (or a caller `chipClass`) supplies color
-  // and shape (radius) only. The remove cross's icon size is 0.5625 of the size
-  // dimension (9px at `md`), and `resolveIconPx` renders the cross at 0.8125 of
-  // that (7.3px), because a glyph fills its box and the shared icon ratio trims
-  // the artwork inside it.
-  const CHIP_RATIOS = {
-    font: 0.75,
-    line: 1,
-    padX: 0.5,
-    padY: 0.125,
-    gap: 0.25,
-    icon: 0.75 * 0.75,
-  }
-
-  const metrics = $derived(dimensionMetrics(size, CHIP_RATIOS))
+  const resolvedRatios = $derived(resolveChipRatios(ratios))
+  const metrics = $derived(dimensionMetrics(size, resolvedRatios))
   const chipStyle = $derived(sizeVarStyle('chip', metrics))
-
   // A caller class wins, keeping the pre-variant call sites byte-identical.
   const resolvedChipClass = $derived(chipClass ?? chipVariantClass(variant, appearance))
+
 </script>
 
 <span class={tooltip ? 'group relative inline-flex' : 'inline-flex'} style={chipStyle}>
   {#if onclick}
     <button
       type="button"
+      data-chip
       aria-pressed={active}
       {onclick}
       {disabled}
-      class={`inline-flex w-fit cursor-pointer items-center gap-[var(--chip-gap)] rounded-full px-[var(--chip-pad-x)] py-[var(--chip-pad-y)] text-[length:var(--chip-font)] leading-[var(--chip-line)] transition disabled:cursor-not-allowed ${resolvedChipClass} ${active ? 'border-2 font-semibold opacity-100' : 'm-px border opacity-70 hover:opacity-100'}`}>
+      {style}
+      class={`inline-flex w-fit cursor-pointer items-center gap-[var(--chip-gap)] rounded-full px-[var(--chip-pad-x)] py-[var(--chip-pad-y)] text-[length:var(--chip-font)] leading-[var(--chip-line)] transition motion-reduce:transition-none disabled:cursor-not-allowed ${resolvedChipClass} ${active ? 'border-2 font-semibold opacity-100' : 'm-px border opacity-70 hover:opacity-100'}`}>
       <span class="grid">
         <span class="col-start-1 row-start-1 {active ? 'font-semibold' : ''}">{label}</span>
         <span class="invisible col-start-1 row-start-1 font-semibold" aria-hidden="true">{label}</span>
       </span>
     </button>
   {:else}
-    <span {style} class={`${resolvedChipClass} inline-flex items-center gap-[var(--chip-gap)] px-[var(--chip-pad-x)] py-[var(--chip-pad-y)] text-[length:var(--chip-font)] leading-[var(--chip-line)]`}>
+    <span data-chip {style} class={`${resolvedChipClass} inline-flex items-center gap-[var(--chip-gap)] px-[var(--chip-pad-x)] py-[var(--chip-pad-y)] text-[length:var(--chip-font)] leading-[var(--chip-line)]`}>
       {label}
       {#if showRemove}
         <!-- A remove cross does not take pointer focus: inside a tag field it

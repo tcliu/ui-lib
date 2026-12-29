@@ -20,6 +20,7 @@
     editable = true,
     docType = 'text',
     size = 'md',
+    ratios,
     containerClass = CODE_EDITOR_CONTAINER_CLASS,
     editorClass = CODE_EDITOR_CLASS,
     editorAriaLabel,
@@ -34,7 +35,7 @@
   const resolvedAriaLabel = $derived(editorAriaLabel ?? i18n.t('editor.content'))
   // The loading placeholder carries the editor's own text scale, so the surface
   // never jumps when the real editor mounts.
-  const loadingFontPx = $derived(editorMetrics(size).font)
+  const loadingFontPx = $derived(editorMetrics(size, ratios).font)
 
   // Lazy CodeEditor module: typed from the real component so the lazy boundary
   // stays cast-free.
@@ -100,6 +101,7 @@
     {editable}
     {docType}
     {size}
+    {ratios}
     {containerClass}
     {editorClass}
     editorAriaLabel={resolvedAriaLabel}
@@ -110,7 +112,7 @@
     {onAutoFocused}
     onContentChange={handleContentChange}></EditorComponent>
 {:else}
-  <div class={containerClass} style={`--editor-frame-radius:${editorMetrics(size).frameRadius}px`}>
+  <div class={containerClass} style={`--editor-frame-radius:${editorMetrics(size, ratios).frameRadius}px`}>
     <div
       role="status"
       class={`${editorClass} flex min-h-[12rem] items-center justify-center text-slate-400`}

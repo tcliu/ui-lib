@@ -1,16 +1,26 @@
 <script module lang="ts">
   import { TEXT_INPUT_RATIOS } from './text-input-metrics'
 
-  // The field's ratios plus the leading search icon's own metrics, so one
-  // partial object tunes the whole control. The text gutter derives from them.
+  // The field's ratios plus the leading search icon's own metric, so one
+  // partial object tunes the whole control. The icon slot drives its leading
+  // inset (2/3 of the slot) and trailing gap (1/3 of the slot), and the text
+  // gutter derives from all three, so retuning the glyph carries its placement.
   export const SEARCH_INPUT_RATIOS = {
     ...TEXT_INPUT_RATIOS,
-    iconLeft: 0.6,
     icon: 0.9,
-    iconGap: 0.3,
   }
   export type SearchInputRatios = typeof SEARCH_INPUT_RATIOS
   export type SearchInputRatioOverrides = Partial<SearchInputRatios>
+  const SEARCH_ICON_INSET_SHARE = 2 / 3
+  const SEARCH_ICON_GAP_SHARE = 1 / 3
+  export function resolveSearchInputRatios(ratios?: SearchInputRatioOverrides) {
+    const base = { ...SEARCH_INPUT_RATIOS, ...ratios }
+    return {
+      ...base,
+      iconLeft: base.icon * SEARCH_ICON_INSET_SHARE,
+      iconGap: base.icon * SEARCH_ICON_GAP_SHARE,
+    }
+  }
 </script>
 
 <script lang="ts">
@@ -78,10 +88,10 @@
     onblur,
   }: Props = $props()
 
-  const resolvedRatios = $derived({ ...SEARCH_INPUT_RATIOS, ...ratios })
-  // The icon's leading inset and slot are fixed ratios of the size dimension;
-  // the text gutter is derived from them plus a fixed gap, so tuning the glyph
-  // carries the text with it instead of letting the label slide under the icon.
+  const resolvedRatios = $derived(resolveSearchInputRatios(ratios))
+  // The icon's left inset and trailing gap derive from its slot share, and the
+  // text gutter sums all three, so tuning the glyph carries the text with it
+  // instead of letting the label slide under the icon.
   const metrics = $derived(
     dimensionMetrics(size, {
       iconLeft: resolvedRatios.iconLeft,

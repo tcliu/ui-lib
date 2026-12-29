@@ -1,3 +1,16 @@
+<script module lang="ts">
+  // The line box follows the hint font at 4/3 leading, so a font retune
+  // carries the box height.
+  export const TOOLTIP_RATIOS = { font: 0.75, padX: 0.5, padY: 0.25, radius: 0.25 }
+  export type TooltipRatios = typeof TOOLTIP_RATIOS
+  export type TooltipRatioOverrides = Partial<TooltipRatios>
+  const TOOLTIP_LEADING = 4 / 3
+  export function resolveTooltipRatios(ratios?: TooltipRatioOverrides) {
+    const base = { ...TOOLTIP_RATIOS, ...ratios }
+    return { ...base, line: base.font * TOOLTIP_LEADING }
+  }
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { SizeInput } from '#lib/size-scale.js'
@@ -12,6 +25,8 @@
     // the default `md` reproduces the original `text-xs` box: 12px font with
     // its 16px line, `px-2 py-1` (8/4px) padding, and the `rounded` 4px radius.
     size?: SizeInput
+    // Partial override of the hint box's size ratios; omitted keys keep defaults.
+    ratios?: TooltipRatioOverrides
   }
 
   let {
@@ -20,10 +35,11 @@
     className: extraClass = '',
     trigger: triggerProp = null,
     size = 'md',
+    ratios,
   }: Props = $props()
 
-  const TOOLTIP_RATIOS = { font: 0.75, line: 1, padX: 0.5, padY: 0.25, radius: 0.25 }
-  const tipMetrics = $derived(dimensionMetrics(size, TOOLTIP_RATIOS))
+  const resolvedRatios = $derived(resolveTooltipRatios(ratios))
+  const tipMetrics = $derived(dimensionMetrics(size, resolvedRatios))
   const tipStyle = $derived(sizeVarStyle('tip', tipMetrics))
 
 

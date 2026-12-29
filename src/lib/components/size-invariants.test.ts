@@ -10,9 +10,11 @@ import DateInput from './DateInput.svelte'
 import FormField from './FormField.svelte'
 import MenuSizeHarness from './menu-size.harness.svelte'
 import NumberInput from './NumberInput.svelte'
+import NumberRange from './NumberRange.svelte'
 import PasswordInput from './PasswordInput.svelte'
 import SearchInput from './SearchInput.svelte'
 import SelectDropdown from './SelectDropdown.svelte'
+import Slider from './Slider.svelte'
 import TextInput from './TextInput.svelte'
 import TabsHarness from './tabs-size.harness.svelte'
 import { dimensionMetrics, resolveSize } from './size-metrics'
@@ -147,6 +149,7 @@ const CASES: ComponentCase[] = [
       'sel-min-w',
       'sel-option-gap',
       'sel-option-radius',
+      'sel-panel-gap',
       'sel-panel-pad',
       'sel-panel-radius',
     ],
@@ -168,9 +171,38 @@ const CASES: ComponentCase[] = [
       'num-gap',
       'num-radius',
       'num-slider-gap',
-      'num-slider-height',
     ],
     render: size => renderStyle(NumberInput, { value: '5', ariaLabel: 'x', size }),
+  },
+  {
+    name: 'Slider',
+    keys: ['slider-track-area', 'slider-track-height', 'slider-thumb'],
+    render: size => renderStyle(Slider, { min: 0, max: 100, values: [50], ariaLabel: 'x', size }),
+  },
+  {
+    name: 'NumberRange',
+    keys: [
+      'range-gap',
+      'range-clear-gap',
+      'range-slider-gap',
+      'range-width',
+      'input-font',
+      'input-line',
+      'input-radius',
+      'input-pad-x',
+      'input-pad-y',
+      'input-width',
+      'num-icon',
+      'num-pad-right',
+      'num-width',
+      'num-gap',
+      'num-radius',
+      'num-slider-gap',
+    ],
+    // Slider child metrics have their own case; skip the child here so the
+    // composite reports its root and field metrics only.
+    render: size =>
+      renderStyle(NumberRange, { ariaLabel: 'x', size, slider: false, from: 20, to: 80 }),
   },
   {
     name: 'PasswordInput',
@@ -208,11 +240,13 @@ const CASES: ComponentCase[] = [
       'table-select-col',
       'table-min-col',
       'table-shell-gap',
+      'table-pager-gap',
       'table-toolbar-min-h',
       'table-toolbar-gap',
       'table-filter-gap',
       'table-empty-pad-y',
       'table-header-gap',
+      'table-header-control-gap',
       'table-header-pad-x',
       'table-sort-gap',
       'table-sort-radius',
@@ -223,7 +257,7 @@ const CASES: ComponentCase[] = [
   {
     name: 'Chip',
     keys: ['chip-font', 'chip-line', 'chip-pad-x', 'chip-pad-y', 'chip-gap', 'chip-icon'],
-    render: size => renderStyle(Chip, { label: 'tag', chipClass: 'rounded-full', size }),
+    render: size => renderStyle(Chip, { label: 'tag', chipClass: 'rounded-full border', size }),
   },
   {
     name: 'FormField',
@@ -232,7 +266,21 @@ const CASES: ComponentCase[] = [
   },
   {
     name: 'Tabs',
-    keys: ['tabs-font', 'tabs-pad-x', 'tabs-pad-y', 'tabs-radius', 'tabs-underline-radius', 'tabs-nav-pad', 'tabs-nav-radius', 'tabs-stack-gap', 'tabs-icon', 'tabs-icon-slot', 'tabs-icon-gap', 'tabs-nav-gap'],
+    keys: [
+      'tabs-font',
+      'tabs-pad-x',
+      'tabs-pad-y',
+      'tabs-radius',
+      'tabs-underline-radius',
+      'tabs-nav-pad',
+      'tabs-nav-radius',
+      'tabs-header-margin',
+      'tabs-stack-gap',
+      'tabs-icon',
+      'tabs-icon-slot',
+      'tabs-icon-gap',
+      'tabs-nav-gap',
+    ],
     render: size => renderStyle(TabsHarness, { size }),
   },
   {
@@ -260,9 +308,11 @@ const CASES: ComponentCase[] = [
       'pick-pad-x',
       'pick-pad-y',
       'pick-gap',
+      'pick-slider-gap',
       'pick-icon-gap',
       'pick-icon',
       'pick-panel-width',
+      'pick-panel-gap',
       'pick-panel-radius',
       'pick-panel-pad',
       'pick-block-gap',
@@ -298,7 +348,13 @@ const CASES: ComponentCase[] = [
     render: size =>
       renderStyle(BarChart, {
         columns: [
-          { label: 'A', segments: [{ value: 4, label: 'x' }, { value: 2, label: 'y' }] },
+          {
+            label: 'A',
+            segments: [
+              { value: 4, label: 'x' },
+              { value: 2, label: 'y' },
+            ],
+          },
           { label: 'B', segments: [{ value: 6, label: 'x' }] },
         ],
         size,

@@ -56,7 +56,7 @@ const CASES: {
     name: 'Checkbox',
     selector: 'label',
     mount: size => render(Checkbox, { checked: false, size }),
-    vars: { 'cbx-gap': 0.75, 'cbx-box': 1.25, 'cbx-font': 0.875, 'cbx-icon': 0.875, 'cbx-radius': 0.375 },
+    vars: { 'cbx-gap': 0.5625, 'cbx-box': 1.25, 'cbx-font': 0.875, 'cbx-icon': 0.875, 'cbx-radius': 0.375 },
   },
   {
     name: 'Toast',
@@ -76,12 +76,13 @@ const CASES: {
     selector: 'div[style*="--tag-font"]',
     mount: size => render(TagInput, { value: [], size }),
     vars: {
-      'tag-radius': 0.5,
+      'tag-radius': 0.375,
       'tag-option-gap': 0.5,
       'tag-option-radius': 0.375,
       'tag-remove-pad': 0.125,
       'tag-dot': 0.5,
       'tag-panel-pad': 0.25,
+      'tag-panel-gap': 0.15,
     },
   },
   {
@@ -107,6 +108,7 @@ const CASES: {
       'colchooser-min-w': 9,
       'colchooser-panel-radius': 0.5,
       'colchooser-panel-pad': 0.25,
+      'colchooser-panel-gap': 0.15,
       'colchooser-row-radius': 0.25,
       'colchooser-row-pad-x': 0.375,
       'colchooser-row-pad-y': 0.125,

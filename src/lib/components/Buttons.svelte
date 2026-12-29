@@ -1,3 +1,11 @@
+<script module lang="ts">
+  // The gap is the row's only metric: a fixed ratio of the size dimension, so
+  // `md` lands on the `gap-2` step (8px) and every step scales from there.
+  export const BUTTONS_RATIOS = { gap: 0.5 }
+  export type ButtonsRatios = typeof BUTTONS_RATIOS
+  export type ButtonsRatioOverrides = Partial<ButtonsRatios>
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { SizeInput } from '#lib/size-scale.js'
@@ -12,6 +20,8 @@
     // The row's scale: the gap between the buttons rides the shared size axis.
     // The buttons keep the size the caller gives them.
     size?: SizeInput
+    // Partial override of the row's gap ratio; omitted keys keep defaults.
+    ratios?: ButtonsRatioOverrides
     className?: string
     children?: Snippet
   }
@@ -22,13 +32,10 @@
     right: 'justify-end',
   }
 
-  let { align = 'left', size = 'md', className, children }: Props = $props()
+  let { align = 'left', size = 'md', ratios, className, children }: Props = $props()
 
-  // The gap is the row's only metric: a fixed ratio of the size dimension, so
-  // `md` lands on the `gap-2` step (8px) and every step scales from there.
-  const BUTTONS_RATIOS = { gap: 0.5 }
-
-  const metrics = $derived(dimensionMetrics(size, BUTTONS_RATIOS))
+  const resolvedRatios = $derived({ ...BUTTONS_RATIOS, ...ratios })
+  const metrics = $derived(dimensionMetrics(size, resolvedRatios))
   const rowStyle = $derived(sizeVarStyle('buttons', metrics))
 
   // `w-full` gives `justify-*` free space to work with: without it the row

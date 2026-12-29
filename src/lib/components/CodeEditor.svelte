@@ -8,7 +8,7 @@
   import { EditorSelection, EditorState, Compartment, type Extension } from '@codemirror/state'
   import { EditorView, drawSelection, keymap, lineNumbers } from '@codemirror/view'
   import type { SizeInput } from '#lib/size-scale.js'
-  import { editorMetrics } from './code-editor-styles'
+  import { EDITOR_RATIOS, editorMetrics, type EditorRatioOverrides } from './code-editor-styles'
   import { maxContentLengthFilter } from './code-editor-max-content'
   import {
     colorThemeExtensions,
@@ -32,6 +32,8 @@
     // compartment, never the view, so the caret, scroll position, and selection
     // survive it.
     size?: SizeInput
+    // Partial override of the editor's text and frame ratios.
+    ratios?: EditorRatioOverrides
     containerClass?: string
     editorClass?: string
     editorAriaLabel?: string
@@ -51,6 +53,7 @@
     selectionEnabled = true,
     theme = 'dark',
     size = 'md',
+    ratios,
     containerClass = CODE_EDITOR_CONTAINER_CLASS,
     editorClass = CODE_EDITOR_CLASS,
     editorAriaLabel = 'Content',
@@ -63,12 +66,14 @@
     onSelectionChange,
   }: Props = $props()
 
+  const resolvedRatios = $derived({ ...EDITOR_RATIOS, ...ratios })
   let editorContainerRef = $state<HTMLDivElement | null>(null)
   let editorView = $state<EditorView | null>(null)
   let lastEditable = false
   let lastSelectionEnabled = true
   let lastTheme = 'dark'
   let lastSize: SizeInput = 'md'
+  let lastRatiosKey = ''
   const editableCompartment = new Compartment()
   const colorThemeCompartment = new Compartment()
   const playbackHighlightCompartment = new Compartment()
@@ -77,7 +82,7 @@
 
   function createEditorExtensions(languageExtensions: Extension[] = []): Extension[] {
     return [
-      colorThemeCompartment.of(colorThemeExtensions(theme, editorMetrics(size))),
+      colorThemeCompartment.of(colorThemeExtensions(theme, editorMetrics(size, resolvedRatios))),
       editableCompartment.of(EditorView.editable.of(editable)),
       selectionGuardCompartment.of(selectionGuardExtension(selectionEnabled)),
       selectionAttrCompartment.of(selectionAttrExtension(selectionEnabled)),
@@ -216,13 +221,17 @@
   })
 
   $effect(() => {
+    const ratiosKey = JSON.stringify(resolvedRatios)
     void theme
     void size
-    if (!editorView || (theme === lastTheme && size === lastSize)) return
+    if (!editorView || (theme === lastTheme && size === lastSize && ratiosKey === lastRatiosKey)) return
     lastTheme = theme
     lastSize = size
+    lastRatiosKey = ratiosKey
     editorView.dispatch({
-      effects: colorThemeCompartment.reconfigure(colorThemeExtensions(theme, editorMetrics(size))),
+      effects: colorThemeCompartment.reconfigure(
+        colorThemeExtensions(theme, editorMetrics(size, resolvedRatios)),
+      ),
     })
   })
 
@@ -305,6 +314,6 @@
   })
 </script>
 
-<div class={containerClass} style={`--editor-frame-radius:${editorMetrics(size).frameRadius}px`}>
+<div class={containerClass} style={`--editor-frame-radius:${editorMetrics(size, resolvedRatios).frameRadius}px`}>
   <div bind:this={editorContainerRef} role="textbox" aria-label={editorAriaLabel} class={editorClass}></div>
 </div>

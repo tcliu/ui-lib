@@ -1,3 +1,39 @@
+<script module lang="ts">
+  // Every metric is a fixed ratio of the size dimension, calibrated so the
+  // default `md` reproduces the ported chart: a 140px plot, a 56px max column
+  // (4px min, 4px gap), a 10px axis label, a 12px legend and its 9px swatch,
+  // and a 4px bar corner. Each line box follows its font at the chart's
+  // leading (axis 1.2, legend 4/3), so retuning a font carries its line.
+  export const BAR_CHART_RATIOS = {
+    plotHeight: 8.75,
+    colMax: 3.5,
+    colMin: 0.25,
+    colGap: 0.25,
+    axisFont: 0.625,
+    axisGap: 0.25,
+    legendFont: 0.75,
+    legendGapX: 0.875,
+    legendGapY: 0.25,
+    legendGapTop: 0.625,
+    swatch: 0.5625,
+    swatchRadius: 0.125,
+    swatchGap: 0.3125,
+    barRadius: 0.25,
+  }
+  export type BarChartRatios = typeof BAR_CHART_RATIOS
+  export type BarChartRatioOverrides = Partial<BarChartRatios>
+  const AXIS_LEADING = 1.2
+  const LEGEND_LEADING = 4 / 3
+  export function resolveBarChartRatios(ratios?: BarChartRatioOverrides) {
+    const base = { ...BAR_CHART_RATIOS, ...ratios }
+    return {
+      ...base,
+      axisLine: base.axisFont * AXIS_LEADING,
+      legendLine: base.legendFont * LEGEND_LEADING,
+    }
+  }
+</script>
+
 <script lang="ts">
   import type { SizeInput } from '#lib/size-scale.js'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
@@ -29,6 +65,8 @@
     // Accessible name; falls back to the shared `chart.label` key.
     ariaLabel?: string
     size?: SizeInput
+    // Partial override of the chart's size ratios; omitted keys keep defaults.
+    ratios?: BarChartRatioOverrides
     // Plot-box footprint override; a number is px, a string is used verbatim
     // (e.g. `12rem`). Every other metric still scales with `size`.
     height?: number | string
@@ -43,6 +81,7 @@
     columns,
     ariaLabel,
     size = 'md',
+    ratios,
     height,
     format = String,
     legend = true,
@@ -54,30 +93,8 @@
   // Derived (not read inline) so a locale switch re-resolves the label.
   const resolvedAriaLabel = $derived(ariaLabel ?? i18n.t('chart.label'))
 
-  // Every metric is a fixed ratio of the size dimension, calibrated so the
-  // default `md` reproduces the ported chart: a 140px plot, a 56px max column
-  // (4px min, 4px gap), a 10px axis label, a 12px legend and its 9px swatch,
-  // and a 4px bar corner.
-  const CHART_RATIOS = {
-    plotHeight: 8.75,
-    colMax: 3.5,
-    colMin: 0.25,
-    colGap: 0.25,
-    axisFont: 0.625,
-    axisLine: 0.75,
-    axisGap: 0.25,
-    legendFont: 0.75,
-    legendLine: 1,
-    legendGapX: 0.875,
-    legendGapY: 0.25,
-    legendGapTop: 0.625,
-    swatch: 0.5625,
-    swatchRadius: 0.125,
-    swatchGap: 0.3125,
-    barRadius: 0.25,
-  }
-
-  const metrics = $derived(dimensionMetrics(size, CHART_RATIOS))
+  const resolvedRatios = $derived(resolveBarChartRatios(ratios))
+  const metrics = $derived(dimensionMetrics(size, resolvedRatios))
 
   // The footprint override is its own concern (like a dialog's height variant),
   // so it replaces only the size-derived plot height; the metrics keep scaling.

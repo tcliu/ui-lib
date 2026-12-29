@@ -1,3 +1,11 @@
+<script module lang="ts">
+  // The copy affordance's own spacing rides the size axis with its button: the
+  // 4px text→button gap and the 6px top-right offset at `md`.
+  export const COPYABLE_RATIOS = { gap: 0.25, offset: 0.375 }
+  export type CopyableRatios = typeof COPYABLE_RATIOS
+  export type CopyableRatioOverrides = Partial<CopyableRatios>
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import CopyButton from './CopyButton.svelte'
@@ -14,6 +22,8 @@
     copyPosition?: 'inline' | 'top-right'
     children?: Snippet
     size?: SizeInput
+    // Partial override of the copy affordance's spacing ratios.
+    ratios?: CopyableRatioOverrides
   }
 
   let {
@@ -26,12 +36,11 @@
     copyPosition = 'inline',
     children,
     size = 'md',
+    ratios,
   }: Props = $props()
 
-  // The copy affordance's own spacing rides the size axis with its button: the
-  // 4px text→button gap and the 6px top-right offset at `md`.
-  const COPYABLE_RATIOS = { gap: 0.25, offset: 0.375 }
-  const copyableMetrics = $derived(dimensionMetrics(size, COPYABLE_RATIOS))
+  const resolvedRatios = $derived({ ...COPYABLE_RATIOS, ...ratios })
+  const copyableMetrics = $derived(dimensionMetrics(size, resolvedRatios))
   const copyableStyle = $derived(sizeVarStyle('copyable', copyableMetrics))
 
   // hide copy button when there's nothing to copy (empty or whitespace)

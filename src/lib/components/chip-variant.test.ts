@@ -61,4 +61,23 @@ describe('Chip named variants', () => {
     expect(chipClass()).not.toContain('rounded-full')
     expect(chipClass()).not.toContain('text-violet-200')
   })
+
+  it('applies the caller style to the toggle pill like the static pill', () => {
+    instance = mount(Chip, {
+      target,
+      props: { label: 'tag', onclick: () => {}, style: 'color: rgb(1, 2, 3)' },
+    })
+    flushSync()
+    expect(target.querySelector('button')?.getAttribute('style') ?? '').toContain(
+      'color: rgb(1, 2, 3)',
+    )
+  })
+
+  it('disables the toggle transition under reduced motion', () => {
+    instance = mount(Chip, { target, props: { label: 'tag', onclick: () => {} } })
+    flushSync()
+    const classes = target.querySelector('button')?.className.split(/\s+/) ?? []
+    expect(classes).toContain('transition')
+    expect(classes).toContain('motion-reduce:transition-none')
+  })
 })

@@ -1,3 +1,12 @@
+<script module lang="ts">
+  // Fixed ratios of the size dimension, calibrated so `md` reproduces the
+  // original field: a 14px label, a 6px stack gap, an 8px inline gap, and the
+  // 96px inline label column.
+  export const FORM_FIELD_RATIOS = { font: 0.875, gap: 0.375, inlineGap: 0.5, inlineCol: 6 }
+  export type FormFieldRatios = typeof FORM_FIELD_RATIOS
+  export type FormFieldRatioOverrides = Partial<FormFieldRatios>
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { SizeInput } from '#lib/size-scale.js'
@@ -14,17 +23,23 @@
      */
     layout?: 'stacked' | 'inline'
     size?: SizeInput
+    // Partial override of the field's label and gap ratios.
+    ratios?: FormFieldRatioOverrides
     children?: Snippet
   }
 
-  let { label, htmlFor, className = '', layout = 'stacked', size = 'md', children }: Props = $props()
+  let {
+    label,
+    htmlFor,
+    className = '',
+    layout = 'stacked',
+    size = 'md',
+    ratios,
+    children,
+  }: Props = $props()
 
-  // Fixed ratios of the size dimension, calibrated so `md` reproduces the
-  // original field: a 14px label, a 6px stack gap, an 8px inline gap, and the
-  // 96px inline label column.
-  const FORM_FIELD_RATIOS = { font: 0.875, gap: 0.375, inlineGap: 0.5, inlineCol: 6 }
-
-  const metrics = $derived(dimensionMetrics(size, FORM_FIELD_RATIOS))
+  const resolvedRatios = $derived({ ...FORM_FIELD_RATIOS, ...ratios })
+  const metrics = $derived(dimensionMetrics(size, resolvedRatios))
   const fieldStyle = $derived(sizeVarStyle('ff', metrics))
 
   const wrapperClass = $derived(

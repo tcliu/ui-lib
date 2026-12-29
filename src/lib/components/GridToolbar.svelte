@@ -1,3 +1,11 @@
+<script module lang="ts">
+  // The toolbar's own layout rides the same axis as its buttons: the 12px
+  // outer gap, the 4px button-group gap, and the 12px selection count at `md`.
+  export const TOOLBAR_RATIOS = { outerGap: 0.75, groupGap: 0.25, countFont: 0.75 }
+  export type GridToolbarRatios = typeof TOOLBAR_RATIOS
+  export type GridToolbarRatioOverrides = Partial<GridToolbarRatios>
+</script>
+
 <script lang="ts">
   import Button from './Button.svelte'
   import type { SizeInput } from '#lib/size-scale.js'
@@ -14,6 +22,8 @@
 
   interface Props {
     size?: SizeInput
+    // Partial override of the toolbar's layout ratios; omitted keys keep defaults.
+    ratios?: GridToolbarRatioOverrides
     model: ReturnType<typeof createGridModel>
     sel: ReturnType<typeof createGridSelection>
     showHeaders: boolean
@@ -29,6 +39,7 @@
 
   let {
     size = 'md',
+    ratios,
     model,
     sel,
     showHeaders,
@@ -42,10 +53,8 @@
     onRedo,
   }: Props = $props()
 
-  // The toolbar's own layout rides the same axis as its buttons: the 12px
-  // outer gap, the 4px button-group gap, and the 12px selection count at `md`.
-  const TOOLBAR_RATIOS = { outerGap: 0.75, groupGap: 0.25, countFont: 0.75 }
-  const toolbarMetrics = $derived(dimensionMetrics(size, TOOLBAR_RATIOS))
+  const resolvedRatios = $derived({ ...TOOLBAR_RATIOS, ...ratios })
+  const toolbarMetrics = $derived(dimensionMetrics(size, resolvedRatios))
   const toolbarStyle = $derived(sizeVarStyle('gtb', toolbarMetrics))
 
   function mutationDisabled(disabled = false): boolean {

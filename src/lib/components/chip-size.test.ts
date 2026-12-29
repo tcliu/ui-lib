@@ -62,4 +62,16 @@ describe('Chip dimension ratios', () => {
     expect(num(styleOf(), 'font')).toBeCloseTo(12)
     expect(styleOf()).not.toContain('undefined')
   })
+
+  it('keeps chip chrome metrics free of border parsing', () => {
+    instance = mount(Chip, {
+      target,
+      props: { label: 'tag', chipClass: 'rounded-full border-2', size: 'md', removable: true, onRemove: () => {} },
+    })
+    flushSync()
+    const style = styleOf()
+    expect(num(style, 'font')).toBeCloseTo(12)
+    expect(num(style, 'pad-y')).toBeCloseTo(2)
+    expect(style).not.toContain('--chip-border-y')
+  })
 })

@@ -60,17 +60,18 @@ describe('SearchInput dimension ratios', () => {
         size: 16,
         clearable: true,
         // `padX` is a field ratio the composite must forward to its inner
-        // `TextInput`; the icon keys size the leading glyph and its gutter.
-        ratios: { font: 0.5, padX: 0.75, iconLeft: 0.5, icon: 0.5, iconGap: 0.5, clearButton: 0.5 },
+        // `TextInput`; `icon` sizes the leading glyph and derives its inset
+        // and gap shares.
+        ratios: { font: 0.5, padX: 0.75, icon: 0.5, clearButton: 0.5 },
       },
     })
     flushSync()
     const style = styleOf()
     expect(num(style, 'input-font')).toBeCloseTo(8)
     expect(num(style, 'input-pad-x')).toBeCloseTo(12)
-    expect(num(style, 'search-icon-left')).toBeCloseTo(8)
-    // The gutter derives from inset + glyph + gap.
-    expect(num(style, 'search-pad-left')).toBeCloseTo(24)
+    expect(num(style, 'search-icon-left')).toBeCloseTo((16 * 0.5 * 2) / 3)
+    // The gutter derives from inset + glyph + gap (twice the glyph slot).
+    expect(num(style, 'search-pad-left')).toBeCloseTo(16)
     expect(Number(target.querySelector('svg')?.getAttribute('width'))).toBeCloseTo(8 * ICON_RATIO)
     // The clear keys are part of this composite's set, so they reach the field.
     const clearStyle = Array.from(target.querySelectorAll('[style]'))

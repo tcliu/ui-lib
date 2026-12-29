@@ -80,10 +80,10 @@ describe('Button dimension ratios', () => {
     expect(BUTTON_RATIOS.font).toBe(INPUT_RATIOS.font)
     expect(BUTTON_RATIOS.radius).toBe(INPUT_RATIOS.radius)
     expect(BUTTON_RATIOS.padY).toBe(INPUT_RATIOS.padY)
-    expect(BUTTON_RATIOS.line).toBe(INPUT_RATIOS.line)
+    expect(BUTTON_METRICS.line).toBe(INPUT_RATIOS.line)
     // Both boxes carry the same 1px border, so equal line + padding is equal
     // height beside a TextInput at every size.
-    expect(BUTTON_RATIOS.line + 2 * BUTTON_RATIOS.padY).toBeCloseTo(INPUT_RATIOS.line + 2 * INPUT_RATIOS.padY)
+    expect(BUTTON_METRICS.line + 2 * BUTTON_RATIOS.padY).toBeCloseTo(INPUT_RATIOS.line + 2 * INPUT_RATIOS.padY)
   })
 
   it('keeps a filled variant on the field frame height and ghost outside it', async () => {

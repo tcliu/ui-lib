@@ -1,7 +1,33 @@
+<script module lang="ts">
+  import { ICON_RATIO } from '#lib/size-scale.js'
+
+  // Fixed ratios of the size dimension, calibrated so `md` reproduces the
+  // original tab bar: a 14px label, 12/8 tab padding, an 8px tab radius, and
+  // the nav's 4px padding and 12px radius.
+  export const TABS_RATIOS = {
+    font: 0.875,
+    padX: 0.75,
+    padY: 0.5,
+    radius: 0.5,
+    underlineRadius: 0.375,
+    navPad: 0.25,
+    navRadius: 0.75,
+    // The underline header row's bottom margin: 8px at md (mb-2).
+    headerMargin: 0.5,
+    stackGap: 0.75,
+    iconSlot: 1,
+    icon: ICON_RATIO,
+    iconGap: 0.46875,
+    navGap: 0,
+  }
+  export type TabsRatios = typeof TABS_RATIOS
+  export type TabsRatioOverrides = Partial<TabsRatios>
+</script>
+
 <script lang="ts" generics="TState">
   import type { Snippet } from 'svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
-  import { ICON_RATIO, type SizeInput } from '#lib/size-scale.js'
+  import type { SizeInput } from '#lib/size-scale.js'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
 
   const i18n = getI18nContext()
@@ -56,6 +82,8 @@
     // plus its slash-delimited subpaths with `prefix`.
     matchPath?: 'exact' | 'prefix'
     size?: SizeInput
+    // Partial override of the tab bar's size ratios; omitted keys keep defaults.
+    ratios?: TabsRatioOverrides
     // Render every pane and hide the inactive ones instead of unmounting
     // them, so a pane's live state (an editor, a table's own scroll) survives
     // a switch. Off by default: a pane with no live state should not stay
@@ -79,38 +107,15 @@
     variant = 'underline',
     matchPath = 'exact',
     size = 'md',
+    ratios,
     keepMounted = false,
   }: Props<TState> = $props()
 
-  // Fixed ratios of the size dimension, calibrated so `md` reproduces the
-  // original tab bar: a 14px label, 12/8 tab padding, an 8px tab radius, and the
-  // nav's 4px padding and 12px radius. The underline variant's top-corner radius
-  // is its own ratio (6px at `md`), matching its reference strip.
-  const PAD_X_RATIO = 0.75
-  const TABS_RATIOS = {
-    font: 0.875,
-    padX: PAD_X_RATIO,
-    padY: 0.5,
-    radius: 0.5,
-    underlineRadius: 0.375,
-    navPad: 0.25,
-    navRadius: 0.75,
-    // The stacked column gap is the tab padding's ratio (12px at `md`).
-    stackGap: PAD_X_RATIO,
-    // The icon slot is the size dimension; the glyph inside it renders at
-    // `ICON_RATIO`, so a sized tab keeps the shared slot-to-glyph relation.
-    iconSlot: 1,
-    icon: ICON_RATIO,
-    // 7.5px at `md`.
-    iconGap: 0.46875,
-    // The segmented bar's item gap; the underline strip spaces with `nav-pad`.
-    navGap: 0,
-  }
-  // The segmented pill bar is the compact icon-and-label navigation style:
-  // a 14px label, 10/6 padding, 6px tab radius, 2px nav padding and item gap,
-  // 8px nav radius; its label font, icon, and icon gap follow the underline
-  // variant's shared ratio set.
-  const SEGMENTED_TABS_RATIOS = {
+  const isSegmented = $derived(variant === 'segmented')
+  const isFooter = $derived(variant === 'footer')
+  // Variant presets start from the public base, then apply the caller's partial
+  // override so one object tunes the active bar whatever its variant.
+  const segmentedRatios = $derived({
     ...TABS_RATIOS,
     padX: 0.625,
     padY: 0.375,
@@ -118,22 +123,24 @@
     navPad: 0.125,
     navRadius: 0.5,
     navGap: 0.125,
-  }
-  // The footer bar is the mobile bottom bar: 10px semibold label, 12/6
-  // padding, a 2.3px icon-to-label gap over equal-width columns, and the shared
-  // icon ratio inherited from TABS_RATIOS.
-  const FOOTER_TABS_RATIOS = {
+    ...ratios,
+  })
+  const footerRatios = $derived({
     ...TABS_RATIOS,
     font: 0.625,
     padY: 0.375,
     navPad: 0,
     navRadius: 0,
     iconGap: 0.14375,
-  }
-
-  const isSegmented = $derived(variant === 'segmented')
-  const isFooter = $derived(variant === 'footer')
-  const activeRatios = $derived(isSegmented ? SEGMENTED_TABS_RATIOS : isFooter ? FOOTER_TABS_RATIOS : TABS_RATIOS)
+    ...ratios,
+  })
+  const activeRatios = $derived(
+    isSegmented
+      ? segmentedRatios
+      : isFooter
+        ? footerRatios
+        : { ...TABS_RATIOS, ...ratios },
+  )
   const metrics = $derived(dimensionMetrics(size, activeRatios))
   const tabsStyle = $derived(sizeVarStyle('tabs', metrics))
 
@@ -151,7 +158,7 @@
   const BASELINE_CLASS =
     'bg-[linear-gradient(var(--color-slate-800),var(--color-slate-800))] [background-size:100%_1px] bg-bottom bg-no-repeat bg-clip-content bg-origin-content'
   const headerRowClass = $derived(
-    `${HEADER_ROW_CLASS} ${isUnderline ? `items-end ${BASELINE_CLASS} mb-3` : 'pb-3'} ${className}`,
+    `${HEADER_ROW_CLASS} ${isUnderline ? `items-end ${BASELINE_CLASS} mb-[var(--tabs-header-margin)]` : 'pb-3'} ${className}`,
   )
 
   const SEGMENTED_NAV_CLASS =

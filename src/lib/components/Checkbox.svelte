@@ -1,3 +1,24 @@
+<script module lang="ts">
+  // Every metric is a fixed ratio of the size dimension, so each keeps a
+  // constant metric:dimension ratio across the whole range (calibrated at the
+  // md default). The tile `box` is the semantic knob: the tick (70% of the
+  // box) and the corner (30%) derive from it instead of being separate values
+  // that would go stale when the box is resized.
+  export const CBX_RATIOS = { gap: 0.5625, box: 1.25, font: 0.875 }
+  export type CheckboxRatios = typeof CBX_RATIOS
+  export type CheckboxRatioOverrides = Partial<CheckboxRatios>
+  const CBX_TICK_SHARE = 0.7
+  const CBX_RADIUS_SHARE = 0.3
+  export function resolveCheckboxRatios(ratios?: CheckboxRatioOverrides) {
+    const base = { ...CBX_RATIOS, ...ratios }
+    return {
+      ...base,
+      icon: base.box * CBX_TICK_SHARE,
+      radius: base.box * CBX_RADIUS_SHARE,
+    }
+  }
+</script>
+
 <script lang="ts">
   import CheckIcon from '#lib/icons/CheckIcon.svelte'
   import type { SizeInput } from '#lib/size-scale.js'
@@ -12,6 +33,8 @@
     indeterminate?: boolean
     stopPropagation?: boolean
     size?: SizeInput
+    // Partial override of the checkbox's size ratios; omitted keys keep defaults.
+    ratios?: CheckboxRatioOverrides
     wrapperClass?: string
     inputRef?: HTMLInputElement | null
     onChange?: (checked: boolean) => void
@@ -26,19 +49,14 @@
     indeterminate = false,
     stopPropagation = true,
     size = 'md',
+    ratios,
     wrapperClass = '',
     inputRef = $bindable(null),
     onChange,
   }: Props = $props()
 
-  // Every metric is a fixed ratio of the size dimension, so each keeps a
-  // constant metric:dimension ratio across the whole range (calibrated at the
-  // md default); the box keeps its 1.25× padding while the tick rides a trimmed
-  // share of the slot, so the mark sits light inside it without shrinking the
-  // checkbox.
-  const CBX_RATIOS = { gap: 0.75, box: 1.25, font: 0.875, icon: 0.875, radius: 0.375 }
-
-  const metrics = $derived(dimensionMetrics(size, CBX_RATIOS))
+  const resolvedRatios = $derived(resolveCheckboxRatios(ratios))
+  const metrics = $derived(dimensionMetrics(size, resolvedRatios))
   const boxStyle = $derived(sizeVarStyle('cbx', metrics))
   const iconPx = $derived(metrics.icon)
 

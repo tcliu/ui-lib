@@ -27,7 +27,9 @@ export const EDITOR_RATIOS = {
 }
 
 export type EditorMetrics = { [K in keyof typeof EDITOR_RATIOS]: number }
+export type EditorRatios = typeof EDITOR_RATIOS
+export type EditorRatioOverrides = Partial<EditorRatios>
 
-export function editorMetrics(size: SizeInput): EditorMetrics {
-  return dimensionMetrics(size, EDITOR_RATIOS)
+export function editorMetrics(size: SizeInput, ratios?: EditorRatioOverrides): EditorMetrics {
+  return dimensionMetrics(size, { ...EDITOR_RATIOS, ...ratios })
 }
