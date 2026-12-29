@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { VARIANT_LADDERS } from './icon-variants'
 
 const dir = join(process.cwd(), 'src/lib/icons')
-const files = readdirSync(dir).filter(f => f.endsWith('.svelte'))
+const files = readdirSync(dir).filter(f => f.endsWith('.svelte') && f !== 'IconBase.svelte')
 const carets = ['CaretUpIcon.svelte', 'CaretDownIcon.svelte', 'CaretLeftIcon.svelte', 'CaretRightIcon.svelte']
 const nonSquare = new Set(carets)
 const BOX = 20
@@ -18,6 +18,18 @@ const FILL = 0.97
 const SLACK = 0.6
 
 const read = (f: string) => readFileSync(join(dir, f), 'utf8')
+const iconMarkup = (src: string) => src.match(/<IconBase\b[\s\S]*<\/IconBase>/)![0]
+const openingTag = (src: string) => src.match(/<IconBase\b[\s\S]*?>/)![0]
+
+function staticStrokeWidths(src: string): number[] {
+  const widths: number[] = []
+  for (const m of src.matchAll(/stroke-width="([^"]*)"/g)) widths.push(Number(m[1]))
+  for (const m of src.matchAll(/\bstrokeWidth=(?:"([^"]+)"|\{([^}]+)\})/g)) {
+    const raw = m[1] ?? m[2]
+    if (/^\d+(?:\.\d+)?$/.test(raw)) widths.push(Number(raw))
+  }
+  return widths.filter(Number.isFinite)
+}
 
 // Geometry attributes whose values are painted coordinates: the bake writes
 // them on the icon grid, so each number is an integer or a two-decimal step.
@@ -183,24 +195,31 @@ function pathPoints(d: string): number[][] {
   return points
 }
 
+// A mask stencil defines what shows through, not painted ink, so its shapes
+// must not enter the measured artwork bounds.
+function paintedMarkup(markup: string): string {
+  return markup.replace(/<mask\b[\s\S]*?<\/mask>/g, '')
+}
+
 // Every painted point of one icon, in viewBox units.
 function geometryPoints(markup: string): number[][] {
+  const visible = paintedMarkup(markup)
   const points: number[][] = []
-  for (const [, d] of markup.matchAll(/<path\b[^>]*\sd="([^"]*)"/g)) points.push(...pathPoints(d!))
-  for (const [, attrs] of markup.matchAll(/<circle\b([^>]*)>/g)) {
+  for (const [, d] of visible.matchAll(/<path\b[^>]*\sd="([^"]*)"/g)) points.push(...pathPoints(d!))
+  for (const [, attrs] of visible.matchAll(/<circle\b([^>]*)>/g)) {
     const cx = Number(attrs!.match(/\scx="([^"]*)"/)![1])
     const cy = Number(attrs!.match(/\scy="([^"]*)"/)![1])
     const r = Number(attrs!.match(/\sr="([^"]*)"/)![1])
     points.push([cx - r, cy - r], [cx + r, cy + r])
   }
-  for (const [, attrs] of markup.matchAll(/<rect\b([^>]*)>/g)) {
+  for (const [, attrs] of visible.matchAll(/<rect\b([^>]*)>/g)) {
     const x = Number(attrs!.match(/\sx="([^"]*)"/)![1])
     const y = Number(attrs!.match(/\sy="([^"]*)"/)![1])
     const w = Number(attrs!.match(/\swidth="([^"]*)"/)![1])
     const h = Number(attrs!.match(/\sheight="([^"]*)"/)![1])
     points.push([x, y], [x + w, y + h])
   }
-  for (const [, attrs] of markup.matchAll(/<line\b([^>]*)>/g)) {
+  for (const [, attrs] of visible.matchAll(/<line\b([^>]*)>/g)) {
     points.push(
       [Number(attrs!.match(/\sx1="([^"]*)"/)![1]), Number(attrs!.match(/\sy1="([^"]*)"/)![1])],
       [Number(attrs!.match(/\sx2="([^"]*)"/)![1]), Number(attrs!.match(/\sy2="([^"]*)"/)![1])],
@@ -231,24 +250,33 @@ describe('icon viewport', () => {
     body: string,
     style: { stroke: number; linecap: 'butt' | 'round'; linejoin: 'miter' | 'round' },
   ): number[][] {
+    const visible = paintedMarkup(body)
     const half = style.stroke / 2
-    if (half === 0) return geometryPoints(body)
+    if (half === 0) return geometryPoints(visible)
     const ink: number[][] = []
-    for (const [, d] of body.matchAll(/<path\b[^>]*\sd="([^"]*)"/g)) {
+    for (const [, d] of visible.matchAll(/<path\b[^>]*\sd="([^"]*)"/g)) {
       for (const part of d.matchAll(/M[^M]*/g)) {
         ink.push(...strokedInkPoints(pathPoints(part[0]!), half, style.linecap, style.linejoin))
       }
     }
-    const rest = body.replace(/<path\b[^>]*\/>/g, '')
+    const rest = visible.replace(/<path\b[^>]*\/>/g, '')
     for (const [x, y] of geometryPoints(rest)) ink.push([x - half, y - half], [x + half, y + half])
     return ink
   }
 
-  it('every square glyph is authored in the one square viewBox with no fit transform', () => {
+  it('every glyph composes IconBase with the square viewBox and no fit transform', () => {
     for (const f of files) {
-      if (nonSquare.has(f)) continue
       const src = read(f)
-      expect(src, f).toContain(`viewBox="0 0 ${BOX} ${BOX}"`)
+      const open = openingTag(src)
+      // Every glyph forwards the shared size/className/scale API into IconBase;
+      // square glyphs keep IconBase's default `0 0 20 20` viewBox, while the
+      // caret family passes its own cropped viewBox.
+      expect(open, f).toContain('{className}')
+      expect(open, f).toContain('{size}')
+      expect(open, f).toContain('{scale}')
+      if (!nonSquare.has(f)) {
+        expect(open, f).not.toMatch(/\bviewBox=/)
+      }
       expect(src, f).not.toContain('transform=')
     }
   })
@@ -335,7 +363,7 @@ describe('icon viewport', () => {
     for (const f of files) {
       if (nonSquare.has(f)) continue
       const src = read(f)
-      const markup = src.match(/<svg\b[\s\S]*<\/svg>/)![0]
+      const markup = iconMarkup(src)
       const ladder = VARIANT_LADDERS[f]
       if (ladder) {
         // One rendering per variant, paired with its own stroke style: the
@@ -352,7 +380,7 @@ describe('icon viewport', () => {
         })
         continue
       }
-      const strokes = [...markup.matchAll(/stroke-width="([^"]*)"/g)].map(m => Number(m[1]))
+      const strokes = staticStrokeWidths(src)
       expectFillsAndFits(paddedInkBox(markup, (strokes.length ? Math.max(...strokes) : 0) / 2), f)
     }
   })
@@ -360,16 +388,16 @@ describe('icon viewport', () => {
   it('the caret family keeps its tight non-square crop', () => {
     // Up/down crop 12x8 and render two-thirds tall; left/right are the same
     // triangle a quarter turn round, so they crop 8x12 and render two-thirds
-    // wide. The family is optional: an app that ships no caret icon (nothing
-    // to crop) simply has none to check.
+    // wide. IconBase derives both dimensions from the viewBox aspect. The
+    // family is optional: an app that ships no caret icon (nothing to crop)
+    // simply has none to check.
     const present = carets.filter(f => files.includes(f))
     for (const f of present.filter(f => f.startsWith('CaretUp') || f.startsWith('CaretDown'))) {
-      expect(read(f), f).toMatch(/viewBox="4 \d+ 12 8"/)
-      expect(read(f), f).toContain('height={(resolveIconPx(size) * 8) / 12}')
+      expect(read(f), f).toContain('viewBox="4')
+      expect(openingTag(read(f)), f).toMatch(/viewBox="4 \d+ 12 8"/)
     }
     for (const f of present.filter(f => f.startsWith('CaretLeft') || f.startsWith('CaretRight'))) {
-      expect(read(f), f).toMatch(/viewBox="\d+ 4 8 12"/)
-      expect(read(f), f).toContain('width={(resolveIconPx(size) * 8) / 12}')
+      expect(openingTag(read(f)), f).toMatch(/viewBox="\d+ 4 8 12"/)
     }
   })
 })

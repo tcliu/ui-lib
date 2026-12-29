@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { resolveIconPx, type IconSizeInput } from './icon-size'
+  import IconBase from './IconBase.svelte'
+  import type { IconProps } from './icon-size'
   import { DOUBLE_CHEVRON_STYLE, type DoubleChevronVariant } from './icon-variants'
 
-  interface Props {
-    className?: string
-    size?: IconSizeInput
+  interface Props extends IconProps {
     variant?: DoubleChevronVariant
   }
 
@@ -16,22 +15,20 @@
   // default, bold a chunky flat-ended, sharp-apex pair whose inset artwork still
   // fits the box, heavy the full-extent pair whose two chevrons close up.
 
-  let { className = '', size = 'md', variant = 'regular' }: Props = $props()
+  let { className = '', size = 'md', variant = 'regular', scale = 1 }: Props = $props()
 
   const style = $derived(DOUBLE_CHEVRON_STYLE[variant])
 </script>
 
-<svg
-  viewBox="0 0 20 20"
+<IconBase
+  {className}
+  {size}
+  {scale}
   fill="none"
   stroke="currentColor"
-  stroke-width={style.stroke}
-  stroke-linecap={style.linecap}
-  stroke-linejoin={style.linejoin}
-  aria-hidden="true"
-  width={resolveIconPx(size)}
-  height={resolveIconPx(size)}
-  class={className}>
+  strokeWidth={style.stroke}
+  strokeLinecap={style.linecap}
+  strokeLinejoin={style.linejoin}>
   {#if variant === 'regular'}
     <path d="M 8 3.4L 1.4 10L 8 16.6M 18.6 3.4L 12 10L 18.6 16.6" />
   {:else if variant === 'bold'}
@@ -39,4 +36,4 @@
   {:else}
     <path d="M 10 1.67L 2.59 10L 10 18.33M 17.41 1.67L 10 10L 17.41 18.33" />
   {/if}
-</svg>
+</IconBase>

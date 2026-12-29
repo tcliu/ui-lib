@@ -7,10 +7,12 @@
 // The chevron family's own weight ladder lives in `chevron-stroke.ts`; the
 // double chevrons carry a third, fuller rendering, the copy and edit marks
 // carry their own, the delete mark adds its row/column band markers, the filter
-// mark adds a spreadsheet-style bar rendering, and the table mark adds the four
-// insert edges. The icon viewport spec reads this registry, so each rendering's
-// geometry is validated against its own stroke treatment instead of against the
-// union of the glyph's renderings.
+// mark adds the spreadsheet-style `sheets` and thinner `thin` bar renderings,
+// the speaker mark adds its muted `off` rendering, the star mark carries its
+// outlined `regular` and filled `solid` renderings, and the table mark adds
+// the four insert edges. The icon viewport spec reads
+// this registry, so each rendering's geometry is validated against its own
+// stroke treatment instead of against the union of the glyph's renderings.
 import { CHEVRON_STYLE, CHEVRON_VARIANTS, type ChevronStrokeStyle } from './chevron-stroke'
 
 export interface IconVariantLadder {
@@ -62,13 +64,33 @@ export const DELETE_STYLE: Record<(typeof DELETE_VARIANTS)[number], ChevronStrok
 }
 
 // The filter mark: `regular` is the solid funnel; `sheets` renders the
-// spreadsheet app's three-bar funnel, the lighter mark a dense header row
-// wants. Both are filled, so the stroke treatment is the filled sentinel.
-export const FILTER_VARIANTS = ['regular', 'sheets'] as const
+// spreadsheet app's three-bar funnel, and `thin` the same three decreasing
+// bars with thinner stripes for the DataTable header trigger. All are filled,
+// so the stroke treatment is the filled sentinel.
+export const FILTER_VARIANTS = ['regular', 'sheets', 'thin'] as const
 export type FilterVariant = (typeof FILTER_VARIANTS)[number]
 export const FILTER_STYLE: Record<(typeof FILTER_VARIANTS)[number], ChevronStrokeStyle> = {
   regular: { stroke: 0, linecap: 'round', linejoin: 'round' },
   sheets: { stroke: 0, linecap: 'round', linejoin: 'round' },
+  thin: { stroke: 0, linecap: 'round', linejoin: 'round' },
+}
+
+// The speaker mark: `regular` carries its sound waves, `off` adds a diagonal
+// slash across the speaker and waves for silent playback.
+export const SPEAKER_VARIANTS = ['regular', 'off'] as const
+export type SpeakerVariant = (typeof SPEAKER_VARIANTS)[number]
+export const SPEAKER_STYLE: Record<(typeof SPEAKER_VARIANTS)[number], ChevronStrokeStyle> = {
+  regular: { stroke: 0, linecap: 'round', linejoin: 'round' },
+  off: { stroke: 0, linecap: 'round', linejoin: 'round' },
+}
+
+// The star mark: `regular` is the outlined favorite star, `solid` the filled
+// one for an active favorite.
+export const STAR_VARIANTS = ['regular', 'solid'] as const
+export type StarVariant = (typeof STAR_VARIANTS)[number]
+export const STAR_STYLE: Record<(typeof STAR_VARIANTS)[number], ChevronStrokeStyle> = {
+  regular: { stroke: 1.8, linecap: 'round', linejoin: 'round' },
+  solid: { stroke: 0, linecap: 'round', linejoin: 'round' },
 }
 
 // The table mark: `regular` is the table frame with its header and column
@@ -108,5 +130,7 @@ export const VARIANT_LADDERS: Record<string, IconVariantLadder> = {
   'DeleteIcon.svelte': { variants: DELETE_VARIANTS, styles: DELETE_VARIANTS.map((v) => DELETE_STYLE[v]) },
   'EditIcon.svelte': { variants: EDIT_VARIANTS, styles: EDIT_VARIANTS.map((v) => EDIT_STYLE[v]) },
   'FilterIcon.svelte': { variants: FILTER_VARIANTS, styles: FILTER_VARIANTS.map((v) => FILTER_STYLE[v]) },
+  'SpeakerIcon.svelte': { variants: SPEAKER_VARIANTS, styles: SPEAKER_VARIANTS.map((v) => SPEAKER_STYLE[v]) },
+  'StarIcon.svelte': { variants: STAR_VARIANTS, styles: STAR_VARIANTS.map((v) => STAR_STYLE[v]) },
   'TableIcon.svelte': { variants: TABLE_VARIANTS, styles: TABLE_VARIANTS.map((v) => TABLE_STYLE[v]) },
 }

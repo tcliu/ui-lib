@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { resolveIconPx, type IconSizeInput } from './icon-size'
+  import IconBase from './IconBase.svelte'
+  import type { IconProps } from './icon-size'
   import { COPY_STYLE, type CopyVariant } from './icon-variants'
 
-  interface Props {
-    className?: string
-    size?: IconSizeInput
+  interface Props extends IconProps {
     variant?: CopyVariant
   }
 
@@ -13,22 +12,20 @@
   // Two overlapping squares: `regular` is the set's large pair, `compact` the
   // tighter pair an adjacent copy action needs to stay distinguishable from.
 
-  let { className = '', size = 'md', variant = 'regular' }: Props = $props()
+  let { className = '', size = 'md', variant = 'regular', scale = 1 }: Props = $props()
 
   const style = $derived(COPY_STYLE[variant])
 </script>
 
-<svg
-  viewBox="0 0 20 20"
+<IconBase
+  {className}
+  {size}
+  {scale}
   fill="none"
   stroke="currentColor"
-  stroke-width={style.stroke}
-  stroke-linecap={style.linecap}
-  stroke-linejoin={style.linejoin}
-  aria-hidden="true"
-  width={resolveIconPx(size)}
-  height={resolveIconPx(size)}
-  class={className}>
+  strokeWidth={style.stroke}
+  strokeLinecap={style.linecap}
+  strokeLinejoin={style.linejoin}>
   {#if variant === 'regular'}
     <rect x="5.27" y="5.27" width="13.51" height="13.51" rx="2.03" />
     <path
@@ -38,4 +35,4 @@
     <path
       d="M 14.17 5.83h 2.38a 1.19 1.19 0 0 1 1.19 1.19v 10.72a 1.19 1.19 0 0 1 -1.19 1.19H 5.83a 1.19 1.19 0 0 1 -1.19 -1.19v -2.38" />
   {/if}
-</svg>
+</IconBase>

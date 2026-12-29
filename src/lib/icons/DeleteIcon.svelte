@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { resolveIconPx, type IconSizeInput } from './icon-size'
+  import IconBase from './IconBase.svelte'
+  import type { IconProps } from './icon-size'
   import { DELETE_STYLE, type DeleteVariant } from './icon-variants'
 
-  interface Props {
-    className?: string
-    size?: IconSizeInput
+  interface Props extends IconProps {
     variant?: DeleteVariant
   }
 
@@ -13,22 +12,20 @@
   // The delete mark: `regular` is the filled trash can; `rows` and `columns`
   // keep the can as an outline and mark the affected band inside it.
 
-  let { className = '', size = 'md', variant = 'regular' }: Props = $props()
+  let { className = '', size = 'md', variant = 'regular', scale = 1 }: Props = $props()
 
   const style = $derived(DELETE_STYLE[variant])
 </script>
 
-<svg
-  viewBox="0 0 20 20"
+<IconBase
+  {className}
+  {size}
+  {scale}
   fill={variant === 'regular' ? 'currentColor' : 'none'}
   stroke={variant === 'regular' ? 'none' : 'currentColor'}
-  stroke-width={style.stroke}
-  stroke-linecap={style.linecap}
-  stroke-linejoin={style.linejoin}
-  aria-hidden="true"
-  width={resolveIconPx(size)}
-  height={resolveIconPx(size)}
-  class={className}>
+  strokeWidth={style.stroke}
+  strokeLinecap={style.linecap}
+  strokeLinejoin={style.linejoin}>
   {#if variant === 'regular'}
     <path
       fill-rule="evenodd"
@@ -44,4 +41,4 @@
     <path d="M 4.32 5.45l 1.13 13.64h 6.82l 1.14 -13.64" />
     <path d="M 7.73 8.86v 6.82M 10 8.86v 6.82" />
   {/if}
-</svg>
+</IconBase>
