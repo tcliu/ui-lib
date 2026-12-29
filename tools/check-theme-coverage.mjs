@@ -43,7 +43,9 @@ function lightFamilyOverrides(css) {
   const names = new Set()
   for (const selector of ["[data-theme='light'],", "[data-theme='light'] {"]) {
     const start = css.indexOf(selector)
+    if (start < 0) throw new Error(`theme-coverage: missing selector ${selector} in ${STYLES}`)
     const end = css.indexOf('}', start)
+    if (end < 0) throw new Error(`theme-coverage: missing closing brace for ${selector} in ${STYLES}`)
     for (const match of css.slice(start, end).matchAll(/--color-([a-z]+-\d{2,3}):/g)) {
       names.add(match[1])
     }

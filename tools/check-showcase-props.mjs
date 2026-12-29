@@ -17,7 +17,7 @@
 // Args: [project-dir] (defaults to cwd). Exit 1 on any violation.
 
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const COMPONENTS_FILE = 'src/app/showcase/index/showcase-components.ts'
@@ -184,6 +184,28 @@ export function fieldsBody(source) {
   return null
 }
 
+// A page-local helper module can own the fields array (e.g. `buildFields`
+// returning the literal), leaving the page as orchestration.
+function arrayReturnBody(source) {
+  const ret = source.search(/\breturn\s*\[/)
+  return ret >= 0 ? sliceArray(source, source.indexOf('[', ret)) : null
+}
+
+function importedFieldsBody(source, pagePath) {
+  const imports = source.matchAll(/import\s*\{([^}]+)\}\s*from\s*['"]\.\/([^'"]+)['"]/g)
+  for (const [, names, specifier] of imports) {
+    if (!/\b\w*fields\w*\b/i.test(names)) continue
+    for (const ext of ['.ts', '.js']) {
+      const candidate = join(dirname(pagePath), `${specifier}${ext}`)
+      if (!existsSync(candidate)) continue
+      const mod = readFileSync(candidate, 'utf8')
+      const body = fieldsBody(mod) ?? arrayReturnBody(mod)
+      if (body !== null) return body
+    }
+  }
+  return null
+}
+
 const ROW_HELPERS = new Set(['sizeField', 'componentRatiosField', 'snippetField', 'jsonField', 'textField', 'boolField', 'enumField'])
 const DIALOG_HELPERS = new Set(['snippetField', 'jsonField'])
 const HELPER_NAMES = { sizeField: 'size', componentRatiosField: 'ratios' }
@@ -284,7 +306,8 @@ export function collectViolations(root) {
       violations.push({ page: slug, reason: `${component} declares no $props() destructure` })
       continue
     }
-    const body = fieldsBody(readFileSync(pagePath, 'utf8'))
+    const pageSource = readFileSync(pagePath, 'utf8')
+    const body = fieldsBody(pageSource) ?? importedFieldsBody(pageSource, pagePath)
     if (body === null) {
       violations.push({ page: slug, reason: 'page declares no fields array' })
       continue

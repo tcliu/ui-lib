@@ -1,6 +1,14 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { rejectionReason, resolvePublishRegistry } from './check-publish-auth.mjs'
+import {
+  readPublishConfig,
+  rejectionReason,
+  resolvePublishRegistry,
+  validatePublishRegistry,
+} from './check-publish-auth.mjs'
 
 describe('publish auth target', () => {
   it('checks the manifest publishConfig registry over the config registry', () => {
@@ -41,6 +49,41 @@ describe('publish auth target', () => {
         configRegistry: ' http://localhost:4873/ \n',
       }),
     ).toBe('http://localhost:4873/')
+  })
+})
+
+describe('publish config', () => {
+  it('returns the manifest publishConfig', () => {
+    const root = mkdtempSync(join(tmpdir(), 'publish-auth-'))
+    writeFileSync(
+      join(root, 'package.json'),
+      JSON.stringify({ publishConfig: { registry: 'https://registry.npmjs.org/' } }),
+    )
+    expect(readPublishConfig(root)).toEqual({ registry: 'https://registry.npmjs.org/' })
+  })
+
+  it('fails with the file path when package.json is missing', () => {
+    const root = mkdtempSync(join(tmpdir(), 'publish-auth-'))
+    expect(() => readPublishConfig(root)).toThrow(new RegExp(`${join(root, 'package.json')}.*ENOENT`))
+  })
+
+  it('fails with the file path and parse error when package.json is malformed', () => {
+    const root = mkdtempSync(join(tmpdir(), 'publish-auth-'))
+    writeFileSync(join(root, 'package.json'), '{')
+    expect(() => readPublishConfig(root)).toThrow(/cannot parse .*package\.json/)
+  })
+})
+
+describe('publish registry validation', () => {
+  it('accepts an http(s) registry URL', () => {
+    expect(validatePublishRegistry('https://registry.npmjs.org/')).toBe('https://registry.npmjs.org/')
+    expect(validatePublishRegistry('http://localhost:4873/')).toBe('http://localhost:4873/')
+  })
+
+  it('rejects non-http protocols and shell metacharacters', () => {
+    expect(() => validatePublishRegistry('ftp://registry.example.com/')).toThrow(/http\(s\)/)
+    expect(() => validatePublishRegistry('https://registry.example.com/;rm -rf')).toThrow(/unsafe|valid URL/)
+    expect(() => validatePublishRegistry('https://example.com/$(whoami)')).toThrow(/unsafe/)
   })
 })
 

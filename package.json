@@ -62,7 +62,7 @@
     "build": "svelte-kit sync && vite build",
     "check": "npm run check:local && npm run check:siblings",
     "check:icons": "vitest run src/lib/icons/icon-viewbox.test.ts",
-    "check:local": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --tsgo && npm run check:icons && node tools/check-test-layout.mjs && node tools/check-showcase-props.mjs && node tools/check-ratio-overrides.mjs && node tools/check-size-literals.mjs && node tools/check-markup-text.mjs && node tools/check-theme-coverage.mjs",
+    "check:local": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --tsgo && npm run check:icons && node tools/check-test-layout.mjs && node tools/check-showcase-props.mjs && node tools/check-ratio-overrides.mjs && node tools/check-size-literals.mjs && node tools/check-markup-text.mjs && node tools/check-theme-coverage.mjs && node tools/check-parse.mjs",
     "check:siblings": "node tools/check-shared-parity.mjs --strict",
     "test": "vitest run --passWithNoTests",
     "test:coverage": "vitest run --coverage --passWithNoTests",

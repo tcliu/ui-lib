@@ -18,7 +18,7 @@
 // Exit 1 on any violation.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const COMPONENTS_ROOT = 'src/lib/components'
@@ -298,8 +298,20 @@ export function collectViolations(root) {
     pages += 1
     const rawPageSource = readFileSync(pagePath, 'utf8')
     const pageSource = stripCommentsAndStrings(rawPageSource)
-    const pageCommentsStripped = stripComments(rawPageSource)
-    if (!RATIOS_ROW.test(pageSource) && !RATIOS_NAMED_ROW.test(pageCommentsStripped)) {
+    // Imported page-local fields modules own the props rows on some pages.
+    const fieldsSources = [rawPageSource]
+    for (const [, names, specifier] of rawPageSource.matchAll(
+      /import\s*\{([^}]+)\}\s*from\s*['"]\.\/([^'"]+)['"]/g,
+    )) {
+      if (!/\b\w*fields\w*\b/i.test(names)) continue
+      for (const ext of ['.ts', '.js']) {
+        const candidate = join(dirname(pagePath), `${specifier}${ext}`)
+        if (existsSync(candidate)) fieldsSources.push(readFileSync(candidate, 'utf8'))
+      }
+    }
+    const rowsSource = fieldsSources.map(stripCommentsAndStrings).join('\n')
+    const rowsCommentsStripped = fieldsSources.map(stripComments).join('\n')
+    if (!RATIOS_ROW.test(rowsSource) && !RATIOS_NAMED_ROW.test(rowsCommentsStripped)) {
       violations.push({ target: `routes/components/${slug}`, reason: 'ratio row is missing from the showcase page' })
     }
     if (!/\bratios\s*=/.test(pageSource)) {

@@ -215,14 +215,19 @@ async function main() {
 
   let selected
   if (!interactive && positional.length > 0) {
-    selected = positional
-      .map(input => {
-        const resolved = path.resolve(input)
-        return worktrees.find(
-          worktree => worktree.path === resolved || worktree.name === input || worktree.branch === input,
-        )
-      })
-      .filter(Boolean)
+    selected = []
+    const unmatched = []
+    for (const input of positional) {
+      const resolved = path.resolve(input)
+      const match = worktrees.find(
+        worktree => worktree.path === resolved || worktree.name === input || worktree.branch === input,
+      )
+      if (!match) unmatched.push(input)
+      else if (!selected.includes(match)) selected.push(match)
+    }
+    if (unmatched.length > 0) {
+      fail(`No matching worktrees found: ${unmatched.join(', ')}`)
+    }
     if (selected.length === 0) {
       fail('No matching worktrees found.')
     }

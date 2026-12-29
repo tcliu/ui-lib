@@ -5,6 +5,7 @@ import path from 'node:path'
 import { c, parseCliArgsOrExit } from '../scripts/_terminal.mjs'
 import { interactiveShell } from '../scripts/_interactive-shell.mjs'
 import { askCancellable } from '../scripts/_pickers.mjs'
+import { errorMessage, logEvent } from '../scripts/log-event.mjs'
 import {
   getWorktreesRoot,
   isValidBranchName,
@@ -115,10 +116,24 @@ async function main() {
     process.exit(1)
   }
 
+  const startedAt = Date.now()
+  logEvent({
+    action: 'worktree_create_start',
+    details: { path: worktreeDir, branch: branchName },
+  })
   let carried
   try {
     carried = setupWorktree({ root, worktreePath: worktreeDir, branch: branchName }).carried
   } catch (error) {
+    logEvent({
+      action: 'worktree_create_error',
+      details: {
+        path: worktreeDir,
+        branch: branchName,
+        elapsed_ms: Date.now() - startedAt,
+        error: errorMessage(error),
+      },
+    })
     if (error.phase === 'register') {
       console.error(`${c.red}Failed to create worktree:${c.reset} ${error.message}`)
     } else {
@@ -133,6 +148,17 @@ async function main() {
     }
     process.exit(1)
   }
+  logEvent({
+    action: 'worktree_create',
+    details: {
+      path: worktreeDir,
+      branch: branchName,
+      carried_copied: carried.copied.length,
+      carried_patched: Boolean(carried.patched),
+      carried_notes: carried.notes.length,
+      elapsed_ms: Date.now() - startedAt,
+    },
+  })
   for (const note of carried.notes) {
     console.warn(`${c.yellow}Uncommitted work not fully carried:${c.reset} ${note}`)
   }

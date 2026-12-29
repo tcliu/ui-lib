@@ -15,12 +15,14 @@
 import { parseArgs as parseCliArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
 
-const DEFAULT_PORT_START = 5173
-const DEFAULT_MAX_PORTS = 10
+export const DEFAULT_PORT_START = 5173
+export const DEFAULT_MAX_PORTS = 10
 const DEFAULT_TIMEOUT_MS = 1500
 
-function numEnv(name, fallback, min, max) {
-  const raw = Number(process.env[name])
+export function numEnv(name, fallback, min, max) {
+  const value = process.env[name]
+  if (value === undefined || value.trim() === '') return fallback
+  const raw = Number(value)
   if (!Number.isFinite(raw)) return fallback
   return Math.min(max, Math.max(min, Math.floor(raw)))
 }

@@ -231,6 +231,20 @@ const lines = [...ratiosAttrLine(ratios)]
     ])
   })
 
+  it('accepts a ratio row in an imported page-local fields module', () => {
+    const root = project({
+      'src/routes/components/widget/+page.svelte': `<script lang="ts">
+  import { buildWidgetFields } from './widget-fields'
+  const fields = $derived(buildWidgetFields())
+</script>
+<Widget ratios={demoRatios} />`,
+      'src/routes/components/widget/widget-fields.ts': `export function buildWidgetFields() {
+  return [componentRatiosField({ base: WIDGET_RATIOS, type: 'WidgetRatioOverrides?', note: 'Widget.' })]
+}`,
+    })
+    expect(collectViolations(root)).toEqual({ ratioComponents: 1, pages: 1, violations: [] })
+  })
+
   it('skips non-ratio components', () => {
     const root = project({
       'src/lib/components/Plain.svelte': `<script>let value = 1</script>`,

@@ -249,6 +249,23 @@ describe('collectViolations', () => {
     ])
   })
 
+  it('reads fields rows from an imported page-local module', () => {
+    const root = project({
+      'src/routes/components/widget/+page.svelte': `<script lang="ts">
+  import { buildWidgetFields } from './widget-fields'
+  const fields: SyncableFieldConfig[] = $derived(buildWidgetFields())
+</script>`,
+      'src/routes/components/widget/widget-fields.ts': `export function buildWidgetFields() {
+  return [
+    textField({ name: 'label', type: 'string', defaultValue: '—', note: 'Label.' }),
+    { name: 'onChange', type: '(value: string) => void', defaultValue: '—', note: 'Handler.' },
+    sizeField({ note: 'Size.' }),
+  ]
+}`,
+    })
+    expect(collectViolations(root).violations).toEqual([])
+  })
+
   it('reports a missing page or component file', () => {
     const root = scratch({ 'src/app/showcase/index/showcase-components.ts': INDEX })
     const { violations } = collectViolations(root)

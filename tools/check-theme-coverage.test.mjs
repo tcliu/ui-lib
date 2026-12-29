@@ -37,4 +37,17 @@ describe('theme coverage gate', () => {
     const root = fixture(LIGHT_FAMILY, '<span class="bg-sky-500/10 text-cyan-200 text-slate-400"></span>')
     expect(collectViolations(root)).toEqual([])
   })
+
+  it('fails when the light-family selector is missing', () => {
+    const root = fixture('[data-theme=\'light\'] {\n  --color-slate-400: #475569;\n}', '')
+    expect(() => collectViolations(root)).toThrow(/missing selector \[data-theme='light'\],/)
+  })
+
+  it('fails when a light-family block has no closing brace', () => {
+    const root = fixture(
+      "[data-theme='light'], [data-theme='sky'] {\n  --color-cyan-200: #155e75;\n",
+      '',
+    )
+    expect(() => collectViolations(root)).toThrow(/missing closing brace/)
+  })
 })

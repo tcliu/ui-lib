@@ -23,6 +23,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, rmSync, unlinkSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { echoCommand } from '../scripts/_run.mjs'
 import { PRUNED_DIR, PRUNED_NAME_RE } from './lib/package-surface.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -115,6 +116,7 @@ function binOf(packageName, binName) {
 }
 
 function run(script, env) {
+  echoCommand(process.execPath, [script])
   return spawnSync(process.execPath, [script], { cwd: ROOT, env, encoding: 'utf8' })
 }
 

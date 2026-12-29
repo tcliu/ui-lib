@@ -54,6 +54,7 @@ import { stdin, stdout } from 'node:process'
 import { StringDecoder } from 'node:string_decoder'
 
 import { maskCommandLine } from '../scripts/_run.mjs'
+import { errorMessage, logEvent } from '../scripts/log-event.mjs'
 
 import {
   DEFAULT_WORKTREES_DIR,
@@ -364,8 +365,10 @@ function signalPaneGroup(pane, signal) {
 
 function paneKillChild(pane = state.pane) {
   if (!pane || !pane.running) return
+  clearTimeout(pane.escalate)
   signalPaneGroup(pane, 'SIGTERM')
   pane.escalate = setTimeout(() => {
+    pane.escalate = null
     if (pane.running) signalPaneGroup(pane, 'SIGKILL')
   }, KILL_ESCALATE_MS)
 }
@@ -515,7 +518,8 @@ function runInWorktree(cmd, row) {
   pane.scroll = 0
   pane.exit = null
   pane.cmd = displayCmd
-  const decoder = new StringDecoder('utf8')
+  const stdoutDecoder = new StringDecoder('utf8')
+  const stderrDecoder = new StringDecoder('utf8')
   const child = spawn(cmd, {
     shell: true,
     cwd: pane.row.path,
@@ -525,25 +529,26 @@ function runInWorktree(cmd, row) {
   pane.child = child
   pane.running = true
   pane.dirty = true
-  child.stdout.on('data', chunk => procPushOutput(pane, chunk, decoder))
-  child.stderr.on('data', chunk => procPushOutput(pane, chunk, decoder))
-  child.on('error', err => {
-    if (state.pane?.child === child) {
-      state.pane.lines.push(`${err.message}`)
-      state.pane.dirty = true
+  const settlePane = code => {
+    if (pane.child !== child) return
+    pane.running = false
+    pane.exit = code
+    if (pane.escalate) {
+      clearTimeout(pane.escalate)
+      pane.escalate = null
     }
+    pane.dirty = true
+    flushProcs()
+  }
+  child.stdout.on('data', chunk => procPushOutput(pane, chunk, stdoutDecoder))
+  child.stderr.on('data', chunk => procPushOutput(pane, chunk, stderrDecoder))
+  child.on('error', err => {
+    if (pane.child !== child) return
+    pane.lines.push(`${err.message}`)
+    settlePane(-1)
   })
   child.on('close', code => {
-    const p = state.pane
-    if (!p || p.child !== child) return
-    p.running = false
-    p.exit = code
-    if (p.escalate) {
-      clearTimeout(p.escalate)
-      p.escalate = null
-    }
-    p.dirty = true
-    draw()
+    settlePane(code)
   })
   redraw()
 }
@@ -1000,6 +1005,7 @@ function executeBatchDelete(rows) {
   const targets = new Set(rows.map(r => r.path))
   let ok = 0
   const failures = []
+  const branchFailures = []
   for (const wt of state.rows) {
     if (!targets.has(wt.path) || wt.main) continue
     // Re-check for running processes: one may have started between the
@@ -1007,32 +1013,75 @@ function executeBatchDelete(rows) {
     // half-deleting (unregistered, files/branch/server left behind).
     const blockers = findProcessesInPath(wt.path)
     if (blockers === null) {
-      failures.push({ name: wt.name, reason: 'process status unreadable' })
+      const reason = 'process status unreadable'
+      logEvent({
+        action: 'worktree_delete_error',
+        details: { path: wt.path, branch: wt.branch ?? null, guarded: true, error: reason },
+      })
+      failures.push({ name: wt.name, reason })
       continue
     }
     if (blockers.length > 0) {
-      failures.push({ name: wt.name, reason: `process ${blockers[0].pid} running inside` })
+      const reason = `process ${blockers[0].pid} running inside`
+      logEvent({
+        action: 'worktree_delete_error',
+        details: { path: wt.path, branch: wt.branch ?? null, guarded: true, error: reason },
+      })
+      failures.push({ name: wt.name, reason })
       continue
     }
+    const startedAt = Date.now()
+    logEvent({
+      action: 'worktree_delete_start',
+      details: { path: wt.path, branch: wt.branch ?? null, guarded: false },
+    })
     // removeWorktree can throw before reaching its internal try (main-root
     // lookup); count that as a failed target so one bad row never aborts
     // the rest of the batch.
     try {
-      if (removeWorktree(state.mainRoot, wt)) {
-        // Skip branch cleanup for unregistered dirs: their branch name comes
-        // from a foreign .git and may collide with a real main-repo branch.
-        if (wt.registered !== false && wt.branch) {
-          deleteBranch(state.mainRoot, wt.branch)
-        }
-        ok++
-      } else {
-        failures.push({ name: wt.name, reason: 'remove failed' })
+      if (!removeWorktree(state.mainRoot, wt)) {
+        throw new Error('removeWorktree returned false')
       }
-    } catch {
-      failures.push({ name: wt.name, reason: 'remove failed' })
+      // Skip branch cleanup for unregistered dirs: their branch name comes
+      // from a foreign .git and may collide with a real main-repo branch.
+      let branchDeleted = false
+      if (wt.registered !== false && wt.branch) {
+        branchDeleted = deleteBranch(state.mainRoot, wt.branch)
+      }
+      logEvent({
+        action: 'worktree_delete',
+        details: {
+          path: wt.path,
+          branch: wt.branch ?? null,
+          guarded: false,
+          branch_deleted: branchDeleted,
+          elapsed_ms: Date.now() - startedAt,
+        },
+      })
+      ok++
+      if (wt.registered !== false && wt.branch && !branchDeleted) {
+        branchFailures.push({ name: wt.name, branch: wt.branch })
+      }
+    } catch (error) {
+      const message = errorMessage(error)
+      logEvent({
+        action: 'worktree_delete_error',
+        details: {
+          path: wt.path,
+          branch: wt.branch ?? null,
+          guarded: false,
+          error: message,
+          elapsed_ms: Date.now() - startedAt,
+        },
+      })
+      failures.push({ name: wt.name, reason: `remove failed (${message})` })
     }
   }
   let status = `${c.green}Deleted ${ok} worktree(s)${c.reset}`
+  if (branchFailures.length) {
+    const list = branchFailures.map(f => `${f.name} (${f.branch})`).join(', ')
+    status += `${c.red} · branch delete failed for ${list}${c.reset}`
+  }
   if (failures.length) {
     status += `${c.red} · ${failures.length} failed: ${failures.map(f => `${f.name} (${f.reason})`).join(', ')}${c.reset}`
   }
@@ -1187,9 +1236,21 @@ function openWorktreesDir() {
 function applyWorktreesDir(value) {
   const mainRoot = state.mainRoot
   const next = value.trim()
-  const resolved = getWorktreesRoot(mainRoot, next || DEFAULT_WORKTREES_DIR)
-  if (path.resolve(resolved) === path.resolve(mainRoot)) {
+  const candidate = next || DEFAULT_WORKTREES_DIR
+  if (candidate.split(/[\\/]+/).includes('..')) {
+    state.create.error = 'The worktree directory cannot contain "..".'
+    redraw()
+    return
+  }
+  const resolved = getWorktreesRoot(mainRoot, candidate)
+  const relative = path.relative(path.resolve(mainRoot), path.resolve(resolved))
+  if (!relative) {
     state.create.error = 'The worktree directory cannot be the project root.'
+    redraw()
+    return
+  }
+  if (relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    state.create.error = 'The worktree directory must stay inside the project root.'
     redraw()
     return
   }
@@ -1608,13 +1669,23 @@ function handleMouse({ button, x, y, release }) {
 }
 
 function quit() {
+  const killFailures = []
   for (const proc of state.procs.values()) {
-    paneKillChild(proc)
     clearTimeout(proc.escalate)
+    proc.escalate = null
+    if (!proc.running || !proc.child?.pid) continue
+    try {
+      process.kill(-proc.child.pid, 'SIGKILL')
+    } catch (error) {
+      if (error?.code !== 'ESRCH') killFailures.push(errorMessage(error))
+    }
   }
   state.procs.clear()
   clearInterval(flushTimer)
   term.exit()
+  for (const message of killFailures) {
+    console.error(`Failed to kill a background process: ${message}`)
+  }
   console.log(`\nBye. ${state.rows.length} worktree(s) on disk.`)
   process.exit(0)
 }

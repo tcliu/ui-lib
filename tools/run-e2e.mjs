@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs'
 import net from 'node:net'
 import { parseArgs as parseCliArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
-import { findRunningApps } from './find-running-apps.mjs'
+import { DEFAULT_MAX_PORTS, DEFAULT_PORT_START, findRunningApps, numEnv } from './find-running-apps.mjs'
 import { echoCommand } from '../scripts/_run.mjs'
 import { readBranchFromGitDir } from '../scripts/_worktrees.mjs'
 
@@ -114,24 +114,37 @@ async function resolveBaseUrl({ project, branch, host }) {
     )
     process.exit(1)
   }
-  const base = Number(process.env.APP_SCAN_DEV_BASE_PORT) || 5173
-  const count = Number(process.env.APP_SCAN_DEV_PORT_COUNT) || 10
+  const count = numEnv('APP_SCAN_DEV_PORT_COUNT', DEFAULT_MAX_PORTS, 1, 100)
+  const base = numEnv('APP_SCAN_DEV_BASE_PORT', DEFAULT_PORT_START, 1, 65535 - count + 1)
   for (let i = 0; i < count; i++) {
     const port = base + i
     if (!(await isPortFree(port, host))) continue
     const url = `http://${host}:${port}`
     console.log(`e2e: no match, starting dev server on ${port} …`)
-    const child = spawn('npm', ['run', 'dev', '--', '--port', String(port)], {
+    const devArgs = ['run', 'dev', '--', '--port', String(port)]
+    echoCommand('npm', devArgs)
+    const child = spawn('npm', devArgs, {
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: true,
       // Deterministic-e2e hook: extra env comes from the manifest (see above).
       env: { ...process.env, ...extraSpawnEnv },
     })
+    let spawnError = null
+    const spawnFailed = new Promise(resolve => {
+      child.once('error', error => {
+        spawnError = error
+        resolve(null)
+      })
+    })
     child.stdout.on('data', d => process.stdout.write(`[dev:${port}] ${d}`))
     child.stderr.on('data', d => process.stderr.write(`[dev:${port}] ${d}`))
-    const payload = await waitForInfo(url, project, START_TIMEOUT_MS)
+    const payload = await Promise.race([waitForInfo(url, project, START_TIMEOUT_MS), spawnFailed])
     if (!payload) {
-      console.error(`e2e: dev server on ${port} did not answer in time`)
+      console.error(
+        spawnError
+          ? `e2e: dev server failed to start: ${spawnError instanceof Error ? spawnError.message : spawnError}`
+          : `e2e: dev server on ${port} did not answer in time`,
+      )
       await stopServer(child)
       process.exit(1)
     }
@@ -159,14 +172,31 @@ async function main() {
   const branch = positionals[1] ?? currentBranch()
   const host = '127.0.0.1'
 
-  const resolved = await resolveBaseUrl({ project, branch, host })
-  echoCommand('npx', ['playwright', 'test', ...playArgs])
-  const child = spawn('npx', ['playwright', 'test', ...playArgs], {
-    stdio: 'inherit',
-    env: { ...process.env, ...extraSpawnEnv, E2E_BASE_URL: resolved.url },
-  })
-  const code = await new Promise(resolve => child.on('exit', c => resolve(c ?? 1)))
-  if (resolved.server) await stopServer(resolved.server)
+  let resolved = null
+  let code = 0
+  try {
+    resolved = await resolveBaseUrl({ project, branch, host })
+    echoCommand('npx', ['playwright', 'test', ...playArgs])
+    const child = spawn('npx', ['playwright', 'test', ...playArgs], {
+      stdio: 'inherit',
+      env: { ...process.env, ...extraSpawnEnv, E2E_BASE_URL: resolved.url },
+    })
+    code = await new Promise(resolve => {
+      let settled = false
+      const finish = value => {
+        if (settled) return
+        settled = true
+        resolve(value)
+      }
+      child.once('error', error => {
+        console.error(error instanceof Error ? error.message : error)
+        finish(1)
+      })
+      child.once('exit', exitCode => finish(exitCode ?? 1))
+    })
+  } finally {
+    if (resolved?.server) await stopServer(resolved.server)
+  }
   process.exit(code)
 }
 

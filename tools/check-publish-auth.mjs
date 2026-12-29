@@ -19,14 +19,34 @@
 // SKIP_PUBLISH_AUTH_CHECK=1 (the publish itself still needs the write scope).
 
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const shell = process.platform === 'win32'
+import { echoCommand } from '../scripts/_run.mjs'
 
-function run(command, args) {
-  return execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell })
+function npmInvocation() {
+  if (process.platform !== 'win32') return { command: 'npm', prefixArgs: [], shell: false }
+  const candidates = [
+    process.env.npm_execpath,
+    resolve(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    resolve(dirname(process.execPath), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+  ].filter(
+    candidate =>
+      typeof candidate === 'string' &&
+      candidate &&
+      /\.(?:m?js|cjs)$/.test(candidate),
+  )
+  const cli = candidates.find(candidate => existsSync(candidate))
+  if (cli) return { command: process.execPath, prefixArgs: [cli], shell: false }
+  return { command: 'npm', prefixArgs: [], shell: true }
+}
+
+function run(args) {
+  const { command, prefixArgs, shell } = npmInvocation()
+  const fullArgs = [...prefixArgs, ...args]
+  echoCommand(command, fullArgs)
+  return execFileSync(command, fullArgs, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell })
 }
 
 /**
@@ -45,11 +65,36 @@ export function resolvePublishRegistry({ env = {}, publishConfig, configRegistry
 }
 
 export function readPublishConfig(root) {
+  const file = resolve(root, 'package.json')
+  let text
   try {
-    return JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).publishConfig ?? {}
-  } catch {
-    return {}
+    text = readFileSync(file, 'utf8')
+  } catch (error) {
+    throw new Error(`publish-auth: cannot read ${file}: ${error.message}`, { cause: error })
   }
+  try {
+    return JSON.parse(text)?.publishConfig ?? {}
+  } catch (error) {
+    throw new Error(`publish-auth: cannot parse ${file}: ${error.message}`, { cause: error })
+  }
+}
+
+const SHELL_META_RE = /[\s"'`$&|;<>\\^!]/
+
+export function validatePublishRegistry(registry) {
+  let url
+  try {
+    url = new URL(registry)
+  } catch {
+    throw new Error(`publish-auth: registry is not a valid URL: ${registry}`)
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(`publish-auth: registry must be an http(s) URL: ${registry}`)
+  }
+  if (SHELL_META_RE.test(registry)) {
+    throw new Error(`publish-auth: registry contains an unsafe character: ${registry}`)
+  }
+  return registry
 }
 
 /** npm's own reason for the failed probe, without the log-file tail. */
@@ -66,12 +111,22 @@ export function rejectionReason(error) {
 
 function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-  const configRegistry = run('npm', ['config', 'get', 'registry']).trim()
-  const registry = resolvePublishRegistry({
-    env: process.env,
-    publishConfig: readPublishConfig(root),
-    configRegistry,
-  })
+  let configRegistry
+  let registry
+  try {
+    configRegistry = run(['config', 'get', 'registry']).trim()
+    registry = validatePublishRegistry(
+      resolvePublishRegistry({
+        env: process.env,
+        publishConfig: readPublishConfig(root),
+        configRegistry,
+      }),
+    )
+  } catch (error) {
+    console.error(error.message)
+    process.exitCode = 1
+    return
+  }
 
   if (process.env.npm_config_dry_run === 'true' || process.env.SKIP_PUBLISH_AUTH_CHECK === '1') {
     console.log(`publish-auth: skipped for ${registry} (dry run or explicit skip)`)
@@ -80,7 +135,7 @@ function main() {
 
   let user
   try {
-    user = run('npm', ['whoami', '--registry', registry]).trim()
+    user = run(['whoami', '--registry', registry]).trim()
   } catch (error) {
     console.error(`publish-auth: no usable credentials for ${registry}`)
     console.error(`  npm said: ${rejectionReason(error)}`)
