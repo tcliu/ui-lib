@@ -153,7 +153,7 @@ export function listNestedGitDirs(root = process.cwd(), worktreesDir = DEFAULT_W
     try {
       entries = readdirSync(dir)
     } catch (error) {
-      if (!isExpectedProcError(error)) reportProbeWarning('scan readdir', error)
+      if (!isExitedProcError(error)) reportProbeWarning('scan readdir', error)
       return
     }
     for (const entry of entries) {
@@ -169,7 +169,7 @@ export function listNestedGitDirs(root = process.cwd(), worktreesDir = DEFAULT_W
       try {
         stat = statSync(full)
       } catch (error) {
-        if (!isExpectedProcError(error)) reportProbeWarning('scan stat', error)
+        if (!isExitedProcError(error)) reportProbeWarning('scan stat', error)
         continue
       }
       if (!stat.isDirectory()) continue
@@ -617,7 +617,7 @@ export function findProcessesInPath(worktreePath) {
     try {
       cwd = readlinkSync(`/proc/${pid}/cwd`)
     } catch (error) {
-      if (!isExpectedProcError(error)) reportProbeWarning(`read /proc/${pid}/cwd`, error)
+      if (!isExitedProcError(error)) reportProbeWarning(`read /proc/${pid}/cwd`, error)
       continue // exited, or another user's process
     }
     if (cwd === root || cwd.startsWith(root + path.sep)) {
@@ -637,7 +637,7 @@ function readProcessCmd(pid) {
     const cmd = parts.join(' ').replace(/[\0-\x1F\x7F]/g, '')
     return cmd.length > 80 ? `${cmd.slice(0, 80)}\u2026` : cmd
   } catch (error) {
-    if (!isExpectedProcError(error)) reportProbeWarning(`read /proc/${pid}/cmdline`, error)
+    if (!isExitedProcError(error)) reportProbeWarning(`read /proc/${pid}/cmdline`, error)
     return null
   }
 }
@@ -672,7 +672,7 @@ function readParentPid(pid) {
     const ppid = Number(fields[1])
     return Number.isFinite(ppid) ? ppid : null
   } catch (error) {
-    if (!isExpectedProcError(error)) reportProbeWarning(`read /proc/${pid}/stat`, error)
+    if (!isExitedProcError(error)) reportProbeWarning(`read /proc/${pid}/stat`, error)
     return null
   }
 }
