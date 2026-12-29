@@ -2,8 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushSync, mount, unmount } from 'svelte'
 import Harness from './tag-input.harness.svelte'
 
+interface TagInputHarness {
+  setValue(next: string[]): void
+  queueValue(next: string[]): void
+  flushPendingCommit(): void
+}
+
 let target: HTMLDivElement
-let instance: ReturnType<typeof mount> | null = null
+let instance: TagInputHarness | null = null
 
 beforeEach(() => {
   target = document.createElement('div')
@@ -49,16 +55,34 @@ function pressKey(key: string): void {
   flushSync()
 }
 
+function pointer(target: EventTarget, type: string, init: Record<string, unknown> = {}): void {
+  const event =
+    typeof PointerEvent === 'function'
+      ? new PointerEvent(type, { bubbles: true, ...init })
+      : Object.assign(new Event(type, { bubbles: true }), init)
+  target.dispatchEvent(event)
+  flushSync()
+}
+
+// The keyboard-focus caret fix is deferred one frame after the browser's own
+// select-all placement.
+function nextFrame(): Promise<void> {
+  return new Promise(resolve => requestAnimationFrame(() => resolve()))
+}
+
+function setValue(next: string[]): void {
+  instance!.setValue(next)
+  flushSync()
+}
+
 function openPanel(): void {
   input().focus()
   flushSync()
 }
 
-// The chip's inner span, the parent of its remove button.
+// The chip's pill element, marked by the shared Chip.
 function chipSpans(): HTMLElement[] {
-  return [...target.querySelectorAll('button[aria-label^="Remove "]')].map(
-    el => el.parentElement as HTMLElement,
-  )
+  return [...target.querySelectorAll<HTMLElement>('[data-chip]')]
 }
 
 // The colour class of each rendered chip (the Chip's inner span).
@@ -163,6 +187,19 @@ describe('TagInput editing', () => {
     expect(input().disabled).toBe(true)
   })
 
+  it('places the caret after the draft on focus and a single click', async () => {
+    render({ value: ['svelte'], options: [] })
+    const el = input()
+    type('draft')
+    el.focus()
+    await nextFrame()
+    expect([el.selectionStart, el.selectionEnd]).toEqual([5, 5])
+
+    el.setSelectionRange(0, 0)
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    expect([el.selectionStart, el.selectionEnd]).toEqual([5, 5])
+  })
+
   it('shows the hint only while no tag occupies the row', async () => {
     render({ value: [], options: [], placeholder: 'Add a tag' })
     expect(input().placeholder).toBe('Add a tag')
@@ -170,6 +207,322 @@ describe('TagInput editing', () => {
     instance = null
     render({ value: ['svelte'], options: [], placeholder: 'Add a tag' })
     expect(input().placeholder).toBe('')
+  })
+
+  it('keeps a drag selection when a pointer press focuses the field', async () => {
+    render({ value: [], options: [] })
+    const el = input()
+    type('draft')
+    el.setSelectionRange(0, 0)
+    pointer(el, 'pointerdown')
+    el.focus()
+    el.setSelectionRange(1, 4)
+    pointer(el, 'pointerup')
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    flushSync()
+    await Promise.resolve()
+    expect([el.selectionStart, el.selectionEnd]).toEqual([1, 4])
+  })
+
+  it('keeps a double-click word selection instead of moving the caret to the end', async () => {
+    render({ value: [], options: [] })
+    const el = input()
+    type('hello world')
+    el.setSelectionRange(0, 0)
+    pointer(el, 'pointerdown')
+    el.focus()
+    pointer(el, 'pointerup')
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    // The browser selects the word on the second click; the detail-2 click must
+    // leave that selection alone.
+    el.setSelectionRange(0, 5)
+    pointer(el, 'pointerdown')
+    pointer(el, 'pointerup')
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))
+    flushSync()
+    await Promise.resolve()
+    expect([el.selectionStart, el.selectionEnd]).toEqual([0, 5])
+  })
+
+  it('does not move the caret when focus leaves before the deferred write', async () => {
+    render({ value: [], options: [] })
+    const el = input()
+    type('draft')
+    el.setSelectionRange(0, 0)
+    el.focus()
+    el.blur()
+    await nextFrame()
+    expect([el.selectionStart, el.selectionEnd]).toEqual([0, 0])
+  })
+
+  it('commits and clears the pointer latch on pointercancel', () => {
+    const onChange = vi.fn()
+    render({ value: ['svelte'], options: ['kit'], onChange })
+    openPanel()
+    type('ki')
+    const outside = document.createElement('button')
+    target.appendChild(outside)
+
+    pointer(outside, 'pointerdown')
+    expect(onChange).not.toHaveBeenCalled()
+    pointer(outside, 'pointercancel')
+    expect(onChange).toHaveBeenCalledWith(['svelte', 'ki'])
+    expect(optionLabels()).toEqual([])
+  })
+
+  it('clears the pointer latch when pointerup propagation is stopped', async () => {
+    render({ value: [], options: [] })
+    const el = input()
+    type('draft')
+    el.setSelectionRange(0, 0)
+    pointer(el, 'pointerdown')
+    el.addEventListener('pointerup', event => event.stopPropagation(), { once: true })
+    pointer(el, 'pointerup')
+    el.focus()
+    await nextFrame()
+    expect([el.selectionStart, el.selectionEnd]).toEqual([5, 5])
+  })
+
+  it('clears a stuck pointer latch on window blur, keydown, and document visibility change', async () => {
+    render({ value: [], options: [] })
+    const el = input()
+    type('draft')
+    const resets: (() => void)[] = [
+      () => window.dispatchEvent(new Event('blur')),
+      () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' })),
+      () => document.dispatchEvent(new Event('visibilitychange')),
+    ]
+    for (const reset of resets) {
+      el.setSelectionRange(0, 0)
+      pointer(el, 'pointerdown')
+      reset()
+      el.focus()
+      await nextFrame()
+      expect([el.selectionStart, el.selectionEnd]).toEqual([5, 5])
+      el.blur()
+    }
+  })
+
+  it('flushes a pending outside-close commit when the document becomes hidden', () => {
+    const onChange = vi.fn()
+    render({ value: ['svelte'], options: ['kit'], onChange })
+    openPanel()
+    type('ki')
+    const outside = document.createElement('button')
+    target.appendChild(outside)
+
+    pointer(outside, 'pointerdown')
+    expect(onChange).not.toHaveBeenCalled()
+
+    const descriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    try {
+      document.dispatchEvent(new Event('visibilitychange'))
+      flushSync()
+    } finally {
+      if (descriptor) Object.defineProperty(document, 'visibilityState', descriptor)
+      else Reflect.deleteProperty(document, 'visibilityState')
+    }
+    expect(onChange).toHaveBeenCalledWith(['svelte', 'ki'])
+    expect(optionLabels()).toEqual([])
+  })
+
+  it('holds an outside-click commit until the pressed control has handled its click', async () => {
+    const onChange = vi.fn()
+    render({ value: ['svelte'], options: ['kit'], onChange })
+    openPanel()
+    type('ki')
+    const outside = document.createElement('button')
+    let committedBeforeClick = true
+    outside.addEventListener('click', () => {
+      committedBeforeClick = onChange.mock.calls.length > 0
+    })
+    target.appendChild(outside)
+
+    pointer(outside, 'pointerdown')
+    // During the press the panel stays open and the draft is not committed.
+    expect(optionLabels()).toEqual(['kit'])
+    expect(onChange).not.toHaveBeenCalled()
+
+    pointer(outside, 'pointerup')
+    outside.click()
+    expect(committedBeforeClick).toBe(false)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    flushSync()
+    expect(onChange).toHaveBeenCalledWith(['svelte', 'ki'])
+    expect(optionLabels()).toEqual([])
+  })
+
+  it('keeps the outside-click commit deferred when focus moves to the pressed control', async () => {
+    const onChange = vi.fn()
+    render({ value: ['svelte'], options: ['kit'], onChange })
+    openPanel()
+    type('ki')
+    const outside = document.createElement('button')
+    let committedBeforeClick = true
+    outside.addEventListener('click', () => {
+      committedBeforeClick = onChange.mock.calls.length > 0
+    })
+    target.appendChild(outside)
+
+    pointer(outside, 'pointerdown')
+    outside.focus()
+    flushSync()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(optionLabels()).toEqual(['kit'])
+
+    pointer(outside, 'pointerup')
+    outside.click()
+    expect(committedBeforeClick).toBe(false)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    flushSync()
+    expect(onChange).toHaveBeenCalledWith(['svelte', 'ki'])
+  })
+
+  it('discards an outside-close commit when the controlled value changes first', async () => {
+    const onChange = vi.fn()
+    const onQueryChange = vi.fn()
+    render({ value: ['svelte'], options: ['kit'], onChange, onQueryChange })
+    openPanel()
+    type('ki')
+    const outside = document.createElement('button')
+    target.appendChild(outside)
+
+    pointer(outside, 'pointerdown')
+    expect(onChange).not.toHaveBeenCalled()
+    // A Reset/Unapply replaces the controlled value before the deferred close.
+    setValue(['kit'])
+    pointer(outside, 'pointerup')
+    outside.click()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    flushSync()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onQueryChange).toHaveBeenLastCalledWith('')
+    expect(input().value).toBe('')
+    expect(optionLabels()).toEqual([])
+  })
+
+  it('discards an outside-close commit when the click target queues a controlled value update', async () => {
+    const onChange = vi.fn()
+    const onQueryChange = vi.fn()
+    render({ value: ['svelte'], options: ['kit'], onChange, onQueryChange })
+    openPanel()
+    type('ki')
+    // Each user interaction is its own task; drain Svelte's earlier flush.
+    await Promise.resolve()
+    const outside = document.createElement('button')
+    outside.addEventListener('click', () => {
+      // A parent update queued by the target handler only lands on the next
+      // Svelte flush, which must run before the deferred outside-close decides
+      // whether the snapshot is stale.
+      instance!.queueValue(['kit'])
+    })
+    target.appendChild(outside)
+
+    pointer(outside, 'pointerdown')
+    await Promise.resolve()
+    pointer(outside, 'pointerup')
+    await Promise.resolve()
+    outside.click()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    flushSync()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onQueryChange).toHaveBeenLastCalledWith('')
+    expect(input().value).toBe('')
+    expect(optionLabels()).toEqual([])
+  })
+
+  it('commits an outside-close draft when the parent passes an equal fresh array', async () => {
+    const onChange = vi.fn()
+    render({ value: ['svelte'], options: ['kit'], onChange })
+    openPanel()
+    type('ki')
+    const outside = document.createElement('button')
+    outside.addEventListener('click', () => {
+      // A new array with equal content is not a controlled-value change.
+      instance!.setValue(['svelte'])
+    })
+    target.appendChild(outside)
+
+    pointer(outside, 'pointerdown')
+    pointer(outside, 'pointerup')
+    outside.click()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    flushSync()
+    expect(onChange).toHaveBeenCalledWith(['svelte', 'ki'])
+    expect(optionLabels()).toEqual([])
+  })
+
+  it('commits an outside-close draft when the host unmounts the field', async () => {
+    const onChange = vi.fn()
+    const onQueryChange = vi.fn()
+    render({ value: ['svelte'], options: ['kit'], onChange, onQueryChange })
+    openPanel()
+    type('ki')
+    expect(onQueryChange).toHaveBeenLastCalledWith('ki')
+    const outside = document.createElement('button')
+    target.appendChild(outside)
+
+    pointer(outside, 'pointerdown')
+    expect(onChange).not.toHaveBeenCalled()
+    // A host popover can close synchronously on the outside pointerdown.
+    await unmount(instance!)
+    instance = null
+    expect(onChange).toHaveBeenCalledWith(['svelte', 'ki'])
+    expect(onQueryChange).toHaveBeenLastCalledWith('')
+  })
+
+  it('lets a host flush a pending outside-close commit before state changes', () => {
+    const onChange = vi.fn()
+    const onQueryChange = vi.fn()
+    render({ value: ['svelte'], options: ['kit'], onChange, onQueryChange })
+    openPanel()
+    type('ki')
+    const outside = document.createElement('button')
+    target.appendChild(outside)
+
+    pointer(outside, 'pointerdown')
+    instance!.flushPendingCommit()
+    flushSync()
+    expect(onChange).toHaveBeenCalledWith(['svelte', 'ki'])
+    expect(onQueryChange).toHaveBeenLastCalledWith('')
+    expect(optionLabels()).toEqual([])
+  })
+
+  it('discards a host-flushed outside-close commit when a queued value update lands first', () => {
+    const onChange = vi.fn()
+    const onQueryChange = vi.fn()
+    render({ value: ['svelte'], options: ['kit'], onChange, onQueryChange })
+    openPanel()
+    type('ki')
+    const outside = document.createElement('button')
+    target.appendChild(outside)
+
+    pointer(outside, 'pointerdown')
+    instance!.queueValue(['kit'])
+    instance!.flushPendingCommit()
+    flushSync()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onQueryChange).toHaveBeenLastCalledWith('')
+    expect(input().value).toBe('')
+    expect(optionLabels()).toEqual([])
+  })
+
+  it('discards an outside-close draft when unmounted after the value changed', async () => {
+    const onChange = vi.fn()
+    const onQueryChange = vi.fn()
+    render({ value: ['svelte'], options: ['kit'], onChange, onQueryChange })
+    openPanel()
+    type('ki')
+    const outside = document.createElement('button')
+    target.appendChild(outside)
+
+    pointer(outside, 'pointerdown')
+    setValue(['kit'])
+    await unmount(instance!)
+    instance = null
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onQueryChange).toHaveBeenLastCalledWith('')
   })
 })
 
@@ -344,6 +697,33 @@ describe('TagInput chip colours', () => {
   it('applies the caller chip style to the chip', () => {
     render({ value: ['svelte'], options: [], chipStyle: () => 'color: rgb(1, 2, 3)' })
     expect(chipStyles()[0]).toContain('color: rgb(1, 2, 3)')
+  })
+
+  it('fits the chip border box to the tag line through CSS alone', () => {
+    render({ value: ['svelte'], options: [] })
+    const style = chipStyles()[0]!
+    expect(style).toContain('box-sizing: border-box')
+    expect(style).toContain('height: var(--tag-line)')
+    expect(style).toContain('--chip-line: var(--tag-line)')
+    expect(style).toContain('--chip-pad-y: 0px')
+    expect(style).not.toContain('--chip-border-y')
+  })
+
+  it('keeps the CSS line fit for borderless and thicker caller chips', async () => {
+    for (const chipClass of ['rounded-full', 'rounded-full border-2']) {
+      if (instance) {
+        await unmount(instance)
+        instance = null
+      }
+      render({ value: ['svelte'], options: [], chipClass })
+      const style = chipStyles()[0]!
+      expect(style).toContain('height: var(--tag-line)')
+    }
+  })
+
+  it('lets chipStyle override the chip line-fit pad', () => {
+    render({ value: ['svelte'], options: [], chipStyle: () => '--chip-pad-y: 9px' })
+    expect(chipStyles()[0]).toContain('--chip-pad-y: 9px')
   })
 
   it('renders the caller dot style before the option label', () => {

@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { compileSnippet, replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
+import { compileSnippet, headerReset, replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
 
 // TagInput follows the converted showcase layout: the code toggle sits beside
-// the component title, the demo sits in a borderless resizable frame, and the
+// the component title, the demo sits in the shell's full-width demo row, and the
 // props table appends an editable Value column.
-test('showcase: TagInput hosts its code toggle in the title row beside a resizable demo', async ({ page }) => {
+test('showcase: TagInput hosts its code toggle in the title row beside the full-width demo', async ({ page }) => {
   await page.goto('/components/tag-input')
   // Hydration binds the toggle and compile handlers; wait before interacting.
   await page.waitForLoadState('networkidle')
@@ -15,9 +15,8 @@ test('showcase: TagInput hosts its code toggle in the title row beside a resizab
   await expect(page.getByRole('heading', { level: 2, name: 'TagInput' })).toBeVisible()
   await expect(toggle).toHaveCount(1)
 
-  // The demo sits in a resizable frame. Resizable renders its width, height,
-  // and corner handles unconditionally.
-  await expect(demo.locator('[role="separator"]')).toHaveCount(3)
+  // The demo sits directly in the shell's demo row, with no resizable stage.
+  await expect(demo.locator('[role="separator"]')).toHaveCount(0)
 
   // The props table appends a Value column.
   await expect(page.getByRole('columnheader', { name: 'Value' })).toBeVisible()
@@ -96,9 +95,14 @@ test('showcase: the TagInput chip and option cells edit prefix text applied by t
   // The suggestion panel portals to document.body, so anchor on the page.
   await expect(page.getByRole('option', { name: '»forms' })).toBeVisible()
 
-  // Unapplying restores the built-in renderers.
+  // Clicking the eye with the suggestions open still lands: the outside press
+  // defers its draft commit until the eye's own click has run, so the re-render
+  // cannot swallow the first click, and both effects apply.
   await page.getByRole('button', { name: 'Unapply chip', exact: true }).click()
   await expect(demo).not.toContainText('#svelte')
+  await expect(demo).toContainText('tags: svelte, kit, for')
+  await expect(page.getByRole('button', { name: 'Apply chip', exact: true })).toBeVisible()
+  await expect(page.getByRole('option', { name: '»forms' })).toHaveCount(0)
 })
 
 test('showcase: the TagInput value cell edits JSON through a dialog', async ({ page, context }) => {
@@ -155,6 +159,71 @@ test('showcase: the TagInput options and value eyes apply and unapply the lists'
   await expect(page.getByRole('button', { name: 'Apply options' })).toBeVisible()
   await page.getByRole('button', { name: 'Apply options' }).click()
   await expect(page.getByRole('button', { name: 'Unapply options' })).toBeVisible()
+})
+
+test('showcase: the header Reset discards a pending TagInput draft commit', async ({ page }) => {
+  await page.goto('/components/tag-input')
+  await page.waitForLoadState('networkidle')
+
+  const demo = showcaseDemo(page)
+  const input = demo.getByRole('combobox')
+  await input.fill('forms')
+  await page.getByRole('option', { name: 'forms', exact: true }).click()
+  await expect(demo).toContainText('tags: svelte, kit, forms')
+
+  await input.fill('icons')
+  await expect(page.getByRole('option', { name: 'icons', exact: true })).toBeVisible()
+
+  // Reset replaces the controlled value while the outside press's deferred
+  // commit is still queued; the stale draft must not land back on the reset.
+  await headerReset(page).click()
+  await expect(demo).toContainText('tags: svelte, kit')
+  await expect(demo).not.toContainText('forms')
+  await expect(demo).not.toContainText('icons')
+  await expect(input).toHaveValue('')
+})
+
+test('showcase: unapplying the TagInput value eye discards a pending draft commit', async ({
+  page,
+}) => {
+  await page.goto('/components/tag-input')
+  await page.waitForLoadState('networkidle')
+
+  const demo = showcaseDemo(page)
+  const input = demo.getByRole('combobox')
+  await input.fill('icons')
+  await expect(page.getByRole('option', { name: 'icons', exact: true })).toBeVisible()
+
+  // Unapplying the value eye omits the controlled list before the deferred
+  // outside-close commit runs, so the draft must not be written into it.
+  await page.getByRole('button', { name: 'Unapply value', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Apply value', exact: true })).toBeVisible()
+  await expect(demo).not.toContainText('tags:')
+  await page.getByRole('button', { name: 'Apply value', exact: true }).click()
+  await expect(demo).toContainText('tags: svelte, kit')
+  await expect(demo).not.toContainText('icons')
+})
+
+test('showcase: Tab into the prefilled TagInput keeps the draft and appends typed text', async ({
+  page,
+}) => {
+  await page.goto('/components/tag-input')
+  await page.waitForLoadState('networkidle')
+
+  const input = showcaseDemo(page).getByRole('combobox')
+  await input.fill('draft')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Shift+Tab')
+  await expect(input).not.toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(input).toBeFocused()
+  // Let the deferred keyboard-focus caret fix land after the browser's own
+  // whole-value selection.
+  await expect
+    .poll(() => input.evaluate(element => (element as HTMLInputElement).selectionStart))
+    .toBe(5)
+  await page.keyboard.type('x')
+  await expect(input).toHaveValue('draftx')
 })
 
 test('showcase: the TagInput defaultValue cell stages a clear baseline through a dialog', async ({
@@ -247,7 +316,7 @@ test('showcase: the TagInput clear cross stays on the first row of a wrapped lis
   await dialog.getByRole('button', { name: 'OK', exact: true }).click()
   await expect(dialog).toHaveCount(0)
 
-  const box = demo.getByRole('combobox').locator('xpath=../..')
+  const box = demo.locator('[data-tag-input-box]')
   const firstChipRemove = demo.getByRole('button', { name: 'Remove alpha', exact: true })
   await expect(firstChipRemove).toBeVisible()
   const boxRect = (await box.boundingBox())!
@@ -265,41 +334,105 @@ test('showcase: the TagInput clear cross stays on the first row of a wrapped lis
   expect(boxRect.height).toBeGreaterThan(clearRect.height * 2)
 })
 
-test('showcase: the TagInput caret stays on the last chip row while the row has room', async ({
+test('showcase: the TagInput demo loads with its suggestions closed and a click places the caret after the draft', async ({ page }) => {
+  await page.goto('/components/tag-input')
+  await page.waitForLoadState('networkidle')
+
+  const input = showcaseDemo(page).getByRole('combobox')
+  await expect(input).not.toBeFocused()
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+
+  await input.fill('draft')
+  await input.evaluate(element => (element as HTMLInputElement).setSelectionRange(0, 0))
+  await input.click({ position: { x: 2, y: 8 } })
+  await expect
+    .poll(() => input.evaluate(element => (element as HTMLInputElement).selectionStart))
+    .toBe(5)
+})
+
+test('showcase: a new value appends to the current line while it fits and wraps when it does not', async ({
   page,
-  context,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/components/tag-input')
   await page.waitForLoadState('networkidle')
 
   const demo = showcaseDemo(page)
-  await page.getByRole('button', { name: 'Edit value' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Edit value' })
-  await expect(dialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
-  await replaceSnippet(page, JSON.stringify(['svelte', 'kit', 'icons', 'forms']), dialog)
-  await dialog.getByRole('button', { name: 'OK', exact: true }).click()
-  await expect(dialog).toHaveCount(0)
-
   const input = demo.getByRole('combobox')
-  const lastChipRemove = demo.getByRole('button', { name: 'Remove forms', exact: true })
-  await expect(lastChipRemove).toBeVisible()
+  const box = demo.locator('[data-tag-input-box]')
+  const kitRemove = demo.getByRole('button', { name: 'Remove kit', exact: true })
+  const initialBoxWidth = (await box.boundingBox())!.width
+  expect(initialBoxWidth).toBeCloseTo(178, 0)
+  expect((await input.boundingBox())!.width).toBeGreaterThan(20)
+  expect((await input.boundingBox())!.width).toBeLessThan(178)
 
-  // The entry's floor is its caret line, not a field width, so the input takes
-  // whatever the row has left instead of wrapping a row that still has room.
-  const minWidth = await input.evaluate(el => parseFloat(getComputedStyle(el).minWidth))
-  expect(minWidth).toBeLessThan(16)
-
+  // The third value moves to the next line; the bordered field keeps its
+  // TextInput-sized box and the entry follows the last chip.
+  await input.fill('icons')
+  await input.press('Enter')
+  const iconsRemove = demo.getByRole('button', { name: 'Remove icons', exact: true })
+  await expect(iconsRemove).toBeVisible()
+  const iconsRect = (await iconsRemove.boundingBox())!
+  const kitRect = (await kitRemove.boundingBox())!
   const inputRect = (await input.boundingBox())!
-  const chipRect = (await lastChipRemove.boundingBox())!
-  expect(
-    Math.abs(inputRect.y + inputRect.height / 2 - (chipRect.y + chipRect.height / 2)),
-  ).toBeLessThan(2)
+  expect((await box.boundingBox())!.width).toBeCloseTo(initialBoxWidth, 0)
+  expect(iconsRect.y).toBeGreaterThan(kitRect.y + kitRect.height)
+  expect(Math.abs(inputRect.y + inputRect.height / 2 - (iconsRect.y + iconsRect.height / 2))).toBeLessThan(2)
+  expect(inputRect.x).toBeGreaterThan(iconsRect.x + iconsRect.width)
+  expect(inputRect.width).toBeLessThan(178)
+  expect(inputRect.width).toBeGreaterThan(20)
+})
 
-  // One row: no empty line under the chips, and the caret line sits on the row.
-  const boxRect = (await input.locator('xpath=../..').boundingBox())!
-  const pillRect = (await lastChipRemove.locator('xpath=..').boundingBox())!
-  expect(boxRect.height).toBeLessThan(pillRect.height * 2)
+test('showcase: the TagInput suggestion panel sits one size-ratio gap below the field', async ({ page }) => {
+  await page.goto('/components/tag-input')
+  await page.waitForLoadState('networkidle')
+
+  const demo = showcaseDemo(page)
+  const input = demo.getByRole('combobox')
+  await input.click()
+  await input.pressSequentially('t')
+  const panel = page.getByRole('listbox')
+  await expect(panel).toBeVisible()
+  const box = demo.locator('[data-tag-input-box]')
+  const [boxRect, panelRect] = await Promise.all([box.boundingBox(), panel.boundingBox()])
+  expect(Math.abs(panelRect!.y - (boxRect!.y + boxRect!.height) - 2.4)).toBeLessThanOrEqual(1)
+})
+
+test('showcase: the built-in chips fit the tag line box at every size and border width', async ({
+  page,
+}) => {
+  await page.goto('/components/tag-input')
+  await page.waitForLoadState('networkidle')
+
+  const demo = showcaseDemo(page)
+  const box = demo.locator('[data-tag-input-box]')
+  const chip = demo
+    .locator('[data-chip]')
+    .filter({ has: page.getByRole('button', { name: 'Remove svelte', exact: true }) })
+  const chipToLineDelta = async () => {
+    const [lineHeight, chipHeight] = await Promise.all([
+      box.evaluate(element => parseFloat(getComputedStyle(element).getPropertyValue('--tag-line'))),
+      chip.evaluate(element => element.getBoundingClientRect().height),
+    ])
+    expect(lineHeight).toBeGreaterThan(0)
+    return Math.abs(chipHeight - lineHeight)
+  }
+
+  for (const size of ['xs', 'sm', 'md', 'lg', 'xl']) {
+    await page.getByRole('combobox', { name: 'size value', exact: true }).click()
+    await page.getByRole('option', { name: size, exact: true }).click()
+    await expect.poll(chipToLineDelta).toBeLessThanOrEqual(0.5)
+  }
+
+  // Reset to md, then exercise a borderless and a thicker caller-owned frame.
+  await page.getByRole('combobox', { name: 'size value', exact: true }).click()
+  await page.getByRole('option', { name: 'md', exact: true }).click()
+  const chipClassField = page.getByRole('textbox', { name: 'chipClass value', exact: true })
+  await chipClassField.fill('rounded-full')
+  await expect(chip).toHaveCSS('border-top-width', '0px')
+  await expect.poll(chipToLineDelta).toBeLessThanOrEqual(0.5)
+  await chipClassField.fill('rounded-full border-2')
+  await expect(chip).toHaveCSS('border-top-width', '2px')
+  await expect.poll(chipToLineDelta).toBeLessThanOrEqual(0.5)
 })
 
 test('showcase: the TagInput suggestions come back after Escape, and Enter commits', async ({ page }) => {

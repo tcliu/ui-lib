@@ -2,20 +2,22 @@
   import TagInput, { TAG_INPUT_RATIOS } from '#lib/components/TagInput.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
-  import { enumField, textField, boolField, sizeField, jsonField, snippetField } from '#showcase/playground/snippet-field.js'
+  import {
+    enumField,
+    textField,
+    boolField,
+    sizeField,
+    jsonField,
+    snippetField,
+  } from '#showcase/playground/snippet-field.js'
   import { applied, appliedFlag, eye, eyeFlag, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
   import { type TriState } from '#showcase/playground/snippet-build.js'
   import { appliedRatios, componentRatiosField } from '#showcase/playground/text-input-ratios.js'
   import type { TagInputRatioOverrides } from '#lib/components/TagInput.svelte'
-  import {
-    buildTagInputSnippet,
-    parseTagListJson,
-    parseTagListValue,
-    TAG_STAGE_DEFAULT_WIDTH,
-    TAG_STAGE_MIN_WIDTH,
-  } from './demo-snippet'
+  import { buildTagInputSnippet, parseTagListJson, parseTagListValue } from './demo-snippet'
 
   const i18n = getI18nContext()
 
@@ -49,19 +51,25 @@
     chip: staged(''),
     option: staged(''),
     defaultValue: staged([] as string[]),
+    fullWidth: staged('no' as TriState),
     clearable: staged('no' as TriState),
     clearLabel: staged('Clear tags'),
     clearPlacement: staged('auto'),
-    stageWidth: TAG_STAGE_DEFAULT_WIDTH,
   }
   let pg = $state(structuredClone(INITIAL))
+  const history = usePlaygroundHistory({
+    read: () => pg,
+    write: next => {
+      pg = next
+    },
+  })
   // The tag lists apply only while their eye toggle is on (both on, so the
   // cleared form renders the current demo).
   // The default list applies only while its eye toggle is on (off, so the
   // cleared form renders the component default).
-  // Stage width is interaction state, not a curated option; Reset restores it.
 
   const disabled = $derived(appliedFlag(pg.disabled))
+  const fullWidth = $derived(appliedFlag(pg.fullWidth))
   const clearable = $derived(appliedFlag(pg.clearable))
   const demoClearLabel = $derived(applied(pg.clearLabel) || undefined)
   const demoClearPlacement = $derived(
@@ -84,10 +92,6 @@
     { value: 'outside', label: 'outside' },
   ]
 
-  function clearPlayground() {
-    pg = structuredClone(INITIAL)
-  }
-
   const code = $derived.by(() =>
     buildTagInputSnippet({
       value: pg.value,
@@ -98,6 +102,7 @@
       ratios: pg.ratios,
       palette: pg.palette,
       disabled: pg.disabled,
+      fullWidth: pg.fullWidth,
       id: pg.id,
       chipClass: pg.chipClass,
       chip: pg.chip,
@@ -109,12 +114,18 @@
     }),
   )
 
-  
   // Editable rows first (primitives, plain data, and snippets, A–Z), then the
   // function props (A–Z). Snippet rows keep no Value editor yet; the snippet
   // playground remains their customization surface.
   const fields: SyncableFieldConfig[] = $derived([
-    textField({ name: 'ariaLabel', type: 'string?', defaultValue: '—', note: 'Accessible name for the entry; the placeholder stays a hint.', clearable: true, ...eye(pg.ariaLabel) }),
+    textField({
+      name: 'ariaLabel',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Accessible name for the entry; the placeholder stays a hint.',
+      clearable: true,
+      ...eye(pg.ariaLabel),
+    }),
     snippetField({
       type: 'Snippet<[tag, remove]>',
       name: 'chip',
@@ -123,10 +134,40 @@
       onChange: value => (pg.chip.value = value),
       toggle: eyeToggle(pg.chip),
     }),
-    textField({ name: 'chipClass', type: 'string | ((tag: string) => string)?', defaultValue: '—', note: 'Chip classes; a string applies to all, a function overrides per tag (wins over the palette) and owns the whole class string, shape included.', clearable: true, ...eye(pg.chipClass) }),
-    textField({ name: 'clearLabel', type: 'string?', defaultValue: "'Clear tags'", note: 'Accessible name for the clear button.', editorDefaultValue: 'Clear tags', clearable: true, placeholder: 'Clear tags', ...eye(pg.clearLabel) }),
-    enumField({ name: 'clearPlacement', type: "'auto' | 'inside' | 'outside'", defaultValue: "'auto'", note: 'Inside overlays the box edge; outside sits after it; auto renders inside with the tags.', options: clearPlacementOptions, placeholder: 'auto', clearLabel: 'Clear placement', ...eye(pg.clearPlacement) }),
-    boolField({ name: 'clearable', defaultValue: 'false', note: 'Appends a cross button that resets the tags to the default value.', ...eyeFlag(pg.clearable) }),
+    textField({
+      name: 'chipClass',
+      type: 'string | ((tag: string) => string)?',
+      defaultValue: '—',
+      note: 'Chip classes; a string applies to all, a function overrides per tag (wins over the palette) and owns the whole class string, shape included.',
+      clearable: true,
+      ...eye(pg.chipClass),
+    }),
+    textField({
+      name: 'clearLabel',
+      type: 'string?',
+      defaultValue: "'Clear tags'",
+      note: 'Accessible name for the clear button.',
+      editorDefaultValue: 'Clear tags',
+      clearable: true,
+      placeholder: 'Clear tags',
+      ...eye(pg.clearLabel),
+    }),
+    enumField({
+      name: 'clearPlacement',
+      type: "'auto' | 'inside' | 'outside'",
+      defaultValue: "'auto'",
+      note: 'Inside overlays the box edge; outside sits after it; auto renders inside with the tags.',
+      options: clearPlacementOptions,
+      placeholder: 'auto',
+      clearLabel: 'Clear placement',
+      ...eye(pg.clearPlacement),
+    }),
+    boolField({
+      name: 'clearable',
+      defaultValue: 'false',
+      note: 'Appends a cross button that resets the tags to the default value.',
+      ...eyeFlag(pg.clearable),
+    }),
     jsonField({
       name: 'defaultValue',
       type: 'string[]?',
@@ -138,12 +179,33 @@
           stage(pg.defaultValue, parsed)
         }
       },
-      dialog: { valid: (draft: string) => parseTagListJson(draft) != null, invalidMessage: 'Invalid default-value JSON. Use an array of strings.', title: 'Edit default value' },
+      dialog: {
+        valid: (draft: string) => parseTagListJson(draft) != null,
+        invalidMessage: 'Invalid default-value JSON. Use an array of strings.',
+        title: 'Edit default value',
+      },
       toggle: eyeToggle(pg.defaultValue),
-      sync: { kind: 'scriptJson', parseJson: parseTagListValue, setJson: value => (pg.defaultValue.value = value as string[]) },
+      sync: {
+        kind: 'scriptJson',
+        parseJson: parseTagListValue,
+        setJson: value => (pg.defaultValue.value = value as string[]),
+      },
     }),
     boolField({ name: 'disabled', defaultValue: 'false', note: 'Disables the input.', ...eyeFlag(pg.disabled) }),
-    textField({ name: 'id', type: 'string?', defaultValue: '—', note: 'Native input id.', clearable: true, ...eye(pg.id) }),
+    boolField({
+      name: 'fullWidth',
+      defaultValue: 'false',
+      note: 'Stretches the tag row and its entry to fill the container width.',
+      ...eyeFlag(pg.fullWidth),
+    }),
+    textField({
+      name: 'id',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Native input id.',
+      clearable: true,
+      ...eye(pg.id),
+    }),
     { name: 'inputRef', type: 'HTMLInputElement | null', defaultValue: 'null', note: 'Bindable native input.' },
     snippetField({
       type: 'Snippet<[tag]>',
@@ -164,18 +226,49 @@
           stage(pg.options, parsed)
         }
       },
-      dialog: { valid: (draft: string) => parseTagListJson(draft) != null, invalidMessage: 'Invalid options JSON. Use an array of strings.', title: 'Edit options' },
+      dialog: {
+        valid: (draft: string) => parseTagListJson(draft) != null,
+        invalidMessage: 'Invalid options JSON. Use an array of strings.',
+        title: 'Edit options',
+      },
       toggle: eyeToggle(pg.options),
-      sync: { kind: 'scriptJson', parseJson: parseTagListValue, setJson: value => (pg.options.value = value as string[]) },
+      sync: {
+        kind: 'scriptJson',
+        parseJson: parseTagListValue,
+        setJson: value => (pg.options.value = value as string[]),
+      },
     }),
     {
       name: 'palette',
       type: 'readonly string[]?',
       defaultValue: 'built-in',
-      note: 'Per-tag colour classes; replaces the built-in palette.', editor: 'enum', options: paletteOptions, clearLabel: 'Clear palette', ...eye(pg.palette), onChange: value => stage(pg.palette, value), toggle: eyeToggle(pg.palette), sync: { kind: 'scopeReset', scopeRef: 'altPalette' } },
-    textField({ name: 'placeholder', type: 'string?', defaultValue: '—', note: 'Placeholder text.', clearable: true, ...eye(pg.placeholder) }),
-    componentRatiosField({ base: TAG_INPUT_RATIOS, type: 'TagInputRatioOverrides?', note: 'Partial override of the tag-row ratios (font, paddings, gap, and the inner input\'s vertical padding and caret-line width) plus the shared text-field clear cross (its trimmed button, reserved slot, and gutter); the line box follows the font and the clear inset follows padX.', value: pg.ratios }),
-    sizeField({ note: 'Control scale; numbers are icon-scale pixels interpolated between the steps.', ...eye(pg.size) }),
+      note: 'Per-tag colour classes; replaces the built-in palette.',
+      editor: 'enum',
+      options: paletteOptions,
+      clearLabel: 'Clear palette',
+      ...eye(pg.palette),
+      onChange: value => stage(pg.palette, value),
+      toggle: eyeToggle(pg.palette),
+      sync: { kind: 'scopeReset', scopeRef: 'altPalette' },
+    },
+    textField({
+      name: 'placeholder',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Placeholder text.',
+      clearable: true,
+      ...eye(pg.placeholder),
+    }),
+    componentRatiosField({
+      base: TAG_INPUT_RATIOS,
+      type: 'TagInputRatioOverrides?',
+      note: "Partial override of the tag-row ratios (font, shared TextInput radius/paddings/width, the entry's caret-line floor, and gap) plus the shared text-field clear cross (its trimmed button, reserved slot, and gutter); the line box follows the font and the clear inset follows padX.",
+      value: pg.ratios,
+    }),
+    sizeField({
+      note: 'Control scale; numbers are icon-scale pixels interpolated between the steps.',
+      ...eye(pg.size),
+    }),
     jsonField({
       name: 'value',
       type: 'string[]?',
@@ -187,11 +280,24 @@
           stage(pg.value, parsed)
         }
       },
-      dialog: { valid: (draft: string) => parseTagListJson(draft) != null, invalidMessage: 'Invalid value JSON. Use an array of strings.', title: 'Edit value' },
+      dialog: {
+        valid: (draft: string) => parseTagListJson(draft) != null,
+        invalidMessage: 'Invalid value JSON. Use an array of strings.',
+        title: 'Edit value',
+      },
       toggle: eyeToggle(pg.value),
-      sync: { kind: 'scriptJson', parseJson: parseTagListValue, setJson: value => (pg.value.value = value as string[]) },
+      sync: {
+        kind: 'scriptJson',
+        parseJson: parseTagListValue,
+        setJson: value => (pg.value.value = value as string[]),
+      },
     }),
-    { name: 'chipStyle', type: '(tag: string) => string | undefined', defaultValue: '—', note: 'Inline style per tag for the chip; the caller owns the colour treatment.' },
+    {
+      name: 'chipStyle',
+      type: '(tag: string) => string | undefined',
+      defaultValue: '—',
+      note: 'Inline style per tag for the chip; the caller owns the colour treatment.',
+    },
     { name: 'onChange', type: '(next: string[]) => void', defaultValue: '—', note: 'Called with the new tag list.' },
     {
       name: 'onClear',
@@ -205,9 +311,13 @@
       defaultValue: '—',
       note: 'Called on every keystroke; supply externally filtered options.',
     },
-    { name: 'optionDotStyle', type: '(tag: string) => string | undefined', defaultValue: '—', note: 'Inline style for the dot before the option label; the dot itself is the component’s.' },
+    {
+      name: 'optionDotStyle',
+      type: '(tag: string) => string | undefined',
+      defaultValue: '—',
+      note: 'Inline style for the dot before the option label; the dot itself is the component’s.',
+    },
   ])
-
 </script>
 
 {#snippet demoChip(tag: string, remove: () => void)}
@@ -218,36 +328,27 @@
   <span>{pg.option.value}{tag}</span>
 {/snippet}
 
-<ShowcasePage
-    {fields}
-    title="TagInput"
-    {code}
-    onReset={clearPlayground}
-    scope={{ altPalette: ALT_PALETTE }}
-    stage={{ minWidth: TAG_STAGE_MIN_WIDTH }}
-    bind:stageWidth={pg.stageWidth}
-
-    sync={{ tag: 'TagInput' }}
-  >
-    <TagInput
-      value={applied(pg.value)}
-      defaultValue={demoDefaultValue}
-      options={applied(pg.options)}
-      ariaLabel={applied(pg.ariaLabel) || undefined}
-      placeholder={applied(pg.placeholder) || undefined}
-      size={demoSize}
-      ratios={demoRatios}
-      palette={pg.palette.on && pg.palette.value === 'alt' ? ALT_PALETTE : undefined}
-      disabled={disabled}
-      clearable={clearable}
-      clearLabel={demoClearLabel}
-      clearPlacement={demoClearPlacement}
-      id={applied(pg.id) || undefined}
-      chipClass={applied(pg.chipClass) || undefined}
-      chip={applied(pg.chip) ? demoChip : undefined}
-      option={applied(pg.option) ? demoOption : undefined}
-      onChange={next => (pg.value.value = next)} />
-    {#if pg.value.on}
-      <span class="text-sm text-slate-400">tags: {pg.value.value.join(', ')}</span>
-    {/if}
-  </ShowcasePage>
+<ShowcasePage {fields} title="TagInput" {code} {history} scope={{ altPalette: ALT_PALETTE }} sync={{ tag: 'TagInput' }}>
+  <TagInput
+    value={applied(pg.value) ?? []}
+    defaultValue={demoDefaultValue}
+    options={applied(pg.options)}
+    ariaLabel={applied(pg.ariaLabel) || undefined}
+    placeholder={applied(pg.placeholder) || undefined}
+    size={demoSize}
+    ratios={demoRatios}
+    palette={pg.palette.on && pg.palette.value === 'alt' ? ALT_PALETTE : undefined}
+    {disabled}
+    {fullWidth}
+    {clearable}
+    clearLabel={demoClearLabel}
+    clearPlacement={demoClearPlacement}
+    id={applied(pg.id) || undefined}
+    chipClass={applied(pg.chipClass) || undefined}
+    chip={applied(pg.chip) ? demoChip : undefined}
+    option={applied(pg.option) ? demoOption : undefined}
+    onChange={next => (pg.value.value = next)} />
+  {#if pg.value.on}
+    <span class="text-sm text-slate-400">tags: {pg.value.value.join(', ')}</span>
+  {/if}
+</ShowcasePage>

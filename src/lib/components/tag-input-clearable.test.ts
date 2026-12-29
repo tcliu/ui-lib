@@ -121,6 +121,8 @@ describe('TagInput clearable defaultValue', () => {
     // Chips never run under the overlay, even while the cross is hidden.
     await remount({ value: ['a'], defaultValue: ['a'], clearable: true, clearPlacement: 'inside' })
     expect(clearEl()).toBeNull()
-    expect(target.querySelector('[style*="padding-right: var(--clear-gutter)"]')).not.toBeNull()
+    expect(target.querySelector('div[class*="focus-within:border-cyan-500"]')?.getAttribute('style')).toMatch(
+      /padding-right:\s*var\(--clear-gutter\)/,
+    )
   })
 })

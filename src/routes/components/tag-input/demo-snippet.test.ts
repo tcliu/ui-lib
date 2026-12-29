@@ -17,6 +17,7 @@ function state(overrides: Partial<TagInputSnippetState> = {}): TagInputSnippetSt
     ratios: staged({}),
     palette: staged('', true),
     disabled: staged('', true),
+    fullWidth: staged('', true),
     id: staged('', true),
     chipClass: staged('', true),
     chip: staged(''),
@@ -29,9 +30,9 @@ describe('buildTagInputSnippet', () => {
   it('emits content-only markup and omits unset overrides', () => {
     const source = buildTagInputSnippet(state())
     // The resize harness is ShowcasePage-owned chrome, never in the snippet.
-    expect(source).not.toContain('ratios=')
     expect(source).not.toContain('<Resizable')
     expect(source).not.toContain('stageWidth')
+    expect(source).not.toContain('ratios=')
     expect(source).toContain('let value = $state(["svelte","kit"]);')
     expect(source).toContain('const options = ["svelte","kit","icons"];')
     expect(source).toContain('value={value}')
@@ -43,6 +44,7 @@ describe('buildTagInputSnippet', () => {
     expect(source).not.toContain('placeholder=')
     expect(source).not.toContain('palette=')
     expect(source).not.toContain('disabled')
+    expect(source).not.toContain('fullWidth')
     expect(source).not.toContain('id=')
     expect(source).not.toContain('chipClass=')
     expect(source).not.toContain('clearable')
@@ -71,21 +73,23 @@ describe('buildTagInputSnippet', () => {
     expect(on).toContain('clearLabel="Clear it"')
   })
   it('omits component defaults (the Value column prefills them)', () => {
-    const source = buildTagInputSnippet(state({ size: staged('md', true), disabled: staged('no', true), clearable: staged('no', true), clearPlacement: staged('auto', true) }))
+    const source = buildTagInputSnippet(state({ size: staged('md', true), disabled: staged('no', true), fullWidth: staged('no', true), clearable: staged('no', true), clearPlacement: staged('auto', true) }))
     expect(source).not.toMatch(/^\s*size=/m)
     expect(source).not.toContain('disabled')
+    expect(source).not.toContain('fullWidth')
     expect(source).not.toContain('clearable')
     expect(source).not.toContain('clearPlacement=')
   })
 
   it('emits the palette override, the disabled flag, and the passthrough props', () => {
     const source = buildTagInputSnippet(
-      state({ ariaLabel: staged('Tags field', true), placeholder: staged('Pick', true), palette: staged('alt', true), disabled: staged('yes', true), id: staged('tags', true), chipClass: staged('chip-x', true) }),
+      state({ ariaLabel: staged('Tags field', true), placeholder: staged('Pick', true), palette: staged('alt', true), disabled: staged('yes', true), fullWidth: staged('yes', true), id: staged('tags', true), chipClass: staged('chip-x', true) }),
     )
     expect(source).toContain('ariaLabel="Tags field"')
     expect(source).toContain('placeholder="Pick"')
     expect(source).toContain('palette={altPalette}')
     expect(source).toContain('  disabled\n')
+    expect(source).toContain('  fullWidth\n')
     expect(source).toContain('id="tags"')
     expect(source).toContain('chipClass="chip-x"')
   })
@@ -127,8 +131,9 @@ describe('buildTagInputSnippet', () => {
   })
 
   it('omits staged flag props while their eyes are off', () => {
-    const off = buildTagInputSnippet(state({ disabled: staged('yes'), clearable: staged('yes') }))
+    const off = buildTagInputSnippet(state({ disabled: staged('yes'), fullWidth: staged('yes'), clearable: staged('yes') }))
     expect(off).not.toContain('disabled')
+    expect(off).not.toContain('fullWidth')
     expect(off).not.toContain('clearable')
   })
 

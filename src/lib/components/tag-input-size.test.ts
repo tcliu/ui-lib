@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushSync, mount, unmount } from 'svelte'
 import { INPUT_RATIOS } from './input-chrome'
-import { CLEAR_RATIOS } from './text-input-metrics'
+import { CLEAR_RATIOS, TEXT_INPUT_RATIOS } from './text-input-metrics'
 import TagInput from './TagInput.svelte'
 
 let target: HTMLDivElement
@@ -39,22 +39,22 @@ describe('TagInput dimension ratios', () => {
       const style = styleOf()
       expect(num(style, 'tag-font') / px).toBeCloseTo(INPUT_RATIOS.font)
       expect(num(style, 'tag-line') / px).toBeCloseTo(INPUT_RATIOS.line)
-      expect(num(style, 'tag-pad-x') / px).toBeCloseTo(0.625)
-      // The container carries only the remainder of a text field's vertical
-      // padding, so the inner input's share never adds height.
-      expect(num(style, 'tag-input-pad-y') / px).toBeCloseTo(0.125)
-      expect(num(style, 'tag-pad-y') / px).toBeCloseTo(INPUT_RATIOS.padY - 0.125)
+      expect(num(style, 'tag-radius') / px).toBeCloseTo(INPUT_RATIOS.radius)
+      expect(num(style, 'tag-pad-x') / px).toBeCloseTo(INPUT_RATIOS.padX)
+      expect(num(style, 'tag-pad-y') / px).toBeCloseTo(INPUT_RATIOS.padY)
       expect(num(style, 'tag-gap') / px).toBeCloseTo(0.375)
-      // The inner input's floor is its caret line, not a field's width: the
-      // input grows over the row's remainder, so a wider floor would wrap a row
-      // that still had room for the caret.
+      // The entry takes the shared TextInput width at render and flexes over
+      // the remaining row; its caret floor keeps a new line when no room is left.
+      expect(num(style, 'tag-input-width') / px).toBeCloseTo(TEXT_INPUT_RATIOS.width)
+      expect(num(style, 'tag-input-width')).toBeGreaterThan(num(style, 'tag-line'))
       expect(num(style, 'tag-input-min-w') / px).toBeCloseTo(0.75)
       expect(num(style, 'tag-input-min-w')).toBeLessThan(num(style, 'tag-line'))
-      // The inner input's row box plus the container's padding lands on a
-      // same-size text field's box, empty or filled.
-      expect(
-        num(style, 'tag-line') + 2 * num(style, 'tag-input-pad-y') + 2 * num(style, 'tag-pad-y'),
-      ).toBeCloseTo(px * (INPUT_RATIOS.line + 2 * INPUT_RATIOS.padY))
+      expect(num(style, 'tag-panel-gap') / px).toBeCloseTo(0.15)
+      // The container's padding lands on a same-size text field's box, empty
+      // or filled.
+      expect(num(style, 'tag-line') + 2 * num(style, 'tag-pad-y')).toBeCloseTo(
+        px * (INPUT_RATIOS.line + 2 * INPUT_RATIOS.padY),
+      )
       // The built-in chip sizes itself from the same dimension.
       const chip = target.querySelector<HTMLElement>('[style*="--chip-font"]')
       expect(num(chip?.getAttribute('style') ?? '', 'chip-font') / px).toBeCloseTo(0.75)
@@ -75,7 +75,7 @@ describe('TagInput dimension ratios', () => {
         options: [],
         size: 16,
         clearable: true,
-        ratios: { padX: 0.75, padY: 0.5, gap: 0.5, clearGutter: 2 },
+        ratios: { padX: 0.75, padY: 0.5, gap: 0.5, inputWidth: 6, clearGutter: 2 },
       },
     })
     flushSync()
@@ -83,6 +83,7 @@ describe('TagInput dimension ratios', () => {
     expect(num(style, 'tag-pad-x')).toBeCloseTo(12)
     expect(num(style, 'tag-pad-y')).toBeCloseTo(8)
     expect(num(style, 'tag-gap')).toBeCloseTo(8)
+    expect(num(style, 'tag-input-width')).toBeCloseTo(96)
     // The cross's inset follows the resolved padding, while its gutter is part of
     // the set.
     expect(num(style, 'clear-inset')).toBeCloseTo(12)
@@ -97,10 +98,10 @@ describe('TagInput dimension ratios', () => {
     flushSync()
     const style = styleOf()
     // The same trimmed button, reserved slot, and gutter as `TextInput`, with
-    // the inset following the tag row's own wider horizontal padding.
+    // the inset following the shared horizontal padding.
     expect(num(style, 'clear-button')).toBeCloseTo(CLEAR_RATIOS.clearButton * 16)
     expect(num(style, 'clear-box')).toBeCloseTo(CLEAR_RATIOS.clearBox * 16)
     expect(num(style, 'clear-gutter')).toBeCloseTo(CLEAR_RATIOS.clearGutter * 16)
-    expect(num(style, 'clear-inset')).toBeCloseTo(0.625 * 16)
+    expect(num(style, 'clear-inset')).toBeCloseTo(INPUT_RATIOS.padX * 16)
   })
 })

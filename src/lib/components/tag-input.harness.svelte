@@ -19,7 +19,7 @@
   }
 
   let {
-    value = [],
+    value = $bindable([]),
     options = [],
     disabled = false,
     id,
@@ -35,10 +35,31 @@
   }: Props = $props()
 
   let inputRef = $state<HTMLInputElement | null>(null)
+  let tagRef = $state<{ flushPendingCommit: () => void } | null>(null)
+  let queuedValue = $state<string[] | null>(null)
+
+  $effect(() => {
+    if (queuedValue !== null) {
+      value = queuedValue
+    }
+  })
+
+  export function setValue(next: string[]): void {
+    value = next
+  }
+
+  export function queueValue(next: string[]): void {
+    queuedValue = next
+  }
+
+  export function flushPendingCommit(): void {
+    tagRef?.flushPendingCommit()
+  }
 </script>
 
 <TagInput
   bind:inputRef
+  bind:this={tagRef}
   {value}
   {options}
   {disabled}

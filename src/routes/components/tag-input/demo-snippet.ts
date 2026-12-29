@@ -4,17 +4,11 @@
 // seeded as script-local state so the snippet is self-contained and its text
 // tracks Value edits instead of hiding the lists in scope. The alternate palette
 // stays a symbolic scope helper (`altPalette`).
-//
-// The resize harness is ShowcasePage-owned chrome (its `stage` prop), so the
-// snippet carries only the demo content the page authors inside that frame.
 
 import { boolAttrLine, enumAttrLine, escapeText, sizeAttrLine, textAttrLine, type TriState } from '#showcase/playground/snippet-build.js'
 import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 import type { TagInputRatioOverrides } from '#lib/components/TagInput.svelte'
 import type { Staged } from '#showcase/playground/staged.js'
-
-export const TAG_STAGE_DEFAULT_WIDTH = 560
-export const TAG_STAGE_MIN_WIDTH = 240
 
 export interface TagInputSnippetState {
   // The tag lists apply only while their eye toggle is on, mirroring the
@@ -28,6 +22,7 @@ export interface TagInputSnippetState {
   ratios: Staged<TagInputRatioOverrides>
   palette: Staged<string>
   disabled: Staged<TriState>
+  fullWidth: Staged<TriState>
   clearable: Staged<TriState>
   clearLabel: Staged<string>
   clearPlacement: Staged<string>
@@ -59,7 +54,7 @@ export function parseTagListJson(text: string): string[] | null {
 }
 
 export function buildTagInputSnippet(state: TagInputSnippetState): string {
-  const { value, options, defaultValue, ariaLabel, placeholder, size, ratios, palette, disabled, clearable, clearLabel, clearPlacement, id, chipClass, chip, option } = state
+  const { value, options, defaultValue, ariaLabel, placeholder, size, ratios, palette, disabled, fullWidth, clearable, clearLabel, clearPlacement, id, chipClass, chip, option } = state
   // The frame is shell chrome, so the component sits at the snippet root with
   // its attributes one step in; the tag lists are script-local state.
   // JSON.stringify keeps the seeded lists valid no matter what the tags hold.
@@ -91,6 +86,7 @@ export function buildTagInputSnippet(state: TagInputSnippetState): string {
     ...ratiosAttrLine(ratios, indent),
     ...(palette.on && palette.value ? [`${indent}palette={altPalette}`] : []),
     ...boolAttrLine('disabled', disabled, 'no', indent),
+    ...boolAttrLine('fullWidth', fullWidth, 'no', indent),
     ...boolAttrLine('clearable', clearable, 'no', indent),
     ...textAttrLine('clearLabel', clearLabel, indent),
     ...enumAttrLine('clearPlacement', clearPlacement, 'auto', indent),
