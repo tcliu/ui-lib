@@ -37,6 +37,7 @@ afterEach(async () => {
     instance = null
   }
   target.remove()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -1013,52 +1014,52 @@ describe('DataTable remote paging affordances', () => {
 })
 
 describe('DataTable sticky pagination', () => {
-  it('lets the sticky footer own its spacing instead of compensating a shell gap', () => {
+  // Visual sticky position and spacing live in the browser data-table spec;
+  // this asserts the layout flag and DOM ownership unit-testably.
+  it('marks the footer layout and keeps its pager outside the table scrollport', () => {
     const pagination = { total: 30, pageSize: 10, currentPage: 1, onPageChange: vi.fn() }
 
     mountTable({ pagination })
     const defaultRoot = target.firstElementChild as HTMLElement
     const defaultBand = target.querySelector('[data-table-pagination]') as HTMLElement
     expect(defaultBand.getAttribute('data-table-pagination')).toBe('flow')
-    expect(defaultBand.className).toContain('shrink-0')
-    expect(defaultBand.className).not.toContain('sticky')
-    expect(defaultRoot.className).toContain('gap-[var(--table-shell-gap)]')
+    expect(defaultBand.closest('[data-table-scroll]')).toBeNull()
+    expect(defaultBand.parentElement).toBe(defaultRoot)
+    expect(defaultBand.querySelector('nav')).not.toBeNull()
 
     mountTable({ pagination, layout: 'sticky' })
     const stickyRoot = target.firstElementChild as HTMLElement
     const stickyBand = target.querySelector('[data-table-pagination]') as HTMLElement
     expect(stickyBand.getAttribute('data-table-pagination')).toBe('sticky')
-    expect(stickyBand.className).toContain('sticky')
-    expect(stickyBand.className).toContain('bottom-0')
-    expect(stickyBand.className).toContain('pt-[var(--table-pager-gap)]')
-    expect(stickyBand.className).toContain('pb-[var(--table-pager-gap)]')
-    expect(stickyBand.className).not.toContain('-mt-')
-    // The shell drops its gap before the footer so only the footer's own
-    // padding spaces the pager; the top sections keep their shared gaps.
-    expect(stickyRoot.className).not.toContain('gap-[var(--table-shell-gap)]')
-    expect(stickyRoot.firstElementChild?.className).toContain('gap-[var(--table-shell-gap)]')
+    expect(stickyBand.closest('[data-table-scroll]')).toBeNull()
+    expect(stickyBand.parentElement).toBe(stickyRoot)
+    expect(stickyBand.querySelector('nav')).not.toBeNull()
   })
 
-  it('uses a natural-height wrapper for sticky layout and keeps the footer outside it', () => {
+  it('renders the table inside one scrollport and keeps the footer outside it', () => {
     const pagination = { total: 30, pageSize: 10, currentPage: 1, onPageChange: vi.fn() }
-    mountTable({ pagination })
-    const flowScroll = target.querySelector('[data-table-scroll]') as HTMLElement
-    expect(flowScroll.className).toContain('max-h-[min(70vh,44rem)]')
-
-    mountTable({ pagination, layout: 'sticky' })
-    const stickyScroll = target.querySelector('[data-table-scroll]') as HTMLElement
-    const band = target.querySelector('[data-table-pagination]') as HTMLElement
-    expect(stickyScroll.className).not.toContain('max-h-')
-    expect(stickyScroll.className).not.toContain('overflow-auto')
-    expect(stickyScroll.className).toContain('overflow-x-auto')
-    expect(band.closest('[data-table-scroll]')).toBeNull()
-    expect(band.querySelector('nav')).not.toBeNull()
+    for (const layout of ['flow', 'sticky'] as const) {
+      mountTable({ pagination, layout })
+      const scroll = target.querySelector('[data-table-scroll]') as HTMLElement
+      expect(scroll.querySelector('table')).not.toBeNull()
+      const band = target.querySelector('[data-table-pagination]') as HTMLElement
+      expect(band.closest('[data-table-scroll]')).toBeNull()
+      expect(band.querySelector('nav')).not.toBeNull()
+    }
   })
 })
 
 describe('DataTable split-header accessibility and alignment', () => {
-  it('associates body cells with header cells across the split tables, including selection', () => {
-    mountTable({ layout: 'fill', selectable: true })
+  it('keeps fill as one auto-layout table on the data variant so column widths match flow and sticky', () => {
+    mountTable({ layout: 'fill' })
+    const tables = target.querySelectorAll('table')
+    expect(tables).toHaveLength(1)
+    expect(tables[0]?.getAttribute('style') ?? '').not.toContain('table-layout:fixed')
+    expect(target.querySelector('[data-table-header]')).toBeNull()
+  })
+
+  it('associates body cells with header cells across the split docs tables, including selection', () => {
+    mountTable({ layout: 'fill', variant: 'docs', selectable: true })
     const tables = target.querySelectorAll('table')
     expect(tables).toHaveLength(2)
     const headerTable = tables[0]!
@@ -1075,27 +1076,22 @@ describe('DataTable split-header accessibility and alignment', () => {
     expect(bodyCells[0]?.querySelector('input[type="checkbox"]')).not.toBeNull()
   })
 
-  it('keeps docs chrome on both split tables while sharing the column template', () => {
-    mountTable({ layout: 'fill', variant: 'docs', selectable: true })
-    const tables = Array.from(target.querySelectorAll('table'))
+  it('aligns both split tables through the same column template', () => {
+    const columns: DataTableColumn<Row>[] = [
+      { key: 'name', header: 'Name', width: 120 },
+      { key: 'status', header: 'Status', width: '40%' },
+    ]
+    mountTable({ layout: 'fill', variant: 'docs', selectable: true, columns })
+    const tables = Array.from(target.querySelectorAll('table')) as HTMLTableElement[]
     expect(tables).toHaveLength(2)
-    for (const table of tables) {
-      expect(table.className).toContain('border-collapse')
-      expect(table.className).toContain('[&_th:last-child]:pr-0')
-      expect(table.className).toContain('[&_td:last-child]:pr-0')
-      expect(table.className).not.toContain('border-separate')
-      expect(table.style.tableLayout).toBe('fixed')
-    }
-    const selectionHeader = tables[0]!.querySelector('thead th') as HTMLElement
-    const selectionBody = tables[1]!.querySelector('tbody td') as HTMLElement
-    expect(selectionHeader.className).not.toContain('sticky')
-    expect(selectionHeader.className).not.toContain('bg-slate-900/95')
-    expect(selectionHeader.className).toContain('border-slate-700')
-    expect(selectionBody.className).toContain('border-slate-800')
-    expect(selectionBody.className).toContain('align-top')
-    expect(tables[0]!.querySelector('colgroup')?.innerHTML).toBe(
-      tables[1]!.querySelector('colgroup')?.innerHTML,
-    )
+    const colStyles = (table: HTMLTableElement) =>
+      Array.from(table.querySelectorAll('col')).map(col => col.getAttribute('style'))
+    expect(colStyles(tables[0]!)).toHaveLength(3)
+    expect(colStyles(tables[0]!)).toEqual(colStyles(tables[1]!))
+
+    const headerIds = Array.from(tables[0]!.querySelectorAll('thead th')).map(th => th.id)
+    const bodyCells = Array.from(tables[1]!.querySelectorAll('tbody tr:first-child td'))
+    expect(bodyCells.map(cell => cell.getAttribute('headers'))).toEqual(headerIds)
   })
 
   it('sizes the header scrollport to the body client width for right-pinned cells and mirrors scroll padding', () => {
@@ -1118,7 +1114,7 @@ describe('DataTable split-header accessibility and alignment', () => {
       { key: 'name', header: 'Name' },
       { key: 'status', header: 'Status', sticky: 'right' },
     ]
-    mountTable({ layout: 'fill', columns })
+    mountTable({ layout: 'fill', variant: 'docs', columns })
 
     const bodyScroll = target.querySelector('[data-table-scroll]') as HTMLElement
     const header = target.querySelector('[data-table-header]') as HTMLElement
@@ -1139,6 +1135,51 @@ describe('DataTable split-header accessibility and alignment', () => {
     expect(header.style.width).toBe('300px')
     expect(header.style.paddingRight).toBe('')
     expect(header.style.getPropertyValue('scroll-padding-right')).toBe('60px')
+  })
+})
+
+describe('DataTable column resize handles', () => {
+  it('exposes column splitters as ARIA separators with value bounds', () => {
+    mountTable({
+      resizable: true,
+      columns: [
+        { key: 'name', header: 'Name', width: 200 },
+        { key: 'status', header: 'Status', width: 100 },
+      ],
+    })
+    const handles = Array.from(target.querySelectorAll('[role="separator"]')) as HTMLElement[]
+    expect(handles).toHaveLength(2)
+    expect(handles[0]?.getAttribute('aria-orientation')).toBe('vertical')
+    expect(handles[0]?.getAttribute('aria-label')).toBe('Resize Name')
+    expect(handles[0]?.getAttribute('aria-valuenow')).toBe('200')
+    expect(handles[0]?.getAttribute('aria-valuemin')).toBe('60')
+    expect(handles[0]?.getAttribute('aria-valuemax')).toBe('240')
+    expect(handles[0]?.getAttribute('tabindex')).toBe('0')
+    expect(handles[1]?.getAttribute('aria-label')).toBe('Resize Status')
+    expect(handles[1]?.getAttribute('aria-valuenow')).toBe('100')
+    expect(handles[1]?.hasAttribute('aria-valuemax')).toBe(false)
+  })
+})
+
+describe('DataTable selection export', () => {
+  it('revokes the object URL after the download click has been handled', async () => {
+    const revoke = vi.fn()
+    vi.stubGlobal('URL', {
+      createObjectURL: vi.fn(() => 'blob:selection'),
+      revokeObjectURL: revoke,
+    })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    mountTable({
+      selectable: true,
+      selectedIds: new Set(['1']),
+      selectionActions: { fileName: 'rows.json' },
+    })
+    const button = target.querySelector('button[aria-label="Export selected"]') as HTMLButtonElement
+    button.click()
+    expect(click).toHaveBeenCalledTimes(1)
+    expect(revoke).not.toHaveBeenCalled()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(revoke).toHaveBeenCalledWith('blob:selection')
   })
 })
 

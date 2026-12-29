@@ -12,7 +12,8 @@
     selectCol: 2.5,
     minCol: 3.75,
     shellGap: 0.5,
-    pagerGap: 0.75,
+    // Derived from `shellGap` unless a caller overrides it explicitly.
+    pagerGap: 0.5,
     toolbarMinH: 2,
     toolbarGap: 0.375,
     filterGap: 0.5,
@@ -30,7 +31,7 @@
   const TABLE_LEADING = 10 / 7
   export function resolveTableRatios(ratios?: TableRatioOverrides) {
     const base = { ...TABLE_RATIOS, ...ratios }
-    return { ...base, line: base.font * TABLE_LEADING }
+    return { ...base, pagerGap: ratios?.pagerGap ?? base.shellGap, line: base.font * TABLE_LEADING }
   }
 </script>
 
@@ -252,7 +253,7 @@
     tableClassName?: string
     // Layout mode: `flow` (default) keeps the table at natural height in the
     // page flow; `sticky` pins the pagination footer to the enclosing
-    // scrollport bottom with 12px band gaps; `fill` fills a bounded flex parent
+    // scrollport bottom with shell-gap bands; `fill` fills a bounded flex parent
     // with a fixed header band, body-only scroll, and the footer after the body
     // (or at the available bottom when rows overflow).
     layout?: DataTableLayout
@@ -567,7 +568,8 @@
     link.href = url
     link.download = resolvedSelectionActions?.fileName ?? 'selection.json'
     link.click()
-    URL.revokeObjectURL(url)
+    // Defer revocation so browsers have finished starting the download.
+    setTimeout(() => URL.revokeObjectURL(url), 0)
   }
 
   const isDocs = $derived(variant === 'docs')
@@ -588,7 +590,9 @@
         ? 'overflow-x-auto'
         : layout === 'sticky'
           ? `@container overflow-x-auto contain-layout ${bordered ? viewerChromeClass : ''}`
-          : `@container max-h-[min(70vh,44rem)] overflow-auto contain-layout ${bordered ? viewerChromeClass : ''}`),
+          : layout === 'fill'
+            ? `@container min-h-0 overflow-auto contain-layout ${bordered ? viewerChromeClass : ''}`
+            : `@container max-h-[min(70vh,44rem)] overflow-auto contain-layout ${bordered ? viewerChromeClass : ''}`),
   )
   // Docs chrome mirrors the documentation table: collapsed borders, plain
   // non-sticky header, no row hover. The trailing cell pad is dropped on the
@@ -596,7 +600,7 @@
   const tableChromeClass = $derived(
     isDocs
       ? 'border-collapse text-left [&_th:last-child]:pr-0 [&_td:last-child]:pr-0'
-      : 'border-separate border-spacing-0 [&_tr:last-child_td]:border-b-0',
+      : `border-separate border-spacing-0${layout === 'flow' ? ' [&_tr:last-child_td]:border-b-0' : ''}`,
   )
   const headerCellBase = $derived(
     isDocs
@@ -614,11 +618,12 @@
 
   const isFill = $derived(layout === 'fill')
   const hasPinnedFooter = $derived(layout !== 'flow')
-  // Split header/body mode: the header lives in a fixed band outside the
-  // scrollport and only the body wrapper scrolls while the fill layout supplies
-  // the bounded flex height. Off in flow/sticky so those keep the single-table
-  // sticky-header rendering.
-  const splitHeader = $derived(isFill)
+  // Split header/body mode: the docs variant's fill table keeps its header in a
+  // fixed band outside the scrollport (FieldTable's body-only scrollport). The
+  // data variant keeps the single-table sticky-header rendering for fill just
+  // like flow/sticky, so its auto-layout column widths match those layouts
+  // instead of dividing fixed colgroup columns independently.
+  const splitHeader = $derived(isFill && isDocs)
 
   // The frame sizes to its rows and lets the bounded flex parent shrink it when
   // rows overflow, so a short table keeps its pagination directly below while a
@@ -661,6 +666,37 @@
   })
 
   $effect(() => {
+    const footer = footerEl
+    const scrollport = tableContainer
+    if (layout !== 'sticky' || !footer || !scrollport) {
+      stickyClip = ''
+      return
+    }
+    const controller = new AbortController()
+    const sync = () => {
+      const overlap = scrollport.getBoundingClientRect().bottom - footer.getBoundingClientRect().top
+      if (overlap <= 0.5) {
+        stickyClip = ''
+        return
+      }
+      const radius = getComputedStyle(scrollport).borderBottomLeftRadius || '0px'
+      stickyClip = `inset(0 0 ${overlap}px 0 round ${radius})`
+    }
+    const observer = new ResizeObserver(sync)
+    observer.observe(footer)
+    observer.observe(scrollport)
+    window.addEventListener('scroll', sync, { capture: true, passive: true, signal: controller.signal })
+    window.addEventListener('resize', sync, { signal: controller.signal })
+    sync()
+    return () => {
+      controller.abort()
+      observer.disconnect()
+    }
+  })
+
+
+
+  $effect(() => {
     const keys = columns.filter(c => c.searchable).map(c => c.key)
     if (keys.join(',') !== searchKeys.join(',')) {
       searchKeys = keys
@@ -676,6 +712,11 @@
   // composable) lives in `use-table-columns`; the component keeps the DOM refs.
 
   let tableContainer = $state<HTMLElement | null>(null)
+  let footerEl = $state<HTMLElement | null>(null)
+  // In sticky layout a long table continues behind the pinned pagination band.
+  // Clip the scrollport to the band's top edge so its own rounded bottom border
+  // stays visible without drawing a second border on the footer.
+  let stickyClip = $state('')
   let headerEls = $state<(HTMLElement | null)[]>([])
 
   /** Scroll the body scrollport (used by scroll-chevron controls above the table). */
@@ -699,6 +740,36 @@
       if (headerEls.length > count) headerEls = headerEls.slice(0, count)
     },
   })
+
+  function columnMinWidth(i: number): number {
+    const mw = resolvedColumns[i]?.minWidth
+    return typeof mw === 'number' && Number.isFinite(mw) && mw >= 0 ? mw : tableMetrics.minCol
+  }
+
+  function columnResizeValue(i: number): number {
+    const min = columnMinWidth(i)
+    const managed = tableColumns.columnWidths[i]
+    if (managed !== undefined) return Math.max(min, Math.round(managed))
+    const declared = columns[i]?.width
+    if (typeof declared === 'number' && Number.isFinite(declared)) return Math.max(min, Math.round(declared))
+    if (typeof declared === 'string') {
+      const px = /^(\d+(?:\.\d+)?)px$/.exec(declared.trim())
+      if (px) return Math.max(min, Math.round(Number(px[1])))
+    }
+    const measured = headerEls[i]?.offsetWidth ?? 0
+    return measured > 0 ? Math.max(min, measured) : min
+  }
+
+  // Adjacent splitters re-partition a fixed combined width, so the right edge
+  // is bounded; the trailing splitter moves the table's right edge without a max.
+  function columnResizeMax(i: number): number | undefined {
+    if (i >= resolvedColumns.length - 1) return undefined
+    return Math.max(
+      columnMinWidth(i),
+      columnResizeValue(i),
+      columnResizeValue(i) + columnResizeValue(i + 1) - columnMinWidth(i + 1),
+    )
+  }
 
   // --- Sticky columns (opt-in per column) ----------------------------------
   //
@@ -1111,15 +1182,25 @@
             {column.header}
           {/if}
           {#if resizable}
-            <button
-              type="button"
+            <!-- Focusable `role="separator"` is an ARIA widget with a value;
+                 the two noninteractive suppressions are the documented
+                 resize-handle false positives. -->
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={resizeAriaLabel?.(column) ?? i18n.t('table.resizeColumn', { column: column.header })}
+              aria-valuenow={columnResizeValue(i)}
+              aria-valuemin={columnMinWidth(i)}
+              aria-valuemax={columnResizeMax(i)}
+              tabindex="0"
               class="absolute top-0 right-0 z-10 h-full w-[var(--table-resize-w)] cursor-col-resize border-0 bg-transparent p-0 outline-none hover:bg-cyan-500/40 focus-visible:bg-cyan-500/40 {i <
               columns.length - 1
                 ? 'translate-x-1/2'
                 : ''}"
-              aria-label={resizeAriaLabel?.(column) ?? i18n.t('table.resizeColumn', { column: column.header })}
               onmousedown={event => tableColumns.resize.startColumnResize(event, i)}
-              onkeydown={event => tableColumns.resize.handleResizeKeydown(event, i)}></button>
+              onkeydown={event => tableColumns.resize.handleResizeKeydown(event, i)}></div>
           {/if}
         </th>
       {/each}
@@ -1148,7 +1229,7 @@
         tabindex="-1"
         data-table-scroll
         class="@container min-h-0 flex-1 overflow-auto outline-none"
-        style={stickyColumns.scrollPadding}
+        style={stickyColumns.scrollPadding + (stickyClip ? `;clip-path:${stickyClip}` : '')}
         bind:this={tableContainer}>
         <table
           class="{tableChromeClass} text-[length:var(--table-font)] leading-[var(--table-line)] {splitTableClass}"
@@ -1165,7 +1246,7 @@
       tabindex="-1"
       data-table-scroll
       class={`${resolvedContainerClass} outline-none`}
-      style={stickyColumns.scrollPadding}
+      style={stickyColumns.scrollPadding + (stickyClip ? `;clip-path:${stickyClip}` : '')}
       bind:this={tableContainer}>
       <table
         class="{tableChromeClass} text-[length:var(--table-font)] leading-[var(--table-line)] {tableColumns.managedWidths
@@ -1196,6 +1277,7 @@
   {#if showFooter && resolvedPagination}
     <!-- `&& resolvedPagination` narrows the derived object for the footer below. -->
     <div
+      bind:this={footerEl}
       data-table-pagination={layout}
       class={hasPinnedFooter
         ? 'sticky bottom-0 z-10 shrink-0 bg-slate-950 pt-[var(--table-pager-gap)] pb-[var(--table-pager-gap)]'

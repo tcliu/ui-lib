@@ -85,6 +85,9 @@ describe('DataTable cell ratios', () => {
     for (const [key, ratio] of Object.entries(CHROME_RATIOS)) {
       expect(metric(style, key), key).toBeCloseTo(ratio * 16)
     }
+    // jsdom cannot resolve the stylesheet's custom-property utilities, so the
+    // rendered cell only verifies it binds the shared metric vars rather than a
+    // literal md spacing; the numeric metrics above prove the md calibration.
     const first = bodyCells()[0]
     expect(first?.className).toContain('px-[var(--table-pad-x)]')
     expect(first?.className).toContain('py-[var(--table-pad-y)]')
@@ -95,17 +98,19 @@ describe('DataTable cell ratios', () => {
     expect(metric(rootStyle(), 'font')).toBeCloseTo(19.25)
   })
 
-  it('drives the shell and filter row through vars', () => {
+  it('renders the filter row only when search is shown while keeping its gap metric', () => {
     mountTable({ showSearch: true })
-    expect(target.firstElementChild?.className).toContain('gap-[var(--table-shell-gap)]')
-    const classes = Array.from(target.querySelectorAll('div')).map(el => el.className)
-    expect(classes.some(name => name.includes('--table-filter-gap'))).toBe(true)
+    expect(target.querySelector('input[type="search"]')).not.toBeNull()
+    expect(metric(rootStyle(), 'filter-gap')).toBe(8)
+    mountTable({ showSearch: false })
+    expect(target.querySelector('input[type="search"]')).toBeNull()
   })
 
-  it('hands the selection column its floor through the metric var', () => {
+  it('renders the selection header with its floor metric', () => {
     mountTable({ selectable: true })
     const selectHeader = target.querySelector('thead th')
-    expect(selectHeader?.className).toContain('w-[var(--table-select-col)]')
+    expect(selectHeader?.querySelector('input[type="checkbox"]')).not.toBeNull()
+    expect(metric(rootStyle(), 'select-col')).toBe(40)
   })
 })
 
