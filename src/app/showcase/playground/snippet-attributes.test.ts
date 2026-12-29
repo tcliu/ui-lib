@@ -29,7 +29,35 @@ describe('extractComponentAttributes', () => {
 
   it('finds the named tag among other markup', () => {
     const attrs = extractComponentAttributes('<div><ChipDropdown label="x" /></div>', 'ChipDropdown')
+    expect([...attrs?.keys() ?? []]).toEqual(['label'])
     expect(attrs?.get('label')).toEqual({ kind: 'string', value: 'x' })
+  })
+
+  it('skips a longer tag with the same prefix (Chip vs ChipDropdown)', () => {
+    const source = '<ChipDropdown label="dropdown" />\n<Chip label="chip" />'
+    expect(extractComponentAttributes(source, 'Chip')?.get('label')).toEqual({
+      kind: 'string',
+      value: 'chip',
+    })
+    expect(extractComponentAttributes('<ChipDropdown label="only" />', 'Chip')).toBeNull()
+  })
+
+  it('skips a longer tag with the same prefix (Button vs Buttons)', () => {
+    const source = '<Buttons align="right">\n  <Button variant="ghost">Go</Button>\n</Buttons>'
+    expect(extractComponentAttributes(source, 'Button')?.get('variant')).toEqual({
+      kind: 'string',
+      value: 'ghost',
+    })
+    expect(extractComponentAttributes('<Buttons align="right"></Buttons>', 'Button')).toBeNull()
+  })
+
+  it('skips a longer tag with the same prefix (Menu vs MenuIcon)', () => {
+    const source = '<MenuIcon />\n<Menu label="actions" />'
+    expect(extractComponentAttributes(source, 'Menu')?.get('label')).toEqual({
+      kind: 'string',
+      value: 'actions',
+    })
+    expect(extractComponentAttributes('<MenuIcon />', 'Menu')).toBeNull()
   })
 
   it('records bind directives under their prop name and skips other directives', () => {

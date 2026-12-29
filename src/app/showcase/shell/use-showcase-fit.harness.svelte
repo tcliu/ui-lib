@@ -3,11 +3,11 @@
   import { useShowcaseFit } from './use-showcase-fit.svelte'
 
   // The shell hooks the fit loop reads, mirrored in the smallest tree that
-  // reproduces the stacked layout: the page block, the tab host, the demo
-  // content, the optional editor pane, and the props pane with its own floor.
+  // reproduces the stacked layout: the page block, the demo pane and content,
+  // the optional editor block, and the props content carrying the floor.
   export interface ShowcaseFitHarnessApi {
     block: HTMLElement
-    root: HTMLElement
+    demoPane: HTMLElement
     content: HTMLElement
     propsPane: HTMLElement
     snippetPane: () => HTMLElement | null
@@ -26,7 +26,7 @@
   let { ready }: Props = $props()
 
   let block = $state<HTMLElement | null>(null)
-  let root = $state<HTMLElement | null>(null)
+  let demoPane = $state<HTMLElement | null>(null)
   let content = $state<HTMLElement | null>(null)
   let propsPane = $state<HTMLElement | null>(null)
   let snippetPane = $state<HTMLElement | null>(null)
@@ -35,6 +35,10 @@
 
   const fit = useShowcaseFit({
     pageEl: () => block,
+    demoPaneEl: () => demoPane,
+    demoContentEl: () => content,
+    propsPaneEl: () => propsPane,
+    snippetPaneEl: () => snippetPane,
     hasFields: () => true,
     previewOpen: () => previewOpen,
     paneCount: () => (previewOpen ? 3 : 2),
@@ -44,10 +48,10 @@
   })
 
   onMount(() => {
-    if (!block || !root || !content || !propsPane) return
+    if (!block || !demoPane || !content || !propsPane) return
     ready({
       block,
-      root,
+      demoPane,
       content,
       propsPane,
       snippetPane: () => snippetPane,
@@ -64,13 +68,11 @@
 </script>
 
 <div bind:this={block} data-showcase-block style="padding: 0px">
-  <div bind:this={root} data-tabs-root style="row-gap: 8px">
-    <div data-tabs-pane="demo">
-      <div bind:this={content} data-showcase-demo-content></div>
-    </div>
-    {#if previewOpen}
-      <div bind:this={snippetPane} data-tabs-pane="snippet"></div>
-    {/if}
-    <div bind:this={propsPane} data-tabs-pane="props" style="min-height: 224px"></div>
+  <div bind:this={demoPane}>
+    <div bind:this={content} data-showcase-demo-content></div>
   </div>
+  {#if previewOpen}
+    <div bind:this={snippetPane}></div>
+  {/if}
+  <div bind:this={propsPane} style="min-height: 224px"></div>
 </div>

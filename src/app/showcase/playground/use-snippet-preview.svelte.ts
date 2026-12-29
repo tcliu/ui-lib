@@ -1,5 +1,4 @@
 import { mount, onDestroy, tick, unmount, untrack } from 'svelte'
-import { createSnippetComponent } from './snippet-playground'
 import { snippetErrorMessage } from './snippet-source'
 import { syncSnippetToState, type SyncField } from './snippet-sync'
 
@@ -159,6 +158,9 @@ export class SnippetPreview {
   private async compileAndRender(source: string, scope: Record<string, unknown>) {
     const generation = ++this.generation
     try {
+      // The registry imports every shared component and icon, so load it only
+      // when the editor actually compiles a diverged draft.
+      const { createSnippetComponent } = await import('./snippet-playground')
       const Component = await createSnippetComponent(source, scope)
       if (generation !== this.generation || this.disposed) return
       // Render into a detached staging node first: a render-time throw must

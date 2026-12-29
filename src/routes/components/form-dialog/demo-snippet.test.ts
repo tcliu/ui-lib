@@ -189,6 +189,10 @@ describe('buildFormDialogSnippet', () => {
     expect(source).toContain('    {#snippet actions()}')
     expect(source).toContain('JSON.stringify(JSON.parse(draft), null, 2)')
     expect(source).toContain('>Tidy</Button>')
+    // The emitted format action guards on draft validity instead of an empty
+    // catch; a runtime parse failure is never swallowed silently.
+    expect(source).toContain('disabled={!isValidDraft(draft)}')
+    expect(source).not.toContain('catch {}')
     const canonical = buildFormDialogSnippet(state({ actions: staged('', true) }))
     expect(canonical).toContain('>Format</Button>')
   })

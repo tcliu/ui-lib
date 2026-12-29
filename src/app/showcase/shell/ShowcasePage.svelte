@@ -138,6 +138,11 @@
   // stacked layout while its content fits. A page with no props table stays
   // stacked at every size, since it has no tab set to present.
   let pageEl = $state<HTMLElement | null>(null)
+  // Fit-hook refs, bound declaratively by the panes' own content roots.
+  let demoPaneEl = $state<HTMLElement | null>(null)
+  let demoContentEl = $state<HTMLElement | null>(null)
+  let propsPaneEl = $state<HTMLElement | null>(null)
+  let snippetPaneEl = $state<HTMLElement | null>(null)
   // The panes the stacked column actually shows: the demo, the props pane when
   // the page has rows, and the open editor. The tab list below is the single
   // source for both the rendered panes and this gap count, so an open preview
@@ -154,16 +159,22 @@
   // only after the switched layout has already rendered.
   let focusedPane = $state<ShowcasePath | null>(null)
 
-  function paneOf(target: EventTarget | null): ShowcasePath | null {
-    const path = target instanceof Element ? target.closest('[data-tabs-pane]')?.getAttribute('data-tabs-pane') : null
-    return path != null && (PANE_PATHS as readonly string[]).includes(path) ? (path as ShowcasePath) : null
+  function focusPane(path: ShowcasePath) {
+    focusedPane = path
+    // While tabbed, the pane the reader focuses is the one presented, so a
+    // background re-measure can never leave their pane hidden behind the tab.
+    if (tabbed) activeTab = path
   }
 
   // The fit loop owns the container and pane measurement, the frozen snapshot,
   // the remaining-height budget, the mode, and the landing rule; the page only
-  // supplies its element and current inputs.
+  // supplies its element refs and current inputs.
   const fit = useShowcaseFit({
     pageEl: () => pageEl,
+    demoPaneEl: () => demoPaneEl,
+    demoContentEl: () => demoContentEl,
+    propsPaneEl: () => propsPaneEl,
+    snippetPaneEl: () => snippetPaneEl,
     hasFields: () => fields != null,
     previewOpen: () => preview.open,
     paneCount: () => stackedPaneCount,
@@ -243,9 +254,10 @@
   // One tab list for both presentations, so the rendered panes and the fit
   // rule's gap count read the same data. The stacked column keeps the editor
   // pane present (hidden while closed) so the fit measurement can observe its
-  // height; the tabbed presentation lists the Snippet tab only while the editor
-  // is open, so closing it drops the tab and leaves the title-row toggle as the
-  // reopen path.
+  // height; the tabbed presentation on measured pages lists the Snippet tab
+  // only while the editor is open, so closing it drops the tab and leaves the
+  // title-row toggle as the reopen path. Forced-tabs pages always list Snippet
+  // and omit the toggle.
   function buildTabs(isTabbed: boolean): Tab<ShowcaseTabState>[] {
     const tabs: Tab<ShowcaseTabState>[] = [
       {
@@ -255,7 +267,9 @@
         pane: { grow: 'shrink' },
       },
     ]
-    if (code && (!isTabbed || preview.open)) {
+    // A forced-tabs page always lists Snippet: tabs are permanent there, so
+    // the source pane needs no title-row toggle to exist first.
+    if (code && (!isTabbed || preview.open || forceTabs)) {
       tabs.push({
         label: i18n.t('showcase.snippet'),
         path: 'snippet',
@@ -344,7 +358,7 @@
       demo sits flush at that edge, so a focus ring or border there would be cut
       (the host below still clips what outgrows the frame, with a margin). -->
     <div data-showcase-demo data-showcase-live={preview.live ? '' : undefined} class={FRAME_ROW}>
-      <div class={FRAME_HOST}>
+      <div data-showcase-stage-host class={FRAME_HOST}>
         <Resizable
           width={stageWidth}
           height={stageHeight}
@@ -386,6 +400,8 @@
       when the remaining props height no longer reaches its floor. -->
     <div
       tabindex="-1"
+      bind:this={snippetPaneEl}
+      onfocusin={() => focusPane('snippet')}
       class={tabbed ? 'flex min-h-0 flex-1 flex-col gap-3' : 'max-h-[60dvh] overflow-x-clip overflow-y-auto'}>
       {#if preview.error}
         <p
@@ -432,16 +448,18 @@
   <header data-showcase-titlebar class="flex shrink-0 items-start justify-between gap-3">
     <h2 class="text-lg font-semibold tracking-tight sm:text-xl">{title}</h2>
     <div class="flex items-center gap-2">
-      {#if code || history}
+      {#if (code && !(tabbed && forceTabs)) || history}
         <!-- The titlebar actions sit in a content-sized flex group; the
           default `w-full` row would resolve against that content width and
           overflow the pane at narrow viewports. Keep the row content-sized.
           History actions read Undo, Redo, Reset: the navigation pair first,
           then Reset as the destructive restore. -->
         <Buttons className="flex shrink-0 items-center gap-[var(--buttons-gap)]">
-          {#if code}
-            <!-- The toggle stays in both modes: stacked it opens the editor in
-              place, tabbed it opens and closes the Snippet tab. -->
+          {#if code && !(tabbed && forceTabs)}
+            <!-- The toggle stays in both modes on measured pages: stacked it
+              opens the editor in place, tabbed it opens and closes the Snippet
+              tab. A forced-tabs page always lists Snippet, so it omits the
+              toggle. -->
             <Button
               variant="ghost"
               icon={codeIcon}
@@ -486,7 +504,13 @@
       floor rides its `pane.minHeight` data (`PROPS_PANE_MIN_HEIGHT`) rather than
       a stylesheet rule, and the fit rule reads that rendered `min-height` back
       instead of restating it. -->
-    <section data-showcase-props aria-label={i18n.t('showcase.props')} class="flex min-h-0 flex-1 flex-col">
+    <section
+      data-showcase-props
+      bind:this={propsPaneEl}
+      onfocusin={() => focusPane('props')}
+      aria-label={i18n.t('showcase.props')}
+      class="flex min-h-0 flex-1 flex-col"
+      style="min-height: inherit">
       <FieldTable {fields} {rowHistory} {...docsHeaders(i18n)} />
     </section>
   {/if}
@@ -499,8 +523,15 @@
     clip margin (see the stylesheet), so a control's invisible hit-area overhang
     cannot scroll it. A page with no props table cannot tab away, so its stacked
     body keeps scrolling. -->
-  <div data-showcase-pane-body class="flex min-h-0 flex-1 flex-col gap-3 overflow-x-clip overflow-y-auto">
-    <div data-showcase-demo-content class="flex min-h-0 flex-1 flex-col gap-3">
+  <div
+    data-showcase-pane-body
+    bind:this={demoPaneEl}
+    onfocusin={() => focusPane('demo')}
+    class="flex min-h-0 flex-1 flex-col gap-3 overflow-x-clip overflow-y-auto">
+    <div
+      data-showcase-demo-content
+      bind:this={demoContentEl}
+      class="flex min-h-0 flex-1 flex-col gap-3">
       {@render demoStage()}
       {#if configPanel}
         {@render configPanel()}
@@ -520,7 +551,9 @@
 {/snippet}
 
 {#snippet relatedPane()}
-  <RelatedNav />
+  <div onfocusin={() => focusPane('related')}>
+    <RelatedNav />
+  </div>
 {/snippet}
 
 <!-- One tree for both presentations. Stacked is the base: the shared `Tabs`
@@ -537,14 +570,8 @@
   data-showcase-layout={tabbed ? 'tabs' : 'stacked'}
   data-showcase-force-tabs={forceTabs ? '' : undefined}
   data-showcase-tab-capable={fields ? '' : undefined}
-  class="showcase-page flex h-full w-full flex-col gap-3 px-4 pt-3 pb-3 sm:px-7"
-  onfocusin={event => {
-    focusedPane = paneOf(event.target)
-    // While tabbed, the pane the reader focuses is the one presented, so a
-    // background re-measure can never leave their pane hidden behind the tab.
-    if (tabbed && focusedPane !== null) activeTab = focusedPane
-  }}
-  onfocusout={event => (focusedPane = paneOf(event.relatedTarget))}>
+  class={`showcase-page flex h-full w-full flex-col gap-3 px-4 pt-3 sm:px-7 ${tabbed && forceTabs && presentedTab === 'demo' ? 'pb-0' : 'pb-3'}`}
+  onfocusout={() => (focusedPane = null)}>
   {@render titleBar()}
   <!-- The stacked mode shows the related chips under the title, in DOM order
     before the panes; the tabbed mode hides this row and uses the Related pane.
@@ -576,8 +603,8 @@
   }
 
   /* A tabbed page drops the Related row label; the tab already names the
-     relation. The title-row code toggle stays in both modes so the editor can be
-     closed while tabbed. */
+     relation. On measured pages the title-row code toggle stays in both modes
+     so the editor can be closed while tabbed; forced-tabs pages omit it. */
   .showcase-page[data-showcase-layout='tabs'] :global([data-related-label]) {
     display: none;
   }

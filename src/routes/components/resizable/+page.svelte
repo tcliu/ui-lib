@@ -303,7 +303,7 @@
   }}
   sync={{ tag: 'Resizable' }}
   scopeRefresh={() => [pgWidth, pgHeight]}>
-  <div class={RESIZABLE_SCROLLPORT} tabindex="-1">
+  <div data-resizable-scrollport class={RESIZABLE_SCROLLPORT} tabindex="-1">
     <Resizable
       width={pgWidth}
       height={pgHeight}

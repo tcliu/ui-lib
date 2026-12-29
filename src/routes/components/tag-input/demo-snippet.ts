@@ -74,6 +74,9 @@ export function buildTagInputSnippet(state: TagInputSnippetState): string {
     // reassigned in the demo.
     ...(defaultValue.on ? [seedList('defaultValue', defaultValue.value, true)] : []),
     '</script>',
+    ...(chipText
+      ? ['{#snippet chipRemoveIcon()}', '  <CloseIcon />', '{/snippet}']
+      : []),
     '<TagInput',
     ...(value.on ? [`${indent}value={value}`] : []),
     ...(options.on ? [`${indent}options={options}`] : []),
@@ -92,15 +95,13 @@ export function buildTagInputSnippet(state: TagInputSnippetState): string {
     ...enumAttrLine('clearPlacement', clearPlacement, 'auto', indent),
     ...textAttrLine('id', id, indent),
     ...textAttrLine('chipClass', chipClass, indent),
-    ...(chipText ? [`${indent}chip={chip}`] : []),
-    ...(optionText ? [`${indent}option={option}`] : []),
     ...(hasRenderers
       ? [
           ...(value.on ? [`${indent}onChange={next => (value = next)}>`] : [`${indent}>`]),
           ...(chipText
             ? [
                 `${indent}{#snippet chip(tag, remove)}`,
-                `${indent}  <span>${escapeText(chipText)}{tag} <button type="button" onclick={remove} aria-label="Remove {tag}">×</button></span>`,
+                `${indent}  <span>${escapeText(chipText)}{tag} <Button variant="ghost" icon={chipRemoveIcon} ariaLabel={\`Remove \${tag}\`} preventFocusSteal onClick={remove} /></span>`,
                 `${indent}{/snippet}`,
               ]
             : []),

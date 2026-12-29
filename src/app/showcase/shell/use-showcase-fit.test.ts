@@ -61,16 +61,16 @@ afterEach(async () => {
   TestResizeObserver.reset()
 })
 
-function setBox(element: Element, width: number, height: number): void {
+function setBox(element: Element, width: number, height: number, top = 0): void {
   Object.defineProperty(element, 'clientWidth', { configurable: true, get: () => width })
   Object.defineProperty(element, 'clientHeight', { configurable: true, get: () => height })
   const rect: DOMRect = {
     x: 0,
-    y: 0,
-    top: 0,
+    y: top,
+    top,
     left: 0,
     right: width,
-    bottom: height,
+    bottom: top + height,
     width,
     height,
     toJSON: () => ({}),
@@ -96,12 +96,13 @@ function layout({
   gap = 8,
 }: Layout): void {
   setBox(api.block, containerWidth, containerHeight)
-  setBox(api.root, containerWidth, containerHeight - CHROME)
-  setBox(api.content, containerWidth, demoHeight)
-  api.root.style.rowGap = `${gap}px`
+  setBox(api.demoPane, containerWidth, demoHeight, CHROME)
+  setBox(api.content, containerWidth, demoHeight, CHROME)
   api.propsPane.style.minHeight = `${floor}px`
   const snippet = api.snippetPane()
-  if (snippet) setBox(snippet, containerWidth, editorHeight)
+  if (snippet) setBox(snippet, containerWidth, editorHeight, CHROME + demoHeight + gap)
+  const propsTop = CHROME + demoHeight + gap + (snippet ? editorHeight + gap : 0)
+  setBox(api.propsPane, containerWidth, floor, propsTop)
 }
 
 // Delivering a resize notifies every connected observer, then flushes the state

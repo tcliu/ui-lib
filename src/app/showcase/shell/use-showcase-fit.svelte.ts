@@ -5,6 +5,14 @@ export type ShowcaseLandingTab = 'demo' | 'snippet'
 interface ShowcaseFitOptions {
   // The page block that carries the shell's fit hooks; null until bound.
   pageEl: () => HTMLElement | null
+  // The demo pane body: the first stacked pane, anchored at the tab host's top.
+  demoPaneEl: () => HTMLElement | null
+  // The demo's natural-height content block.
+  demoContentEl: () => HTMLElement | null
+  // The props pane content, whose inherited min-height carries the pane floor.
+  propsPaneEl: () => HTMLElement | null
+  // The stacked editor block while the preview is open; null otherwise.
+  snippetPaneEl: () => HTMLElement | null
   // A page without a props table has no tab set to present, so it stays stacked
   // at every size.
   hasFields: () => boolean
@@ -128,26 +136,26 @@ export function useShowcaseFit(options: ShowcaseFitOptions) {
   })
 
   // Every number the remaining height needs is read from the stacked layout's
-  // own boxes: the demo content block keeps its natural height, the editor pane
-  // reports its own block, the props pane reports the `min-height` floor its pane
-  // data carries, and the tab host reports the gap between sections. All are
-  // observed, so a growing demo can flip the mode. While the page is tabbed the
-  // panes describe the tabs, so the measurement is frozen; the frozen numbers
-  // plus the live container height still release the page when it grows, and a
-  // stale width re-measures once through the stacked column.
+  // bound pane elements: the demo content block keeps its natural height, the
+  // editor block reports its own height, the props content inherits the pane's
+  // `min-height` floor, the first pane sits below the fixed page chrome, and the
+  // gap before the next pane gives the section gap. All are observed, so a
+  // growing demo can flip the mode. While the page is tabbed the panes describe
+  // the tabs, so the measurement is frozen; the frozen numbers plus the live
+  // container height still release the page when it grows, and a stale width
+  // re-measures once through the stacked column.
   $effect(() => {
     const el = options.pageEl()
+    const demoPane = options.demoPaneEl()
+    const content = options.demoContentEl()
+    const propsPane = options.propsPaneEl()
+    const snippetPane = options.snippetPaneEl()
     const mode = tabbed
     // Keep the derived budget live: a closed editor frees its block, and a
     // visible-pane change moves the gap count.
     options.previewOpen()
     options.paneCount()
-    if (!el || mode) return
-    const root = el.querySelector<HTMLElement>(':scope > [data-tabs-root]')
-    const content = root?.querySelector<HTMLElement>('[data-showcase-demo-content]')
-    const propsPane = root?.querySelector<HTMLElement>(':scope > [data-tabs-pane="props"]')
-    if (!root || !content || !propsPane) return
-    const snippetPane = root.querySelector<HTMLElement>(':scope > [data-tabs-pane="snippet"]')
+    if (!el || !demoPane || !content || !propsPane || mode) return
     const measure = () => {
       // The panes describe the tabs there, so a queued observer must not
       // overwrite the frozen stacked numbers.
@@ -155,14 +163,20 @@ export function useShowcaseFit(options: ShowcaseFitOptions) {
       // A zero-height container has no budget to divide; wait for a real box
       // instead of turning the difference into NaN.
       if (!Number.isFinite(containerHeight)) return
-      const gap = parseFloat(getComputedStyle(root).rowGap) || 0
+      const pageStyle = getComputedStyle(el)
+      const pageTop = el.getBoundingClientRect().top + (parseFloat(pageStyle.paddingTop) || 0)
+      const demoRect = content.getBoundingClientRect()
+      const demoPaneRect = demoPane.getBoundingClientRect()
+      const editorRect = snippetPane?.getBoundingClientRect() ?? null
+      const nextRect = editorRect ?? propsPane.getBoundingClientRect()
+      const gap = Math.max(0, nextRect.top - demoPaneRect.bottom)
       const floor = parseFloat(getComputedStyle(propsPane).minHeight) || 0
       snapshot = {
-        demoContentHeight: content.getBoundingClientRect().height,
-        editorBlockHeight: snippetPane ? snippetPane.getBoundingClientRect().height : 0,
+        demoContentHeight: demoRect.height,
+        editorBlockHeight: editorRect?.height ?? 0,
         propsFloorHeight: floor,
         paneGapUnit: gap,
-        stackedChromeHeight: containerHeight - root.getBoundingClientRect().height,
+        stackedChromeHeight: demoPaneRect.top - pageTop,
         width: containerWidth,
       }
       stale = false
@@ -171,7 +185,7 @@ export function useShowcaseFit(options: ShowcaseFitOptions) {
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(content)
-    observer.observe(root)
+    observer.observe(demoPane)
     observer.observe(propsPane)
     if (snippetPane) observer.observe(snippetPane)
     return () => observer.disconnect()

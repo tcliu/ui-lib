@@ -19,6 +19,25 @@ function isEscapedQuote(source: string, index: number): boolean {
   return backslashes % 2 === 1
 }
 
+// Find `<Tag` followed by a tag boundary, so `Chip` never matches
+// `<ChipDropdown>` and the scan continues to a real later match.
+function findTagStart(source: string, tag: string): number {
+  const needle = `<${tag}`
+  let from = 0
+  while (from < source.length) {
+    const start = source.indexOf(needle, from)
+    if (start < 0) {
+      return -1
+    }
+    const next = source[start + needle.length]
+    if (next !== undefined && /[\s/>]/.test(next)) {
+      return start
+    }
+    from = start + needle.length
+  }
+  return -1
+}
+
 // Extract the first `<Tag ... />` tag's attributes from snippet source.
 // Returns null when no complete tag exists (a custom experiment the page must
 // leave alone). The scan tracks quote/brace depth, so `=>` inside an expression
@@ -26,7 +45,7 @@ function isEscapedQuote(source: string, index: number): boolean {
 // expression under the prop name, other directives are skipped, and spreads
 // still bail out rather than syncing a partial picture.
 export function extractComponentAttributes(source: string, tag: string): Map<string, SnippetAttribute> | null {
-  const start = source.indexOf(`<${tag}`)
+  const start = findTagStart(source, tag)
   if (start < 0) {
     return null
   }
@@ -85,7 +104,7 @@ export function extractComponentAttributes(source: string, tag: string): Map<str
     }
     return null
   }
-  let i = start + tag.length + 1
+  let i = start + 1 + tag.length
   while (i < source.length) {
     while (i < source.length && isWs(source[i]!)) {
       i += 1

@@ -95,15 +95,21 @@
   // Custom dialog handlers run in the static demo through this dispatcher.
   // The dismiss literal closes directly and never evals; anything else
   // compiles from the committed text (the showcase is local-only, and the
-  // dialog guarantees balanced braces — runtime errors stay silent).
+  // dialog guarantees balanced braces). Surface a runtime failure in the demo
+  // instead of swallowing it.
+  let handlerError = $state('')
+
   function runCustomHandler(code: string): void {
     try {
       const fn = new Function(`return (${code})`)() as unknown
       if (typeof fn === 'function') {
         ;(fn as () => void)()
+        handlerError = ''
+      } else {
+        handlerError = 'Custom handler did not evaluate to a function.'
       }
-    } catch {
-      // Shape-validated at commit; a runtime failure leaves the demo alone.
+    } catch (failure) {
+      handlerError = `Custom handler failed: ${failure instanceof Error ? failure.message : String(failure)}`
     }
   }
 
@@ -291,7 +297,19 @@
     okLabel: i18n.t('common.ok'),
   }}
   sync={{ tag: 'BaseDialog' }}>
-  <Button variant="primary" onClick={() => (pg.open = true)}>{i18n.t('showcase.openDialog')}</Button>
+  <Button
+    variant="primary"
+    onClick={() => {
+      handlerError = ''
+      pg.open = true
+    }}>{i18n.t('showcase.openDialog')}</Button>
+  {#if handlerError}
+    <p
+      role="alert"
+      class="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 font-mono text-xs text-rose-200">
+      {handlerError}
+    </p>
+  {/if}
   {#if pg.open}
     <BaseDialog
       title={demoTitle}

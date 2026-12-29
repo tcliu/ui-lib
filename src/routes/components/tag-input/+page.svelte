@@ -1,5 +1,7 @@
 <script lang="ts">
   import TagInput, { TAG_INPUT_RATIOS } from '#lib/components/TagInput.svelte'
+  import Button from '#lib/components/Button.svelte'
+  import CloseIcon from '#lib/icons/CloseIcon.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
   import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
@@ -320,8 +322,12 @@
   ])
 </script>
 
+{#snippet chipRemoveIcon()}
+  <CloseIcon />
+{/snippet}
+
 {#snippet demoChip(tag: string, remove: () => void)}
-  <span>{pg.chip.value}{tag} <button type="button" onclick={remove} aria-label="Remove {tag}">×</button></span>
+  <span>{pg.chip.value}{tag} <Button variant="ghost" icon={chipRemoveIcon} ariaLabel={`Remove ${tag}`} preventFocusSteal onClick={remove} /></span>
 {/snippet}
 
 {#snippet demoOption(tag: string)}

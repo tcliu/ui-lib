@@ -266,8 +266,24 @@ export function buildFormDialogSnippet({
       ? []
       : [
           `${bodyIndent}{#snippet actions()}`,
-          `${bodyIndent}  <Button variant="outline" type="button" onClick={() => { try { draft = JSON.stringify(JSON.parse(draft), null, 2) } catch {} }}>${escapeActionsLabel(actionLabel)}</Button>`,
+          `${bodyIndent}  <Button variant="outline" type="button" disabled={!isValidDraft(draft)} onClick={() => { draft = JSON.stringify(JSON.parse(draft), null, 2) }}>${escapeActionsLabel(actionLabel)}</Button>`,
           `${bodyIndent}{/snippet}`,
+        ]
+  const actionScriptLines =
+    actionLabel === null
+      ? []
+      : [
+          '<script>',
+          '  function isValidDraft(text) {',
+          '    try {',
+          '      JSON.parse(text)',
+          '      return true',
+          '    } catch {',
+          '      return false',
+          '    }',
+          '  }',
+          '</script>',
+          '',
         ]
   // The header snippet sits inside the dialog behind the body so the seed
   // compiles the same Copyable title the static demo renders; the committed
@@ -290,6 +306,7 @@ export function buildFormDialogSnippet({
   const labelLine = (name: string, pair: Staged<string>, scopeRef: string): string =>
     pair.on && pair.value ? `${bodyIndent}${name}="${escapeAttr(pair.value)}"` : `${bodyIndent}${name}={${scopeRef}}`
   return [
+    ...actionScriptLines,
     '<Button variant="primary" onClick={() => (open = true)}>{openDialogLabel}</Button>',
     '',
     '{#if open}',

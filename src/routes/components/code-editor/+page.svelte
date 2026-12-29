@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CodeEditor from '#lib/components/CodeEditor.svelte'
+  import type CodeEditorComponent from '#lib/components/CodeEditor.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
   import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
@@ -28,6 +28,29 @@
   import { EDITOR_RATIOS, type EditorRatioOverrides } from '#lib/components/code-editor-styles'
 
   const i18n = getI18nContext()
+
+  // Load the editor on demand: its CodeMirror graph stays out of the eager
+  // module graph (the lazy editor and the snippet playground also load it
+  // dynamically).
+  let EditorComponent = $state<typeof CodeEditorComponent | null>(null)
+  let loadError = $state('')
+  $effect(() => {
+    let cancelled = false
+    import('#lib/components/CodeEditor.svelte')
+      .then(module => {
+        if (!cancelled) {
+          EditorComponent = module.default
+        }
+      })
+      .catch(error => {
+        if (!cancelled) {
+          loadError = error instanceof Error ? error.message : i18n.t('editor.loadFailed')
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  })
 
   // Customizer playground state. Every curated option starts at the
   // component default (the Value column shows it), so the cleared form
@@ -272,19 +295,27 @@
   sync={{ tag: 'CodeEditor' }}
   scopeRefresh={() => [pg.content.value]}>
   <div class="h-64 w-full max-w-xl">
-    <CodeEditor
-      bind:content={pg.content.value}
-      docType={demoDocType}
-      {editable}
-      autoFocus={demoAutoFocus}
-      editorAriaLabel={demoEditorAriaLabel}
-      recreateKey={demoRecreateKey}
-      theme={demoTheme}
-      size={demoSize}
-      ratios={demoRatios}
-      containerClass={demoContainerClass}
-      editorClass={demoEditorClass}
-      maxContentLength={demoMaxContentLength}
-      {selectionEnabled} />
+    {#if EditorComponent}
+      <EditorComponent
+        bind:content={pg.content.value}
+        docType={demoDocType}
+        {editable}
+        autoFocus={demoAutoFocus}
+        editorAriaLabel={demoEditorAriaLabel}
+        recreateKey={demoRecreateKey}
+        theme={demoTheme}
+        size={demoSize}
+        ratios={demoRatios}
+        containerClass={demoContainerClass}
+        editorClass={demoEditorClass}
+        maxContentLength={demoMaxContentLength}
+        {selectionEnabled} />
+    {:else}
+      <div
+        role="status"
+        class="flex h-full min-h-[12rem] items-center justify-center text-slate-400">
+        {loadError || i18n.t('editor.loading')}
+      </div>
+    {/if}
   </div>
 </ShowcasePage>

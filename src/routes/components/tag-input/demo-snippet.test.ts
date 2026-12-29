@@ -111,11 +111,15 @@ describe('buildTagInputSnippet', () => {
     expect(unset).not.toContain('{#snippet chip(')
     expect(unset).toContain('onChange={next => (value = next)} />')
     const set = buildTagInputSnippet(state({ chip: staged('#', true), option: staged('»', true) }))
-    expect(set).toContain('chip={chip}')
-    expect(set).toContain('option={option}')
+    // Named child snippets pass the snippet props; repeating them as attributes
+    // would shadow the prop and fail compilation.
+    expect(set).not.toContain('chip={chip}')
+    expect(set).not.toContain('option={option}')
+    expect(set).toContain('{#snippet chipRemoveIcon()}')
+    expect(set).toContain('<CloseIcon />')
     expect(set).toContain('{#snippet chip(tag, remove)}')
     expect(set).toContain(
-      '<span>#{tag} <button type="button" onclick={remove} aria-label="Remove {tag}">×</button></span>',
+      '<span>#{tag} <Button variant="ghost" icon={chipRemoveIcon} ariaLabel={`Remove ${tag}`} preventFocusSteal onClick={remove} /></span>',
     )
     expect(set).toContain('{#snippet option(tag)}')
     expect(set).toContain('<span>»{tag}</span>')
@@ -162,6 +166,14 @@ describe('buildTagInputSnippet', () => {
 
   it('compiles the generated snippet', { timeout: 30000 }, async () => {
     const component = await createSnippetComponent(buildTagInputSnippet(state()), {})
+    expect(typeof component).toBe('function')
+  })
+
+  it('compiles the generated snippet with a chip and option renderer', { timeout: 30000 }, async () => {
+    const component = await createSnippetComponent(
+      buildTagInputSnippet(state({ chip: staged('#', true), option: staged('»', true) })),
+      {},
+    )
     expect(typeof component).toBe('function')
   })
 })

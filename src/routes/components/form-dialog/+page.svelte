@@ -126,11 +126,10 @@
   })
 
   function formatDemoDraft() {
-    try {
-      pg.draft = JSON.stringify(JSON.parse(pg.draft), null, 2)
-    } catch {
-      // Unreachable while the button is enabled; never half-applies.
-    }
+    // The button is disabled while the draft is invalid; the guard keeps a
+    // direct call from throwing instead of swallowing a parse failure.
+    if (!demoDraftValid) return
+    pg.draft = JSON.stringify(JSON.parse(pg.draft), null, 2)
   }
   // The children row edits the form body (demo data, so it has no single
   // prop). Committing the canonical TextInput resets to unset.
