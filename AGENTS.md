@@ -1,4 +1,5 @@
 # AGENTS — ui-lib
+
 Project-specific development conventions for the UI Library web app.
 
 ## Agent progress
@@ -82,8 +83,10 @@ are in `ARCHITECTURE.md`.
 
 - Tag editing stays one shared control (`TagInput`); map an app's richer tag
   object to `string[]` at the call site.
-- A tag row keeps its caret beside the last chip while it has room: the inner
-  input's minimum is a size ratio (`inputMinW`), never a field width.
+- A tag entry uses `inputMinW` as its caret floor and flexes over the row; the
+  field matches TextInput width, height, radius, padding; the chip keeps zero
+  vertical pad with border-box height on the tag line. `fullWidth` spans row
+  and entry.
 - `TagInput`'s `Escape` dismisses the suggestions while keeping focus and the
   draft; typing, a click, and an arrow reopen them.
 - The text-entry comboboxes share `combobox-entry.ts` and `handleListboxNavKey`;
@@ -91,13 +94,20 @@ are in `ARCHITECTURE.md`.
 - The dropdown and menu surfaces compose `use-listbox.svelte.ts` (and
   `ListboxPanel` where it fits) with `use-listbox-selection-sync.svelte.ts`;
   never re-wire the helpers by hand.
+- Overlay dismissal runs through the shared stack in `use-dropdown.svelte.ts`:
+  registration, containment-based nesting, topmost-only Escape dispatch, and
+  outside-click/focusout ownership that includes owned child panels.
 - A filterable option list uses `useSelectFilter.svelte.ts` with `fallbackToAll`
   off for a matches-only list, normalizes through `normalizeOptions`, and
   resolves a label through `optionLabel`.
 - Free-text suggestions stay one shared control (`AutoComplete`), filtering to
   matches only and hiding the panel when nothing matches.
-- Give `DateInput` its `theme` prop instead of forking it for a different
-  palette.
+- Give `DateInput` and `DateRange` their `theme` prop instead of forking them
+  for a different palette.
+- Extending a shared control keeps the current behavior default, makes new
+  behavior opt-in, and mirrors sibling prop names, optionality, callback
+  payloads, and edge behavior (`~/.agents/references/ui-patterns.md` Shared
+  components).
 - `SelectDropdown` derives its trigger label from the committed value; pass
   `buttonLabel` only to override it.
 - `SelectDropdown` exposes `leading` and `trailer`; its `trailing` slot belongs
@@ -118,28 +128,36 @@ are in `ARCHITECTURE.md`.
   omits `readonly`. The date fields expose prompt/name/ref instead. A custom
   trigger (`SelectDropdown`, `ChipDropdown`) exposes `disabled`.
 - A text field exposes its native input as bindable `inputRef` (`DateInput`
-  binds the single field or the range's `from` end), keeping `focus()` where it
-  exists.
+  binds the single field and `DateRange` the `from` end), keeping `focus()`
+  where it exists.
 - A caller-supplied placeholder never names a control: `AutoComplete` exposes
   `id`, `TagInput` and `DateInput` take `ariaLabel` (a date field's `label`
   still names it by default).
 - Both filterable dropdowns expose `filterLabel`/`filterPlaceholder` and
   `emptyLabel` (default `dropdown.noOptions`); a disabled `SelectDropdown`
   never opens.
-- A text-field control's metrics live in one partial `ratios` prop over its own
-  exported ratio set; derive interrelated metrics (`withLine`, the clear inset)
-  and hand inner fields their subset via `fieldOverrides`.
 - A bordered single-line field keeps a size-scaled default width
-  (`TEXT_INPUT_RATIOS.width`); `NumberInput` keeps a narrower width for its
-  stepper column, and `fullWidth` opts into the row. `embedded` and a caller's
-  `inputClass`/`inputStyle` leave sizing to the caller, and a table cell keeps
-  that width instead of stretching.
-- Every text-field control exposes that prop and its showcase row through
-  `componentRatiosField`/`ratiosAttrLine`.
+  (`TEXT_INPUT_RATIOS.width`), `NumberInput` a narrower one for its stepper
+  column; `fullWidth` opts into the row. `embedded` and caller `inputClass`/
+  `inputStyle` leave sizing to the caller; a table cell keeps that width.
+- Every ratio-driven component exposes one partial `ratios` prop over its
+  exported set and a `componentRatiosField` showcase row; demo snippets emit
+  overrides through `ratiosAttrLine` or `ratiosAttributeFragment`, and
+  `tools/check-ratio-overrides.mjs` enforces prop, row, and snippet for
+  registered surfaces.
+- Ratio sets hold independent knobs: derive interdependent metrics in a
+  resolver (`withLine`, clear inset, `line` from `font`, ticks/corners from
+  `box`, affordances from icon share, `trackArea` from `thumb`), hand inner
+  fields their subset via `fieldOverrides`; showcase JSON validates the base
+  set.
 - `NumberInput`'s `showControls` hides only the stepper overlay; `embedded` is
   what hands the box to the caller, so pair it with `hideOutline` for a
   borderless field.
-- A `NumberInput` value it writes back keeps `max(step, value)` decimal places.
+- A `NumberInput` value it writes back keeps the longest precision among step,
+  grid origin, written bound, and entry text; exact bounds stay exact, and a
+  valid in-range entry keeps its digits unless a clamp or snap changes it.
+- `NumberInput`'s `snapBase` sets the step-grid origin and wins over `min`,
+  which remains a clamp; without either the field does not snap.
 - `NumberInput` accelerates on a modifier: Ctrl, Alt, or Shift means ten steps,
   any two a hundred, all three a thousand, on the field arrows, steppers, and
   slider keys; Alt/Shift also step the wheel, a shifted wheel reads horizontal,
@@ -155,6 +173,23 @@ are in `ARCHITECTURE.md`.
 - A search field hides the browser's native `::-webkit-search-*` cancel glyph,
   so its only clear affordance is the shared cross.
 - A `number` Value cell driving live interaction state stays non-clearable.
+- A numeric interval control is one `NumberRange`: two `NumberInput` ends,
+  optional `slider`, bindable `from`/`to`, optional open `min`/`max`, with
+  pure bounds math in `number-range-core.ts` (behavior in `docs/design.md`).
+- Sliders are the standalone `Slider` over ordered `values`, shared by
+  `NumberInput`, `DateInput`, `NumberRange`, and `DateRange`; never fork a
+  slider (`SLIDER_RATIOS`, `slider-core.ts`).
+- Keep slider window math in `slider-window.ts` (shared helpers/types, range
+  refit/growth modules re-exported through it); reuse its refit, growth, and
+  freeze rules instead of re-deriving them (`docs/design.md`).
+- `DateInput` and `DateRange` take `slider` (default off) and optional
+  `min`/`max` ISO day bounds; reuse `Slider`, preserve a `time` clock, and
+  share the range gap through `SLIDER_GAP_RATIO`.
+- Range clearable crosses extend `ClearableProps`: `NumberRange` and
+  `DateRange` (no `clearPlacement`) sit after the fields row, `DateRange`
+  adding `clearGap`; `DateInput` defaults outside (`inside` left of calendar).
+  Follow `docs/design.md` for visibility/reset; numeric `filterRange` filters
+  use `NumberRange`'s cross, date filters keep `ClearButton`.
 - A composite field uses `TextInput`'s `trailer` slot for content outside the
   field area rather than re-declaring an input.
 - `FormField` carries `layout` (`stacked` default, `inline` label column at
@@ -165,16 +200,34 @@ are in `ARCHITECTURE.md`.
 - Spreadsheet editing stays `DataGrid`; its `size` scales the cells and the
   grid's own geometry from one metric set. Keep its ARIA grid pattern and its one
   scoped `svelte-ignore`; never add another.
+- Grid history runs through the shared `useHistory` in manual matrix mode
+  (`use-grid-history`), keeps grid-scoped shortcuts and focus restoration, and
+  clears stacks by recreating the controller on a controlled value replacement.
 - Tabular display stays `DataTable`, with `FieldTable` for `FieldConfig[]`
   props tables; pagination is optional and `dense` is its own ratio set.
+- `DataTable`'s `layout` selects `flow`, `sticky` (footer pinned in the
+  enclosing scrollport with 12px gaps), or `fill` (bounded parent, fixed
+  header, body-only scroll); never style the shared footer from a wrapper.
 - `FieldTable`'s Value column keeps room for a select trigger, its clear cross,
-  and the apply eye; an enum/size toggle row wraps its eye under the select.
+  and the apply eye; an enum/size toggle row wraps its eye under the select,
+  and narrow non-area rows wrap the history group beneath the editor.
+- `FieldTable`'s Prop, Type, and Default columns carry `DataTable`'s text header
+  filter; Default reads `defaultValue` through `searchValue`.
 - Sticky columns are `DataTable`'s per-column `sticky: 'left' | 'right'`; the
   selection column pins with the left run, never a second table.
-- Per-column filtering stays `DataTable`'s header filter (`columnFilters` plus a
-  `filterable` column); a remote table or a paginated presenter supplies
-  `onFilter` and never filters locally.
-- Tree/JSON-shaped display stays `StructureTree`.
+- Per-column filtering stays `DataTable`'s header filter: `filterable` renders a
+  funnel trigger; `filterMultiple` uses a `TagInput` ORing a `string[]`, and
+  `filterRange` uses `NumberRange` with `{ min?, max? }` inclusive bounds.
+- `filterDateRange` uses `DateRange` with inclusive ISO `{ from?, to? }` days,
+  and `filterDateTimeRange` uses it with `time` and inclusive ISO
+  `{ from?, to? }` date-time instants; remote tables supply `onFilter`.
+- A filterable `DataTable` with `showSearch={false}` omits the clear-filters
+  cross and, without `chooserColumns`, the empty filter toolbar row; column
+  triggers, per-column clears, and the chooser remain.
+- Tree/JSON-shaped display stays `StructureTree`. Per-node Undo/Redo/Reset uses
+  `useHistory` via `use-structure-history`, shows all three once edited,
+  propagates edits to ancestors/changed descendants, and clears descendant
+  histories on structural edits or container reset (positional paths).
 - Charted data stays `BarChart`; tones live in `chart-tones.ts` as literal
   palette utilities, and a footprint override is its `height` prop beside
   `size`.
@@ -188,6 +241,9 @@ are in `ARCHITECTURE.md`.
 - `Buttons` takes `size` for the gap between its buttons (its only metric); a
   custom `className` replaces the row and drops the gap.
 - The `AppShell` aside carries no padding; left-pane content owns its spacing.
+- The root `AppShell` `content` defaults to `3xl` (1920px; `full` or `md`–`5xl`
+  up to 3840px centers the main column), page shells own `px-4`/`sm:px-7`, and
+  the showcase sets `content="3xl"` with `ShowcasePage` filling that column.
 - The showcase chrome mirrors the consuming apps: the header keeps `flex-wrap`
   on the shared `p-3` band with its drawer toggle in the bordered `secondary`
   box, and the picker row and list share one `px-3` inset at every width.
@@ -252,21 +308,33 @@ are in `ARCHITECTURE.md`.
   pane mounted and hides the inactive one.
 - `Toast` takes a presentation `variant` (`soft` default, `solid`, `outline`)
   beside its severity `type`.
-- The date input is one control: `DateField` owns the shared `TextInput` and the
-  calendar, and `DateInput` composes one field or a `range` pair, so `size`,
-  `format`, and `theme` live in the one field.
-- A range pair hands focus to the empty end when the other is filled and keeps
-  its two instants in order (a commit on the wrong side exchanges the ends).
+- Date input layout: `DateField` owns the field and calendar; `DateInput`
+  renders one field and `DateRange` composes two plus a dual-thumb day
+  `Slider`; `size`, `format`, and `theme` live in the field (mechanics in
+  `ARCHITECTURE.md`).
+- `DateInput`'s day slider reuses the shared single-window math tuned to days
+  and preserves a `time` clock; never fork its window logic.
+- `DateRange`'s slider spans the fields row, uses `step` defaults (one day, 24
+  hours with `time`) and hour ordinals for sub-day steps; its optional
+  `from`/`to` callbacks accept `string | undefined` (`docs/design.md`).
+- Keep `DateRange`'s empty-end focus hand-off and instant ordering in the pair
+  by exchanging a wrong-side commit; never push either into the field.
 - A date field edits its value as text: filter to the pattern's characters,
   parse strictly on commit, revert anything else; clock tokens accept partial
   entry with the missing units defaulted.
-- A date field's width hugs the `format` pattern in `ch` plus the 50%-wider
-  value→icon gap, so the value sits close to its calendar affordance; its
+- A date field's width hugs the `format` pattern in `ch` plus the value→icon gap
+  and calendar icon, so the value sits close to its calendar affordance; its
   `fullWidth` is the one opt-out.
 - A `time` field's segments carry instead of clamping: 23:59:59 + 1s rolls to
   the next day's 00:00:00.
-- Icon glyphs share one square viewBox (`0 0 20 20`), authored in it and
-  normalized to fill the box; a ported glyph is re-normalized on the way in.
+- Square icon glyphs keep the `0 0 20 20` viewBox with no fit transform;
+  `Caret*` keeps its tight 3:2 crop. `npm run check:icons` enforces
+  dominant-axis fill over 0.97, containment within 0.6 slack, the 0.01 grid,
+  and no transform.
+- Every icon composes `IconBase` and forwards `className`/`size`/`scale`;
+  `scale` (default `1`, honored within 0.01–100) scales the viewBox around its
+  center inside the unchanged box (below `1` insets, above `1` zooms), never a
+  transform.
 - A glyph whose concept the set already carries is that glyph's `variant`, never
   a second file; register each rendering's stroke treatment.
 - Reuse this project's UI primitives; every button is the shared `Button`
@@ -306,6 +374,9 @@ are in `ARCHITECTURE.md`.
 - Every page gets the same presentation through `Tabs`' `stacked` variant and
   tabs once the props table would drop below its floor; every pane stays
   mounted.
+- The DataTable showcase always requests tabs via `forceTabs`, so its Demo pane
+  bounds the fill-height and sticky-pagination stages at every size; all other
+  demos keep the measured stacked/tabs fit rule.
 - The fit rule reads rendered sizes from the panes, never a constant, and width
   never decides (mechanism in `ARCHITECTURE.md`).
 - The fit switch presents the pane holding keyboard focus instead of landing on
@@ -343,7 +414,9 @@ are in `ARCHITECTURE.md`.
 - The Icons page indexes every glyph in name order, and the snippet preamble
   imports every glyph; a directory-parity spec fails when either list misses one.
 - The variant playground control offers every registered variant; a glyph takes
-  the chosen one only when it carries it.
+  the chosen one only when it carries it. The Icons page's `scale` control
+  drives the shared prop for every glyph, with default `1` omitted from
+  Show-code.
 - Every page uses the converted shell and is listed in `CONVERTED_PAGE_SLUGS`.
 - When a component's props change, update its showcase page in the same change
   (playground state, props rows, snippet builder, tests).
@@ -359,6 +432,17 @@ are in `ARCHITECTURE.md`.
 - A row's eye off omits an optional prop from the demo and Show-code but keeps
   committed data; a required prop resets to its default.
 - Committing a changed value re-applies the eye; Reset restores data and eyes.
+- Every page registers its serializable playground state with
+  `usePlaygroundHistory` and passes `history` to `ShowcasePage`; no page keeps
+  its own Reset handler.
+- `usePlaygroundHistory` adapts the migrated `useHistory` controller (page and
+  scoped stacks, window shortcuts); keep engine modules faithful to the
+  reference and put page mapping in the wrapper.
+- History actions read Undo, Redo, Reset in that order (the navigation pair
+  first, then the destructive reset); an editable prop row appends its per-prop
+  controls inline inside the Value cell.
+- A prop row whose state key differs from its name declares `historyScope`;
+  wrapper pages map those row scopes to top-level state keys with `resolveScope`.
 - Start a new eye on when its curated value is non-default, so the cleared form
   reproduces the curated demo and seed.
 - The only eye-free dialog row is data applied elsewhere with nothing to
@@ -380,7 +464,8 @@ are in `ARCHITECTURE.md`.
   placeholder is the literal default when the prop has one, else absent.
 - Build a dialog-backed prop row with `snippetField`/`jsonField`/`eyeToggle`/
   `eyeResetToggle`/`snippetDialog`, and a `size`/`text`/`boolean`/`enum` row with
-  the matching field helper, never an inline literal.
+  the matching field helper, never an inline literal; every row is a helper or
+  declares its `type`, and dialog rows use `jsonField`/`snippetField`.
 - The shell owns the snippet preview: a page passes `scope`/`sync` (plus
   `scopeRefresh`/`scopeRefreshWhen`) to `ShowcasePage`, never constructing a
   `SnippetPreview` itself.
@@ -400,10 +485,9 @@ are in `ARCHITECTURE.md`.
 - A stage frame clips with the shared clip margin, never at its edge, so a flush
   control keeps its focus ring or border; the stage's resize handles stay out of
   the tab order.
-- A stacked demo pane on a page that can tab clips at the shared clip margin and
-  never scrolls; only the tabbed Demo pane is a demo scrollport, so an invisible
-  hit-area overhang cannot become a phantom scrollbar, and a page with no props
-  table (no tab to escape to) keeps scrolling.
+- A stacked demo pane on a tab-capable page clips at the shared clip margin and
+  never scrolls; only the tabbed Demo pane scrolls, so overhang cannot add a
+  phantom scrollbar, while a page with no props table keeps scrolling.
 - A paginated demo keeps its footer on screen at phone widths: the tabbed Demo
   pane bounds the stage and the table body shrinks under the page's flex layout.
 
@@ -422,6 +506,9 @@ are in `ARCHITECTURE.md`.
   floors on icon-only `Button`s, option rows, the `StructureTree` action gutter,
   or clear slots, so mobile and desktop align.
 - Keep focusable controls keyboard reachable with explicit focus styles and accessible names; keep non-interactive scroll wrappers out of the tab order (`tabindex="-1"`).
+- Bordered triggers, Pagination blocks, and the page-size select use a cyan
+  border focus cue over neutral hover, the documented exception to color-only
+  focus limits; borderless controls keep focus rings.
 - `AppShell` fills its container (`h-full`), the app supplying the viewport box (`h-dvh` wrapper); never `min-h-screen`, `overflow-hidden` clipping, or chasing mobile keyboard gaps (see `cross-browser.md`).
 - Icon-only `Button` padding is the same fixed ratio of its size dimension as every other metric; text buttons keep `px`/`py` distinction. Mechanism in `ARCHITECTURE.md`.
 - The `ghost` variant deliberately carries no padding for icons or text, so it stays compact; it is the one variant outside the field-frame height rule, its box being its line rather than a control box.
@@ -465,6 +552,7 @@ are in `ARCHITECTURE.md`.
 - Follow `~/.agents/references/sql.md` for schema and query conventions.
 - Follow `~/.agents/references/logging.md` for server-side structured event logging.
 - Follow `~/.agents/references/browser-debugging.md` for browser reproduction and evidence collection.
+- Follow `~/.agents/references/request-handling.md` to classify a request as a question versus a change request before acting.
 
 ## Keeping references in sync
 
@@ -482,10 +570,10 @@ are in `ARCHITECTURE.md`.
 - Trivial non-behavioral edits (docs, comments, strings) need only a targeted
   check (e.g. `npm run check` or the single affected test).
 - Release with `npm version <patch|minor|major>` then `npm publish`; reuse an unpublished patch on a local registry by removing the local copy and reinstalling consumers; bump when the public registry advances; never skip a version.
-- This app ships no database: it keeps the shared DB scripts (other apps consume
-  them) but no `sql/schema.sql`, so `npm run deploy` never asks about a schema
-  apply and an explicit `--apply-schema` degrades to a skip; restoring a
-  database means restoring that file.
+- This app ships no database: it keeps shared DB scripts but no
+  `sql/schema.sql`, so deploy never asks about a schema apply and
+  `--apply-schema` degrades to a skip; restore a database by restoring that
+  file.
 - `npm run deploy` preverifies before any remote mutation — public-registry
   lockfile, local Vercel build, reachable target database — and aborts with the
   remote untouched on failure.
@@ -503,6 +591,9 @@ npm test
 - `publish:check` runs `check:local` only: a publish proves the tarball, while
   the sibling proof belongs to the change and must not depend on another
   checkout or the registry.
+- Run browser e2e with `npm run e2e` (reuses or starts the dev server for this
+  project and branch); never start, poll, and kill your own Vite server per
+  Playwright run or call `npx playwright test` directly.
 - Measure unit coverage with `npm run test:coverage` (vitest v8 provider); use the summary as evidence for test-coverage findings, never as a percentage target.
 - A sized component takes radii, gaps, padding, and its own geometry from its `--*` vars, never a literal left at `md`; `npm run check` enforces it (`tools/check-size-literals.mjs`) and intentional statics need a reasoned allowlist entry. Mechanism in `ARCHITECTURE.md`.
 - Browser (e2e) specs live one-per-component/concern under `tests/`, with shared helpers not one growing spec; anchor locators on roles, accessible names, or `data-*` hooks, never DOM nesting.

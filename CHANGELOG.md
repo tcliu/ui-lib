@@ -3,7 +3,298 @@
 All notable changes to this package are documented here. Each published
 version has one section, newest first; the format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[semantic versioning](https://semver.org/spec/v2.0.0.html).
+[semantic versioning](https://semver.org/spec/v2.0.0.html). While the package
+is pre-1.x it uses semver's 0.x rule: the public API is not yet stable, so
+breaking component or export changes may ship in a patch or minor release and
+are recorded under Changed or Removed.
+
+## [0.5.0] - 2026-12-29
+
+### Added
+
+- `VolumeControl` combines the volume slider with a speaker mute toggle that
+  renders the `SpeakerIcon` `off` variant while silent and restores the last
+  audible level on the next toggle.
+- `SpeakerIcon` gains an `off` variant: the speaker and its sound waves gain a
+  top-left-to-bottom-right slash with a knockout gap for silent playback
+  toggles.
+- Showcase pages gain title-row history actions in the order **Undo, Redo,
+  Reset** for all page playground state, with Reset as an undoable step (and a
+  clean Reset still reconciling controlled components without recording) and
+  Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z, and Ctrl+Y shortcuts outside text editors.
+- Showcase props tables append per-prop Undo, Redo, and Reset controls inline
+  inside each editable row's **Value** cell (top-aligned with the eye on tall
+  area editors) and add `rowHistory` support on `FieldTable`; pages keep no
+  per-page reset handler.
+- Showcase props tables filter by **Prop**, **Type**, and **Default** through
+  the shared column header filter; Default matches each row's `defaultValue`.
+- Showcase page state management now runs on the migrated shared `useHistory`
+  controller and its patch-event modules (page and per-prop stacks, changed-path
+  ops instead of snapshots, dirty tracking, hotkeys, and sealed reset steps);
+  `usePlaygroundHistory` is the thin page adapter and exposes prop-level undo,
+  redo, and reset through `historyScope`/`resolveScope` mapping. The shared
+  history modules now live in `src/lib/history.ts` and
+  `src/lib/use-history.svelte.ts`.
+- `DataGrid` now runs its undo/redo history through the shared `useHistory`
+  controller via a manual-mode committed-matrix adapter, preserving its
+  100-step cap, commit batching, grid-scoped shortcut handling, focus
+  restoration, and controlled-value stack reset.
+- `StructureTree` gains per-node undo/redo/reset: an edited row's
+  hover-revealed action cluster shows Undo, Redo, and Reset after Copy; it
+  records node value edits and key renames through the shared `useHistory`
+  controller (propagating each edit to the edited node's ancestor histories and
+  changed descendant histories), clears affected descendant histories on
+  structural edits (key/array-shape changes, renames), keeps a container
+  undoable after one of its edited children is undone, restores a node's
+  initial value with Reset as an undoable step (clearing descendant histories),
+  and resets a node's history when an external tree replacement changes its
+  value.
+- `Slider` gains `valueTooltip`, a formatter for a custom shared-chrome tooltip
+  shown while a single slider is hovered or dragged, or a multi thumb is
+  hovered, focused, or dragged.
+- `DateInput` and `DateRange` support the shared `ClearableProps`
+  (`clearable`, `clearLabel`, `defaultValue`, `onClear`; `DateInput` also
+  `clearPlacement`), clearing to the default value or delegating to `onClear`;
+  `DateRange` shows one cross after the fields row and resets both ends. The
+  showcase demos seed `DateInput` with today and `DateRange` with today ± 3
+  days, and expose the DateRange clear rows through the shared prop helpers.
+
+### Changed
+
+- **Breaking:** `DataTable` replaces `fillHeight`, `bodyScroll`, and
+  `stickyPagination` with one `layout` prop (`'flow' | 'sticky' | 'fill'`):
+  `flow` is the natural page-flow table, `sticky` pins the footer in the
+  enclosing scrollport, and `fill` fills a bounded flex parent with a fixed
+  header band, body-only scroll, and footer at the available bottom.
+- A filterable `DataTable` with its search box hidden omits the clear-filters
+  control and, when no `chooserColumns` is supplied, the empty filter toolbar
+  row, so search-less tables keep no stray cross above the header; the column
+  triggers, per-column clears, and the chooser remain.
+- Showcase pages can request `forceTabs` when a stage needs the bounded Demo
+  pane; the DataTable demo always requests it, filling the full pane for
+  `layout="fill"` and giving `layout="sticky"` a natural-height stage whose Demo
+  pane scrolls with the footer pinned.
+- Data split-header tables paint the fixed header band with the same
+  `bg-slate-900/95` surface as the header cells, so the padded gutter above the
+  body scrollbar matches the header instead of showing the frame background.
+- Split-header fill-height tables size the frame to their rows and cap it at
+  the available height, so a short page keeps its footer directly under the
+  table while a long page shrinks and scrolls the body with the footer at the
+  bottom; table header labels truncate within their column (`shrink-0` controls)
+  and a header-band horizontal scroll mirrors back into the body.
+- Table header labels truncate within their column while the sort/filter
+  controls stay fixed (`shrink-0`), so narrow columns never let one header's
+  controls spill over the next header and block its clicks.
+- Split-header tables mirror a header-band horizontal scroll back into the
+  body scrollport, so focus or `scrollIntoView` on an offscreen header control
+  cannot leave the fixed header and body bands misaligned.
+- `Pagination`, `DataTablePagination`, and `createTableModel` include `'all'`
+  as the last default page-size option (labelled by the new `pagination.all`
+  locale key) and report it through `pageSize`/`onPageSizeChange` to render
+  every filtered row on one page; existing numeric choices stay unchanged.
+- `npm run check:local` now runs the icon viewport spec through
+  `npm run check:icons`, so an underfilled, overhanging, transformed, or
+  off-grid glyph fails the fast gate before the full test suite.
+- The showcase props gate now rejects inline rows that declare neither a shared
+  field helper nor a `type`, and rejects dialog-backed rows outside
+  `jsonField`/`snippetField`.
+- `Tabs`' underline header row takes its bottom margin from the size ratio set
+  (`headerMargin`, 8px at `md` matching `mb-2`) instead of a fixed `mb-3`, so
+  it scales with `size` and callers no longer override it.
+
+### Fixed
+
+- `DataTable` keeps the sort-arrow stack above the adjacent filter trigger's
+  hit-area expansion, so clicks near the sort arrows sort instead of opening
+  the column filter.
+- Overlay focus tracking keeps a pointerdown inside an open panel through the
+  click-triggered focus hand-off (e.g. a portalled column chooser label), so
+  pointer toggles no longer dismiss the panel before they apply.
+
+## [0.4.12] - 2026-12-24
+
+### Added
+
+- `AppShell` gains a `content` width prop defaulting to `3xl` (1920px):
+  `full` fills the main column edge-to-edge, and named steps `md` 768px,
+  `lg` 1024px, `xl` 1280px, `2xl` 1536px, `3xl` 1920px, `4xl` 2560px, and
+  `5xl` 3840px (4K) cap and center it. Applied directly on `<main>` through a
+  `--shell-content-max` variable, it keeps percentage heights, sticky
+  positioning, and internal scrollports untouched; horizontal padding stays
+  with the page caller. The showcase layout uses `content="3xl"`, and the
+  AppShell showcase page exposes the enum through a dropdown row.
+- `StarIcon`: outlined default and filled `solid` favorite star variants.
+- `Slider`: the shared control over an ordered `values` array (one value:
+  native single-thumb range; two or more: custom thumbs that cannot cross while
+  equal neighbors are allowed), with `onValuesChange(values, changedIndex)`,
+  outer-span fill, neighbor thumb bounds, derived accessible names,
+  keyboard/pointer operation, and step snapping on `snapBase ?? min`;
+  `NumberInput`, `DateInput`, `NumberRange`, and `DateRange` compose it.
+- `DateRange`: the from/to date control split out of `DateInput` (`DateInput`
+  is now the single field only); optional `slider` rides the shared `Slider`
+  over UTC day ordinals with `min`/`max` day bounds, writes both ends in order,
+  keeps a date-time end's clock while moving its day, spans the fields row
+  width without altering the inputs, and sits the same `SLIDER_GAP_RATIO`
+  above the slider as `NumberRange`. Manual from/to commits refit the slider
+  window through the shared `slider-window.ts` logic: an open-both edit puts
+  the edited end at 25%/75% while the untouched end keeps its track position
+  when the resulting span meets the minimum window (10 days, or 240 hours with
+  `time`); otherwise the window centers the ends with at least the minimum
+  span, and a fixed bound stays anchored. `step` defaults to one day (24 hours
+  with `time`), and a sub-day step such as `step={1}` with `time` maps
+  whole hour ordinals while preserving each end's minutes and seconds; bare-day
+  `min`/`max` bounds cover the whole day (`00:00`–`23:00`). Its bindable
+  `from`/`to` ends are optional (callbacks receive `string | undefined`), and
+  dragging a thumb to its domain edge clears that end to `undefined` like
+  `NumberRange`.
+- `DateInput` gains `slider` (default off) and optional `min`/`max` day bounds
+  for a single-thumb day `Slider` using the shared single-window logic from
+  `slider-window.ts`; time values keep their clock across slider day moves.
+- `DateRange`'s slider defaults to one-day steps (24-hour steps with `time`);
+  `step` customizes the step in days (or hours with `time`), e.g.
+  `step={1}` for hourly steps, keeping each end's minutes/seconds and
+  using the matching day/hour window tuning.
+- Slider window math is shared in `slider-window.ts` across
+  `NumberInput`/`DateInput` and `NumberRange`/`DateRange`, with date-specific
+  tuning for day ordinals.
+- `NumberRange`: numeric interval control pairing two `NumberInput` ends with
+  an optional dual-thumb slider (`slider`, default on) over optional `min`–`max`
+  bounds; omitted bounds open around the values
+  and grow instead of imposing a default cap; field and slider steps snap on a
+  stable step base while open-both windows start framed at 25%/75% when the
+  span allows (equal or narrow ranges keep the minimum window); every
+  valid field edit refits immediately, putting the edited end at 25% min /
+  75% max while the untouched end keeps its track position when the resulting
+  span meets the minimum window, and otherwise centering the ends with at
+  least the minimum span while equal or nearly equal ends keep a usable minimum
+  window (out-of-order and out-of-range drafts stay editable
+  until commit, which clamps and snaps them; invalid drafts clear on blur), a
+  single explicit bound anchors its side while containing the other end,
+  clearing one end keeps the previous window width when present (otherwise the
+  edited end lands on its quarter), non-finite bounds are treated as omitted,
+  and refitted bounds round to tidy input/step precision. Bounds are bindable `from`/`to`
+  (with `onFrom`/`onTo`), committed bounds stay ordered while out-of-order drafts
+  remain editable, inverted external
+  bounds project in order, the slider thumbs are keyboard operable with
+  modifier acceleration, and `clearable` adds an outside cross over
+  `ClearableProps` that hides at `defaultValue` and resets both bounds.
+- `NumberInput`'s `slider` uses the shared `Slider` (same `SLIDER_RATIOS` thin
+  track, cyan fill, round thumb, and focus ring as `NumberRange`), with a
+  tighter field-to-slider gap (`0.04`).
+- `NumberInput` gains `snapBase` so a caller can set the step-grid origin while
+  `min`/`max` stay clamps (`snapBase` wins over `min`; without either the field
+  does not snap; `NumberRange` passes its fixed floor or 0). Exact bounds stay
+  exact even when off-grid, and written values keep the longest precision among
+  step, grid origin, bound, and entry.
+- `DataTable` accepts `stickyPagination`: pins the pagination footer to the
+  bottom of its scrollport as a sticky band with matching 12px gaps above and
+  below the pager, so long pages keep the pager reachable without manual
+  scrolling and callers no longer style the footer through wrapper child
+  selectors.
+- `DataTable` column filters support multi-value selection per column: set
+  `filterMultiple: true` on a `filterable` column to show a `TagInput` over the
+  column's values in the filter panel. Selected tags match rows whose full cell
+  text equals any selected value, case-insensitively (OR within the column, AND
+  across columns), and a multi-value column
+  carries a `string[]` in `filters`, through `onFilter`, and through
+  `model.setFilter`. Single-value columns keep the free-text autocomplete.
+- `DataTable` column filters support a numeric range per column: set
+  `filterRange: true` with optional `filterNumber` (defaults to parsing the
+  cell text) and `filterMin`/`filterMax`/`filterStep` to show `NumberRange` in
+  the panel. The filter value is `{ min?, max? }`, matched inclusively against
+  finite numbers, and the range's clearable cross resets it to `{}`. The
+  showcase Amount column uses the adaptive open window so typed bounds refit
+  the slider. Date-range filters use `filterDateRange: true` with an optional
+  `filterDate` ISO day accessor, rendering a `DateRange` panel over
+  inclusive `{ from?, to? }` `YYYY-MM-DD` bounds (malformed cells and bounds
+  never match). Date-time-range filters use
+  `filterDateTimeRange: true` with an optional `filterDateTime` accessor,
+  rendering the range panel with `time` over inclusive ISO
+  `YYYY-MM-DDTHH:mm:ss` bounds; the showcase `Updated` column is a date-time
+  with that filter, and its `Due` column carries the date range.
+
+### Changed
+
+- Every ratio-driven component now exposes a partial `ratios` prop over its
+  exported base ratio set and its showcase page exposes the shared
+  `componentRatiosField` row with matching demo and Show-code wiring;
+  `tools/check-ratio-overrides.mjs` enforces the contract.
+- Ratio sets expose only causal knobs and derive interdependent metrics in
+  resolvers: line boxes follow their fonts (`Button`, `Chip`, `ChipDropdown`,
+  `BarChart`, `DataGrid`, `DataTable`, `StructureNode`, `Toast`, `Tooltip`),
+  `Checkbox` derives its tick and corner from `box`, `Chip`/`ChipDropdown`
+  derive the remove/clear slot and row-gap aliases from `font`/`icon`/`gap`,
+  date pickers derive `iconGap` from `gap`, `SearchInput` derives its leading
+  inset/gap from `icon`, sliders (standalone, `NumberInput`, `NumberRange`)
+  share `trackHeight`/`thumb` with `trackArea` following `thumb`, `NumberInput`
+  derives its stepper corner from `radius`, and `FieldTable` keeps only its own
+  cell-padding/row-gap knobs while forwarding cell padding to its table.
+- `NumberInput`, `NumberRange`, `DateInput`, and `DateRange` reduce the
+  slider-to-field gap (`0.04`, 0.64px at `md`) with the slider root hugging the
+  round thumb.
+- Date fields narrow the value-to-calendar-affordance gap from `0.75` to `0.6`
+  of the size dimension (`12px` → `9.6px` at `md`) for both date and date-time
+  modes.
+- Calendar day picks keep the portalled date panel open when focus moves
+  within it (e.g. from one day button to another), and a pick clicked while the
+  panel is focused now commits back into the field instead of dismissing on the
+  focus hand-off.
+- The showcase's app shell applies `content="3xl"` (the 1920px default) so
+  every component page's right pane uses the shared 1920px content column and
+  shrinks automatically on small screens; `ShowcasePage` owns the
+  `px-4`/`sm:px-7` horizontal gutter.
+- The AppShell showcase page's `className` row seeds a bordered cyan example
+  override with its eye on, so the live demo and Show-code start restyled and
+  turning the eye off returns the shell to its default frame.
+- `ColumnFilters` values, `onFilter`, and `TableModel.setFilter` accept
+  `string | string[] | NumberRangeFilter | DateRangeFilter`; filter values are
+  cloned so a model never shares mutable arrays or objects.
+- All anchored menu-like panels (`SelectDropdown`, `AutoComplete`, `TagInput`,
+  `Menu`, `ChipDropdown`, `ColumnChooser`, `ColumnFilter`, and the `DateField`
+  picker) sit `PANEL_GAP_RATIO` (`0.15`) of the size axis below their field
+  (2.4px at `md`) instead of the fixed 8px viewport margin; `positionPanel`
+  accepts an optional `gap` for callers that need another spacing. DataTable
+  column-filter suggestions inherit the same gap through `AutoComplete`.
+- `SelectDropdown`'s trigger highlight uses a neutral hover and one cyan border
+  for mouse-click and keyboard focus (replacing the keyboard-only ring),
+  matching the filterable input's `focus-within` border. `ChipDropdown` triggers
+  and Pagination page/icon controls also use the cyan border focus treatment
+  instead of stacking a ring; Pagination keeps hover styling neutral so the
+  cyan border stays the keyboard focus cue, and the Pagination jump field keeps
+  a neutral resting border and switches to cyan on focus-visible, while
+  borderless controls keep their rings.
+- All icon components compose the shared `IconBase` shell and accept a `scale`
+  prop (default `1`) that scales the artwork inside the unchanged icon box; the
+  Icons showcase page exposes a `scale` control (step `0.01`) for the gallery.
+  `DataTable` column-filter triggers use `FilterIcon`'s new `thin` variant —
+  three decreasing bars with 2.5-unit stripes — at `scale={0.8}`, while the
+  earlier heavier three-bar rendering remains available as the `sheets` variant.
+- `NumberInput` blur keeps a valid in-range value at its own decimal precision
+  (only canonicalizing separators) instead of padding it to the step; the step
+  precision is applied only when a clamp, snap, or step changes the value, so
+  focusing and blurring an untouched fractional-step value no longer appends
+  trailing zeros.
+- `TagInput` now shares `TextInput`'s width, height, radius, and padding: its
+  field box takes the shared default width directly, its built-in chip carries
+  zero vertical padding with its border-box height matching the tag line, and
+  its entry flexes over the remaining row with a caret-line floor. It accepts `fullWidth` to span the row with the entry
+  filling it. Chips wrap by their own width, so a value stays on the last line
+  while it fits and moves to the next line only when it does not; the caret stays
+  right after the last chip. The showcase demo drops its resizable stage so
+  `fullWidth` can span the full demo row, focuses its entry on mount, and places
+  the caret after the draft on keyboard focus and a plain single click while
+  pointer focus keeps the browser's selection. The multi-value column
+  filter keeps TagInput's default width, with its filter panel hugging the
+  field instead of leaving extra space after it; the panel passes a slightly
+  tighter chip gap and clear gutter so two region chips share a row.
+
+### Removed
+
+- `DateInput`'s `range`, `from`, `to`, `onFrom`, `onTo`, and `highlightRange`
+  props: the from/to pair now lives on `DateRange`, with bindable optional
+  `from`/`to` and `onFrom`/`onTo` callbacks receiving `string | undefined`.
+- `DataTable`'s redundant `columnFilters` boolean prop: any `filterable` column
+  now enables the header filter triggers and toolbar clear automatically.
 
 ## [0.4.11] - 2026-12-15
 

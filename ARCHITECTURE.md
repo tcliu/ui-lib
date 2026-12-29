@@ -31,7 +31,7 @@ ui-lib/
 │   │   ├── state/                # Runtime app state (theme, web-settings storage)
 │   │   └── showcase/             # Showcase harness: the demo shell, not the package
 │   │       ├── shell/            # ShowcasePage/ShowcaseStage, nav, stage metrics
-│   │       ├── playground/       # Snippet playground (build/sync/source/staged)
+│   │       ├── playground/       # Snippet playground (build/sync/source/staged, page-history adapter)
 │   │       └── index/            # Component registry + picker
 │   └── lib/
 │       ├── components/           # Presentational UI components (canonical shared surface)
@@ -43,6 +43,8 @@ ui-lib/
 │       ├── storage/              # Keyed localStorage stores
 │       │   ├── persist-storage.ts # Generic prefix-chain store
 │       │   └── column-width-storage.ts # Typed column-width store over it
+│       ├── history.ts            # Shared patch-event history core
+│       ├── use-history.svelte.ts # Shared useHistory controller
 │       ├── server/               # Server-only: SvelteKit keeps this out of the client bundle
 │       │   ├── card.ts           # Shared card contract (normalize + resolve)
 │       │   ├── cron-expression.ts # Shared cron parser (scheduler apps)
@@ -50,7 +52,7 @@ ui-lib/
 │       │   ├── log-format.mjs    # Shared log-line formatter (server runtime + scripts)
 │       │   ├── sql-rewrite.mjs   # Postgres→SQLite token rewrite (app runtime + scripts)
 │       │   └── d1-binding.mjs    # D1 binding name (deploy flow + runtime selector)
-│       ├── app-shell.ts          # AppShell geometry + drawer-mode ruler (768px container breakpoint)
+│       ├── app-shell.ts          # AppShell geometry, content-width policy, drawer-mode ruler (768px)
 │       └── styles.css            # Tailwind entry, theme palette overrides
 ├── static/
 │   └── favicon.svg               # Served as-is (browser tab mark)
@@ -166,8 +168,8 @@ there; an undeclared read resolves to `undefined`.
   per-row highlight flags). `use-listbox.svelte.ts` composes them into the navigation and dismissal
   core shared by `SelectDropdown`, `ChipDropdown`, `TagInput`, `AutoComplete`,
   and `Menu` (active
-  index, held-key moves with optional disabled-skipping, type-ahead, focusout
-  close, and the `useDropdown` lifecycle); each surface keeps its own open state
+  index, held-key moves with optional disabled-skipping, type-ahead, and the
+  `useDropdown` lifecycle); each surface keeps its own open state
   and value commit, a filterable one shares `useSelectFilter` (the needle, match
   highlighting, and the `fallbackToAll` policy — full-list fallback for a select,
   matches-only for an autocomplete or chip menu), and dismissal is the core's
@@ -182,10 +184,26 @@ there; an undeclared read resolves to `undefined`.
   `ListboxPanel.svelte` (positioning and the `role="listbox"` container), and the
   panel and the phone sheet render the same rows through `ListboxRows.svelte`
   (option rows, empty row, the `leading` element rendered before the default
-  label, and the `option` snippet for row content). `use-listbox-selection-sync.svelte.ts` keeps a surface's highlight in
+  label, and the `option` snippet for row content). Its option panel sits
+  `panelGap` below the field/trigger (`0.15` on the size axis, 2.4px at `md`;
+  `positionPanel`'s `gap` defaults to the 8px viewport margin for other
+  overlays). The same 0.15 ratio attaches `Menu`, `ChipDropdown`,
+  `ColumnChooser`, `ColumnFilter`, and the `DateField` picker, so all anchored
+  menu-like panels read closely attached to their field without colliding with
+  its border.
+  `use-listbox-selection-sync.svelte.ts` keeps a surface's highlight in
   step with its visible options: reset to the top when the list identity changes
   (or run the surface's own `syncToActive`), then clamp when it shrinks so
-  `aria-activedescendant` never dangles.
+  `aria-activedescendant` never dangles. Every open dropdown/date overlay
+  registers on one shared overlay stack in `use-dropdown.svelte.ts`; containment
+  (panel/trigger/owned children) defines nesting, Escape routes only to the
+  topmost open overlay, and outside-click plus focusout checks include owned
+  child panels — including portalled calendars and nested listboxes — so an
+  inner overlay consumes its own Escape before the parent closes and a parent
+  survives focus moving within its child. Focusout dismissal belongs only to
+  this shared stack: `use-focusout-close.ts` tracks document pointerdowns under
+  a ref-counted lease while an overlay or surface needs it and detaches its
+  listeners when the last holder releases.
 - **Thin routes** — `+page.svelte` is mostly declarative markup; all logic
   lives in composables and `page/` helpers.
 - **Theme system** — themes are CSS variable overrides in `src/lib/styles.css`
@@ -224,7 +242,14 @@ there; an undeclared read resolves to `undefined`.
   padding and band gap, the header's icon-to-title gap, and the title font — and
   the header snippet receives the step as `api.size` for its own controls (the
   drawer toggle's icon and box). The panes keep their own spacing and widths, so
-  the step never reaches pane content.
+  the step never reaches pane content. The main scrollport carries the shell's
+  content width through one `content` enum: `full` fills it, and the named
+  `APP_SHELL_CONTENT_WIDTHS` steps (`md` 768px, `lg` 1024px, `xl` 1280px, `2xl`
+  1536px, `3xl` 1920px default, `4xl` 2560px, `5xl` 3840px 4K) cap and center
+  it. `<main>` publishes the mode as `data-shell-content` and carries the
+  resolved cap as `--shell-content-max`; horizontal padding stays with the
+  page/caller. Styling `<main>` directly leaves percentage heights, sticky
+  positioning, and internal scrollports untouched.
 - **App-owned values** — a shared module takes a shared default plus an
   app-supplied override (a configure call, or a data file the call site reads),
   so the module stays byte-identical across apps. A per-app literal inside
@@ -433,7 +458,7 @@ of building a parallel control.
   `SearchInput`, `PasswordInput`, `SelectDropdown`, and `TextArea` drop the
   border, surface, and focus ring together for a field inside another surface
   (the text field's embedded base leaves its font and padding to the caller);
-  composites (`AutoComplete`, `DateInput`/`DateField`) forward those props to
+  composites (`AutoComplete`, `DateInput`/`DateRange`/`DateField`) forward those props to
   their inner field instead of re-declaring chrome. `TextInput` and the composites that wrap it —
   `NumberInput`, `SearchInput`, `PasswordInput`, and `AutoComplete` — share one
   `TextEntryProps` contract in `field-props.ts` (`value`, `ariaLabel`,
@@ -462,8 +487,8 @@ of building a parallel control.
   because a pick writes the value. The date fields expose their prompt/name,
   class hooks, and `inputRef` instead. `PasswordInput`, `NumberInput`, and
   `TagInput` keep a `focus()` convenience, `DateField` a `focusAndOpen()` wired
-  between a range pair's ends, and `DateInput` binds `inputRef` to the single
-  field or the range's `from` end. A caller-supplied placeholder never names a
+  between `DateRange`'s ends, and `DateInput`/`DateRange` bind `inputRef` to
+  the single field / the `from` end. A caller-supplied placeholder never names a
   control: `AutoComplete` takes `id`, `TagInput` and `DateInput` take
   `ariaLabel`, and `DateField` defaults its `ariaLabel` to the visible `label`.
   `TextArea` is a `<textarea>`, so it
@@ -481,7 +506,8 @@ of building a parallel control.
   `showControls` independently, so hiding the steppers leaves the bordered box
   intact (the stepless demo is `showControls={false}` plus `hideOutline`).
   Its bordered box keeps a narrower default width
-  (`NUMBER_INPUT_RATIOS.width`, a quarter under the native 20-character input)
+  (`NUMBER_INPUT_RATIOS.width`, 1.2× a NumberRange field, well under the native
+  20-character input)
   because the stepper column shares the box; the plain text fields sit at the
   shared `TEXT_INPUT_RATIOS.width`. `fullWidth` hands it
   the row, `variant="embedded"` leaves sizing to the caller, and the props
@@ -492,11 +518,18 @@ of building a parallel control.
   touch press blurs the entry, the on-screen keyboard closes, and the handler's
   refocus reopens it: a resize pair that re-runs every container-height layout
   (the showcase's fit rule) on each press, blinking the rows beside the field.
-  A value it writes back — normalizing on blur or moving by a step — keeps as
-  many decimal places as the step or the entry it replaces, whichever is longer:
-  a fractional step pads a coarse entry (`1` with `0.5` renders `1.0`) while a
-  finer entry keeps its digits (`1.25` stepped by `0.5` renders `1.75`) instead
-  of rounding to the step. A modifier accelerates a step: Ctrl, Alt, or Shift
+  A value it writes back — clamping or snapping on blur, or moving by a step —
+  keeps the longest precision among step, grid origin, written bound, and entry
+  text: a fractional-step clamp pads a coarse entry (`5` clamped to `10` with
+  `0.5` renders `10.0`) while a finer entry keeps its digits (`1.25` stepped by
+  `0.5` renders `1.75`) instead of rounding to the step. Exact or clamped
+  `min`/`max` bounds stay exact even when off-grid; rounding clamps back into
+  range after snapping. `snapBase` sets the step-grid origin and wins over
+  `min` (which stays a clamp); without either origin the field does not snap,
+  and slider pointer input plus unmodified arrow keys snap on the same grid. A
+  valid in-range
+  entry keeps its own decimal precision across focus/blur (canonicalizing
+  separators but not padding to the step) unless a clamp or snap changes it. A modifier accelerates a step: Ctrl, Alt, or Shift
   with ArrowUp/ArrowDown, a stepper click, or a slider keyboard step moves ten
   steps at once, any two move a hundred, all three move a thousand, and the
   accelerated value keeps the same clamp, snapping, and decimals; the multiplier
@@ -504,12 +537,15 @@ of building a parallel control.
   as a horizontal delta, so the focused field reads that axis instead of leaving
   it to the page, and ctrl-wheel stays browser zoom. `NumberInput` also takes
   `slider` (default
-  `false`): an inline range under the box scrubs a long numeric range. With both
+  `false`), rendered by the shared `Slider` under the box to scrub a long
+  numeric range. With both
   `min` and `max` set the track is that fixed range and never re-centers. With
   neither bound the track starts with a half-width from its first value (a zero
   or empty first value uses ±100) and keeps that window while the value stays
-  inside it; the first value at or outside it — typing included — grows the window, so
-  it still contains the previous range and centers the new value. A floor-only
+  strictly inside it (the dual-thumb range window is the one that counts its
+  endpoints as inside); the first value that reaches or leaves either edge —
+  typing included — grows the window, so it still contains the previous range
+  and centers the new value. A floor-only
   field anchors at its minimum and doubles upward; a ceiling-only field anchors
   at zero and doubles outward, capped at `max`. A configured bound is the track's hard
   limit. The open track freezes for the whole pointer or keyboard
@@ -518,8 +554,13 @@ of building a parallel control.
   compounding on every input; a modified arrow moves ten, a hundred, or a
   thousand steps like the steppers. The range shares
   the field's `min`, `max`, `step`, `disabled`, and value, writes through the
-  text field's own `input` path so a caller's `oninput` sees every move, and dims
-  until the control is hovered or focused.
+  text field's own `input` path so a caller's `oninput` sees every move, and
+  uses the same `SLIDER_RATIOS` track bar, cyan fill, and round thumb chrome as
+  `NumberRange` (the native range stays transparent for behavior and hit
+  testing; the visible thumb and bar are drawn beneath it). Its `sliderGap` is
+  `0.04` with the slider root hugging the thumb, so `NumberInput`,
+  `NumberRange`, `DateInput`, and `DateRange` keep a 0.64px gap at `md` above
+  the round thumb.
   `EditableText`
   rides `TextInput` the same way and keeps its own skin — an outline ring
   standing in for the text — through that override, since it paints its own
@@ -539,11 +580,19 @@ of building a parallel control.
   height and text inset — in a shared row. Its filterable trigger is the shared
   `TextInput` (`embedded`) with the chevron in its `trailing` slot; the field
   frame stretches to the trigger box so the marker holds the box edge while the
-  input reserves the glyph plus the label→chevron gap. The trigger also takes a
+  input reserves the glyph plus the label→chevron gap. The trigger's mouse-click
+  and keyboard focus highlights share one cyan border (`focus` on the button,
+  `focus-within` on the filterable field) instead of a ring, matching the
+  focused field's treatment while hover stays neutral. The trigger also takes a
   `leading` block (in flow, before the text) and a `trailer` block (outside the
   trigger, after the clear affordance); its `trailing` slot stays internal to
-  the chevron, so a caller never supplies a competing trailing adornment. A date picker's
-  single-mode field *is*
+  the chevron, so a caller never supplies a competing trailing adornment.
+  Bordered chip triggers and pagination controls share the same cyan-border
+  focus cue instead of stacking a ring; Pagination keeps hover neutral so the
+  cyan border is the keyboard focus cue, while borderless controls keep their
+  focus rings. This cyan-border cue over neutral hover is the project's
+  documented exception to generic color-only focus limits. A date picker's
+  single-mode field _is_
   this `TextInput` (with the calendar affordance in its `trailing` slot), and its
   range trigger reuses the same field font, line, and padding (`INPUT_RATIOS`),
   so both sit level with a field too. `clearable` renders one shared clear
@@ -563,6 +612,102 @@ of building a parallel control.
   that drives live interaction state (its setter ignores blank input —
   pagination `currentPage`/`pageSize`/`total`, resizable `width`, splitter
   `value`) stays non-clearable.
+- **Slider** — the shared slider control over an ordered `values` array, a
+  required `min`/`max` domain, and `step` (default 1). One value (or an empty
+  array) renders the native single-thumb range with `onKeydown` and
+  interaction start/end hooks; two or more render keyboard-operable
+  `role="slider"` thumbs with pointer drag/capture, nearest-thumb track picks,
+  page/arrow/Home/End stepping with modifier acceleration, outer-span fill,
+  neighbor bounds in `aria-valuemin`/`max`, and thumb names derived from
+  `ariaLabel` (min/max endpoints, index for interior). Thumbs cannot cross
+  (equal values are allowed; off-grid neighbors clamp inward), every
+  change reports `onValuesChange(values, changedIndex)`, and snapping uses
+  `snapBase ?? min`. `slider-core.ts` owns pure snapping with exact bounds
+  (generalized array snapping plus range-end snapping for wrappers), value
+  projection, and ratio mapping; `slider-window.ts` owns the shared
+  single-thumb open/frozen/grown window, with shared window types/helpers in
+  `slider-window-shared.ts`, the dual-thumb initial/refit 25%/75% window math
+  in `slider-range-window.ts`, and remembered range growth in
+  `slider-range-grow.ts` (all tuned to days for the date controls);
+  `slider-ratios.ts` owns
+  `SLIDER_RATIOS` (`trackHeight`, `thumb`, plus the tooltip `tooltipGap`,
+  `tooltipFont`, `tooltipPadX`, `tooltipPadY`, and `tooltipRadius`, with
+  `resolveSliderRatios` deriving `trackArea = thumb` and the tooltip line from
+  its font), `SLIDER_GAP_RATIO`, and the shared track/fill/thumb chrome; the
+  multi-thumb drag, pointer tracking, hover, and tooltip state live in
+  `use-slider-interaction.svelte.ts`. One `size`
+  resolves the metrics; the root fills its container (`w-full`) and `className`
+  appends caller layout. An optional `valueTooltip` formatter renders a custom
+  shared-chrome tooltip while the single slider is hovered or dragged, or while
+  a multi thumb is hovered, focused, or dragged. Single mode
+  keeps the transparent native range over the visible bar and thumb for pointer
+  and keyboard behavior; multi-thumb mode keeps every thumb inside the track.
+  Disabled and read-only states dim and disable both modes.
+- **VolumeControl** — a controlled normalized volume row (0–1) composing a
+  speaker `Button` with the shared single-thumb `Slider`, an optional value
+  tooltip defaulting to whole percentages, and `onValueChange` clamped to 0–1.
+  The speaker toggles mute (value 0) and restores the last audible level (or 1
+  when none was seen); `ariaLabel` names the slider while `muteLabel`/
+  `unmuteLabel` name the toggle per state. `VOLUME_CONTROL_RATIOS` (`gap`,
+  `sliderWidth`) scales from the shared size axis and forwards the size to both
+  the button and slider.
+- **NumberRange** — the shared numeric interval control: two `NumberInput`
+  ends, an optional dual-thumb `Slider` (`slider`, default on), bindable
+  `from`/`to` bounds with `onFrom`/`onTo` callbacks, and optional `min`/`max`
+  domain bounds (`step` defaults to 1).
+  `number-range-core.ts` holds the domain type and editable number
+  formatting/parsing, and re-exports the shared `slider-window.ts`
+  initial/refit/grow window math (snapping and ratio projection live in
+  `slider-core.ts`/`slider-ratios.ts`); `use-number-range-window.svelte.ts` and
+  `use-number-range-fields.svelte.ts` hold its state domains. The same
+  `slider-window.ts` math (with day tuning) drives `DateRange`'s manual field
+  refit and `NumberInput`/`DateInput`'s single-thumb windows. An omitted domain
+  side opens around the values and grows as they move (no fixed default cap)
+  while a fully bounded domain stays fixed. Field and slider snapping use a
+  stable step base anchored at the fixed floor (or 0; `NumberInput`'s
+  `snapBase`), so fractional window edges still snap drags, keys, and committed
+  field entries onto whole step values. Initial open-both values are framed at
+  exactly 25%/75% when the span allows; equal or narrow spans keep the minimum
+  window and a fixed bound stays anchored. Each valid open-both manual edit refits
+  immediately: when the resulting span meets the minimum window, only the
+  edited end moves to its target quarter (25% for min, 75% for max) while the
+  untouched end keeps its previous track position; otherwise the window centers
+  the two ends with at least the minimum span (without an edited hint both ends
+  settle at 25%/75% when the span allows), and a fixed bound stays anchored
+  while the open side refits around both values.
+  Slider drags keep the window stable, and external prop updates only grow it
+  when needed. An out-of-order or out-of-domain field entry (including above
+  `max` or negative below a non-negative floor) stays editable until commit,
+  which clamps to the ordered domain, snaps, preserves exact bounds, and refits
+  to the other end, so typing `90` over a `25–75` range is not blocked at `9`
+  and typing `50` over `min={10}` is not clamped at its first digit. Inner
+  `NumberInput`s defer their standalone typing clamp while composed here so
+  bounds are enforced on commit. A single explicit bound stays
+  anchored while the open side refits and still contains the other end; an open
+  single-end refit keeps its previous window width when clearing the other end
+  (deriving a tighter width when none exists) and otherwise lands the edited
+  end on its target quarter unless the minimum window grows it, while a minimum
+  window (ten steps or a tenth of the magnitude) keeps equal or tiny ranges
+  usable; refitted edges round to tidy input/step precision. The component keeps typed
+  decimal drafts in the two fields (an invalid draft clears on blur to match
+  its unset end), ignores non-finite `min`/`max` bounds as omitted, syncs
+  external prop changes, clamps each end to the ordered pair, projects
+  inverted external pairs in order, and exposes `focus()`. Its `clearable`
+  cross extends the shared `ClearableProps` group, sits after the fields row in
+  a reserved slot vertically centered on the inputs (the slider row reserves
+  the same slot), hides while the bounds match `defaultValue` or when
+  disabled/read-only, resets both ends (or calls `onClear`), and focuses the
+  lower field. Its `Slider` thumbs carry
+  `aria-valuemin`/`max`/`now`/`text`, respond to horizontal arrows, Home/End,
+  and Page keys (with NumberInput's modifier acceleration), and clear an end
+  when dragged to its domain edge; the track bar spans the input row's full
+  width while thumb travel stays inset by half a thumb so either extreme
+  handle stays inside the control box. Its
+  `sliderGap` matches `NUMBER_INPUT_RATIOS.sliderGap`; `NUMBER_RANGE_RATIOS`
+  (`width`, `gap`, `clearGap`, `sliderGap`, track, thumb) scales the layout from one
+  `size`, forwarded to both NumberInputs; one `ariaLabel` names the group and
+  derives the localized field and thumb labels (`range.min`/`range.max` plus
+  `number.slider`).
 - **Button** — the canonical button: `variant` (`primary`, `secondary`,
   `danger`, `outline`, `ghost`), `size` on the shared axis, an `icon` snippet for
   an icon-only control, and `className` for the caller's own additions. An
@@ -591,13 +736,13 @@ of building a parallel control.
 - **Size metrics** — a sized component exposes one numeric size dimension;
   `xs`–`xl` are aliases of the shared `SIZE_PX` axis (`xs:12 … xl:20`). Every
   metric scales by a fixed ratio of that dimension (`metric = ratio ×
-  resolveSize(size)`). The control's own chrome belongs to that set, not only
+resolveSize(size)`). The control's own chrome belongs to that set, not only
   its text: corner radii, internal gaps, container padding, focus-slot insets,
   and a table's or grid's own row-handle/column-box geometry all ride the axis,
   so an `xs` control never keeps an `md` corner or gap. A literal length utility
   left in a sized component fails `tools/check-size-literals.mjs` (see the size
   literal gate). Font is a ratio too — the text-like controls take the
-  shared `FONT_RATIO` (0.875: the input chrome, `SelectDropdown`, `DateInput`,
+  shared `FONT_RATIO` (0.875: the input chrome, `SelectDropdown`, `DateInput`/`DateRange`,
   `TagInput`, `Pagination`, `Tooltip`, the code editors, the table cells, and
   `Button`). A table's `dense` step is its
   own ratio set rather than a multiplier of the normal cell (see the DataTable
@@ -614,10 +759,18 @@ of building a parallel control.
   alignment places the glyph and the text, with no per-part translate between
   them. A per-part shift would also put the label on a different axis from an
   adjacent text field's text, which centers the same way.
-  `TagInput` derives the same way: its container padding carries only the
-  remainder of the field's padding (`INPUT_RATIOS.padY − inputPadY`), so the
-  inner input's share never adds height and an empty tag row matches a same-size
-  text field, with the chips staying inside that line box. Its clear cross
+  `TagInput` shares `TextInput`'s width (`TEXT_INPUT_RATIOS.width`), radius,
+  horizontal and vertical padding, and rendered height: the field box takes the
+  shared default width directly at render, and the built-in chip carries zero
+  vertical padding with its border-box height matching the tag line instead of
+  growing the row. Inside the field the entry flexes over the remaining row after the chips,
+  keeping a size-scaled caret-line floor (`inputMinW`) so it wraps onto a new line
+  only when none remains. Chips wrap by their own width, so a value added to the
+  last line stays there whenever it fits and moves to the next line only when it
+  does not, leaving the caret right after the last chip. Like `TextInput`,
+  `fullWidth` opts the row into `w-full min-w-0` (including the outside-clear
+  row) and lets the field span the row with the entry filling it. Its clear
+  cross
   overlays the box's right edge on the shared text-field clear metrics
   (`resolveClearMetrics` over `CLEAR_RATIOS`), so the tag row's cross matches a
   same-size `TextInput`'s instead of taking the whole icon slot, and it anchors
@@ -631,7 +784,17 @@ of building a parallel control.
   paddingless `ghost` glyph matches the ghost text row too. The box is the size
   step's on every pointer and breakpoint — no phone-only 44px floor — so an
   icon-only control renders the same on desktop and mobile. An interrelated
-  metric is derived from its base rather than tuned beside it: `TextInput`'s
+  metric is derived from its base rather than tuned beside it: every exported
+  ratio set holds causal knobs and a resolver adds the dependent metrics before
+  `dimensionMetrics` — line boxes follow their font through the component's
+  leading (`Button`, `Chip`, `ChipDropdown`, `BarChart`, `DataGrid`, `DataTable`,
+  `StructureNode`, `Toast`, `Tooltip`), `Checkbox` derives its tick and corner
+  from `box`, `Chip`'s remove slot follows its font, `ChipDropdown`'s clear slot
+  follows its icon and its slot gap follows its chip gap,
+  `DateInput`/`DateRange`/`DateField` derive their calendar gap from `gap`,
+  `SearchInput` derives its leading inset and gap from `icon`, `Slider`'s track
+  area follows `thumb`, and `NumberInput`'s stepper column shares the field's
+  `radius` plus the shared `trackHeight`/`thumb` slider names. `TextInput`'s
   in-field clear cross sits at `padX` (`--clear-inset`), so retuning the field
   padding carries the cross with it instead of shifting it by a constant
   offset. `SelectDropdown`'s chevron keeps two independent ratios — the border
@@ -676,21 +839,22 @@ of building a parallel control.
   `variant="compact"` keeps the previous/next buttons around the
   `pagination.pageOf` summary (`{page}`/`{total}` labels) and omits the numbered
   blocks and page-size selector, so a tight footer still navigates.
-  `ChipDropdown`'s `CHIP_RATIOS` make
-  every metric — the label font and line, padding, the label→chevron and
-  chip→clear-slot gaps, the chevron slot, the clear cross, and the label height
-  floor — a fixed ratio of the dimension, calibrated so the default `md`
-  reproduces the original 12px chip's label, padding, and gaps; its chevron
-  instead rides `SelectDropdown`'s `0.625` affordance share so the two markers
-  match. It forwards `size` to its inner clear
-  `Button`, and its `CHIP_PANEL_RATIOS` scale the menu rows, empty row, and
-  search field (with a size-scaled row min-width flooring the content-fit panel
-  at the original 256px at `md`), so the option panel resizes with the chip like
-  `SelectDropdown`'s. `Chip` scales its own padding, font, line, and label→remove
-  gap (and the remove cross) from the dimension; its named `variant` (color) and
+  `ChipDropdown`'s `CHIP_DROPDOWN_RATIOS` make every metric a fixed ratio of
+  the dimension, calibrated so the default `md` reproduces the original 12px
+  chip's label, padding, and gaps: the chip and option panel share one font and
+  derived 4/3 line box, the trigger clear slot follows the chevron `icon` share
+  (`0.625`, matching `SelectDropdown`'s affordance share), and the slot gap
+  follows the chip gap. It forwards `size` to its inner clear `Button`, and its
+  panel padding/radius knobs scale the menu rows, empty row, and search field
+  (with a size-scaled row min-width flooring the content-fit panel at the
+  original 256px at `md`), so the option panel resizes with the chip like
+  `SelectDropdown`'s. `Chip` scales its own padding, font, derived line box,
+  label→remove gap, and font-share remove slot from the dimension; its named
+  `variant` (color) and
   `appearance` (`soft`/`solid`/`outline`) come from `chip-variants.ts`, while a
   caller `chipClass` still owns the whole custom pill. `FormField` scales its label, gaps, and
-  inline label column; `Tabs` scales the nav and tab text, padding, radius, and
+  inline label column; `Tabs` scales the nav and tab text, padding, radius,
+  underline header bottom margin (8px at `md`, matching `mb-2`), and
   icon slot (with the glyph at `ICON_RATIO`) from its own fixed ratio set per
   presentation, and in the stacked variant the column gap, and exposes
   `variant` for the underline baseline strip, the icon-and-label `segmented`
@@ -726,29 +890,41 @@ of building a parallel control.
   is a background clipped to the content box, so a caller's own background
   class is clipped with it; put a surface on a wrapper instead.
   `Buttons` scales the gap between the buttons from the dimension.
-  The date input shares one `PICKER_RATIOS` set (`date-input-metrics.ts`) covering
-  the field's calendar gutter and the panel (width/padding, nav buttons, day
-  cells, weekday and meta text); each field's own chrome is the input family's
-  (`--input-*` from `TextInput`), so a date field sits level with a text field.
-- **Icon glyphs** — one glyph is one component: a single `aria-hidden` `<svg>`
-  sized by its `size`/`className` props, with no per-glyph style variant. A
-  glyph whose concept the set already carries renders it through that glyph's
+  The date controls share one `PICKER_RATIOS` set (`date-input-metrics.ts`)
+  covering each field's calendar gutter and the panel (width/padding, nav
+  buttons, day cells, weekday and meta text), with `resolvePickerRatios`
+  deriving the calendar gap 20% wider than the field gap; each field's own
+  chrome is the input family's (`--input-*` from `TextInput`), so a date field
+  sits level with a text field.
+- **Icon glyphs** — one glyph is one component composing the shared `IconBase`
+  shell, which renders the single `aria-hidden` `<svg>` sized by the glyph's
+  `size`/`className` props. Every glyph forwards the shared `scale` prop
+  (default `1`): a finite scale in `0.01`–`100` scales the canonical viewBox
+  around its center inside the unchanged layout box without a transform (below
+  `1` insets the artwork, above `1` zooms it; `FilterIcon`'s thin variant at
+  `0.8` in the DataTable header); any other value falls back to `1`, and the
+  rounded viewBox keeps a nonzero span.
+  `IconBase` derives the rendered aspect from the authored viewBox (square
+  glyphs keep `0 0 20 20`; the cropped carets pass their 3:2 box) and carries
+  the root paint/stroke attributes, so a glyph file only declares its artwork.
+  A glyph whose concept the set already carries renders it through that glyph's
   `variant` prop rather than through a second component; the variant names and
   their stroke treatments live in `src/lib/icons/icon-variants.ts`, the registry
   the icon viewport spec reads, so every rendering is checked on its own
   geometry instead of against the union of the glyph's renderings. Every
-  square glyph uses the one square viewBox (`0 0 20 20`) and authors its artwork
+  square glyph uses the one square viewBox and authors its artwork
   directly in that grid: the glyph is normalized at authoring time to fill the
-  box on the dominant axis (centered, no distortion, no empty edge, geometry on
+  box on the dominant axis (centered, no distortion, geometry on
   the 0.01 unit step, stroke widths scaled with it), so no per-icon `<g
-  transform>` fit stands between the artwork and the grid and
+transform>` fit stands between the artwork and the grid and
   `resolveIconPx(size)` maps to identical geometry for every icon; that resolver
   applies the shared `ICON_RATIO` (0.8125), so a viewBox-filling glyph still
   lands at the optical size the components around it were tuned for. A glyph
-  ported from another project is re-normalized on the way in: its artwork
-  reaches at least two edges of the box (the space is clipped, not padded
-  around), so a ported mark reads at the same weight as the set it joins rather
-  than floating inside its own frame. The `Caret*`
+  ported from another project is re-normalized on the way in so its ink reaches
+  the same fill and containment as the rest of the set. `npm run check:icons`
+  runs the icon viewport spec inside `check:local`, requiring dominant-axis ink
+  fill over 0.97, ink containment within a 0.6-unit slack around the box,
+  geometry on the 0.01 grid, and no transform. The `Caret*`
   family is the set's filled direction marker: the one triangle cropped tight to
   the arrow, 12×8 rendering two-thirds tall for up/down and 8×12 rendering
   two-thirds wide for left/right, used by the table sort pair (up/down) and by
@@ -759,14 +935,16 @@ of building a parallel control.
   caps, and joins (`bold` is flat-ended and mitred, for a chunky sharp mark)
   coming from the one shared `chevron-stroke.ts` map, so the treatment stays
   uniform across the eight glyphs. The same registry gives `Delete` its filled
-  `regular` can plus the outlined `rows` and `columns` band markers, and `Table`
+  `regular` can plus the outlined `rows` and `columns` band markers, `Table`
   its `regular` frame plus the four `insertRowAbove`, `insertRowBelow`,
-  `insertColumnBefore`, and `insertColumnAfter` renderings, so a related mark
+  `insertColumnBefore`, and `insertColumnAfter` renderings, and `Star` its
+  outlined `regular` and filled `solid` favorite renderings, so a related mark
   extends its glyph rather than shipping a second component. Every glyph
-  carries the same `size`/`className` props, plus its registered `variant`
-  renderings, and appears on the Icons showcase page, which is the
-  set's index: `demo-snippet.ts` keeps one entry per glyph in name order and a
-  directory-parity spec fails when a file under `src/lib/icons` has no entry.
+  carries the same `size`/`className`/`scale` props, plus its registered
+  `variant` renderings, and appears on the Icons showcase page, whose `scale`
+  control previews the shared prop across the gallery; `demo-snippet.ts` keeps
+  one entry per glyph in name order and a directory-parity spec fails when a
+  file under `src/lib/icons` has no entry.
 - **Listbox surfaces** — `SelectDropdown`, `ChipDropdown`, `TagInput`,
   `AutoComplete`, and `Menu` sit on the shared listbox interaction core (Key
   patterns, Shared listbox interactions); `SelectDropdown` derives its trigger
@@ -802,65 +980,118 @@ of building a parallel control.
 - **TagInput** — models `string[]` and colours tags from the shared chip color
   tokens in a built-in per-tag palette (override with `palette` or `chipClass`,
   whose function form overrides per tag and owns the whole chip class string,
-  shape included); an app with
+  shape included); its presentation, interaction/listbox, and dismissal state
+  live in `use-tag-input-appearance.svelte.ts`,
+  `use-tag-input-controller.svelte.ts`, and `use-tag-input-dismissal.svelte.ts`,
+  with shared ratios in `tag-input-ratios.ts` and pure helpers in
+  `tag-input-core.ts`; an app with
   a richer tag object maps it to `string[]` at the call site and supplies the
   per-tag colour through `chipStyle` (the chip) and `optionDotStyle` (the dot
   before the option label), keeping its own colour model out of the markup. It
   reports the typed draft via `onQueryChange`, renders chips through `Chip`, and
-  exports `focus()`. The inner entry is the row's last flex item, so its floor
-  is the caret line alone (`inputMinW`, a size ratio, never a field width): a
-  row still holding a caret's width keeps the input beside the last chip and
-  lets it grow over the remainder, and it wraps only when the row has no room
-  left. The hint renders only while no tag occupies the row, so a narrow
-  remainder never clips it into apparent content. `Enter` commits the draft as
-  tag(s) while the panel is dismissed and takes the highlighted row once an
-  arrow, Home, or End moved it; the entry gestures around it are the shared
-  text-combobox ones.
-- **DateInput** — one control for a date or a date-time, single or a range:
-  `DateInput` composes the fields (`DateField` owns the field chrome and the
-  portalled panel, over `use-calendar-grid.svelte.ts` for the visible month,
-  roving focus, and day nodes, `use-date-text-field.svelte.ts` for the draft and
-  strict commit, and `use-time-segments.svelte.ts` for the hour/minute/second
-  row). Its two shared modules split by concern: `date-input-core.ts` holds the
-  date/time domain (the date math, the display pattern, the typed-entry
-  conversion) and carries no presentation, while `date-input-metrics.ts` holds
-  the presentation (the `PICKER_RATIOS` that scale the field and its calendar,
-  and the `DateInputTheme` per-part colors), so the dependency flow stays
-  one-way. The control takes a `time`/`range` pair of options, a `format` prop
-  (a dayjs
-  display pattern for the field *and* the pattern the typed text is parsed
-  against, strictly and locale-aware), and a `theme` prop of per-part color
-  classes (structural classes stay fixed). `time` makes every field a date-time
-  (its panel gains an hour/minute/second row and the value serializes as
-  `YYYY-MM-DDTHH:mm:ss`); `range` renders two independent fields (`from`/`to`,
-  each with its own calendar and panel) around a separator, each behaving exactly
-  as the single field, so both options coexist — a date-time range is two
-  date-time fields. A range pair hands the focus on: committing one end (a
+  exports `focus()`, placing the caret after the draft on keyboard focus and a
+  plain single click while pointer focus keeps the browser's selection. The field box takes the shared default width
+  (`TEXT_INPUT_RATIOS.width` or 178.2px at `md`) directly at render and matches
+  `TextInput`'s height, radius, and padding (the built-in chip has zero vertical
+  padding with its border-box height matching the tag line); inside it the entry flexes over the remaining row
+  after the chips with a caret-line floor (`inputMinW`) so it wraps only when no
+  room remains. Chips wrap by their own width, so a value added where it fits on
+  the last line stays there and moves to the next line only when it does not,
+  leaving the caret right after the last chip. `fullWidth` spans the row with the
+  entry filling it. The hint renders only while no tag occupies the row, so a
+  narrow remainder never clips it into apparent content. `Enter` commits the
+  draft as tag(s) while the panel is dismissed and takes the highlighted row
+  once an arrow, Home, or End moved it; the entry gestures around it are the
+  shared text-combobox ones.
+- **DateInput / DateRange** — one date/date-time field or a from/to pair:
+  `DateInput` renders one field and `DateRange` composes the pair. Both build on
+  `DateField`, which owns the field chrome and the portalled panel, over
+  `use-date-field-state.svelte.ts` for its value presentation, width, clear
+  baseline, and panel lifecycle, `use-calendar-grid.svelte.ts` for the visible
+  month, roving focus, and day nodes, `use-date-text-field.svelte.ts` for the
+  draft and strict commit, and `use-time-segments.svelte.ts` for the
+  hour/minute/second row; `DateRange`'s slider, ordinal, and window state live
+  in `use-date-range-slider.svelte.ts`. Its shared
+  modules split by concern: `date-input-core.ts` holds the date/time domain (the
+  date math, the display pattern, the typed-entry conversion) and carries no
+  presentation, while `date-input-metrics.ts` holds the presentation (the
+  `PICKER_RATIOS` that scale the field and its calendar, and the
+  `DateInputTheme` per-part colors), so the dependency flow stays one-way.
+  `date-range-core.ts` holds the day/hour-ordinal conversion (date-times map to
+  whole hour ordinals for sub-day steps with clock minutes/seconds preserved),
+  value clock handling, and date-tuned wrappers over the shared
+  `slider-window.ts` window/refit math (window units scale to hours for
+  sub-day `step`). The controls take a `time` option, a
+  `format` prop (a dayjs display pattern for the field _and_ the pattern the
+  typed text is parsed against, strictly and locale-aware), and a `theme` prop
+  of per-part color classes (structural classes stay fixed). `time` makes every
+  field a date-time (its panel gains an hour/minute/second row and the value
+  serializes as `YYYY-MM-DDTHH:mm:ss`). `DateRange` renders two independent
+  fields (`from`/`to`, each with its own calendar and panel) around a separator,
+  each behaving exactly as the single field, so `time` coexists — a date-time
+  range is two date-time fields. `DateRange`'s bindable `from`/`to` are
+  optional, an unset end projects to its slider domain edge, and a thumb
+  reaching that edge (pointer or keyboard) clears the end to `undefined` like
+  `NumberRange`; callbacks accept `string | undefined`. `DateRange`'s `slider`
+  option (default off) renders a dual-thumb `Slider` under the fields, mapped
+  over UTC day ordinals (or whole hour ordinals for sub-day steps when `time`
+  is on, preserving minutes/seconds) with optional `min`/`max` bounds. `step`
+  defaults to one day (24 hours with `time`) and can be set to an hour-based
+  step such as `1` with `time`; omitted sides open around the current values
+  (when both sides are open and the span allows, both ends are framed 25%/75%;
+  equal or narrow spans keep the minimum window, using the shared
+  `slider-window.ts` refit logic), a fixed bound stays anchored, and a manual
+  field commit places the edited end
+  at its quarter while the untouched end keeps its track position when the
+  resulting span meets the minimum window (10 days, or 240 hours with `time`);
+  otherwise the window centers the ends with at least that minimum span. An
+  out-of-window value grows the window, and a pick writes the end value while
+  keeping a date-time field's clock. `DateInput` also takes `slider` (default
+  off) plus optional `min`/`max` day bounds for a single-thumb day `Slider`
+  built on the shared single-window math: fixed bounds stay fixed, open windows
+  center ±15 days around the value, grow when a value leaves them, freeze for a
+  pointer/focus interaction, and step days with modifier acceleration while
+  preserving a time clock. A range pair hands the focus on: committing one end (a
   typed entry, or a pick that closes the calendar) while the other is still
   empty moves the focus to the empty end and opens its calendar there (the
   filled end's panel closes with it, so one calendar is open at a time). Each
   end reaches the other through the pair's `sibling` handle (`DateFieldSibling`
   — the other end's committed day plus the action that takes the focus), which
-  `DateInput` wires from the two fields' exported `focusAndOpen`; the day the
+  `DateRange` wires from the two fields' exported `focusAndOpen`; the day the
   filled end hands over anchors the new panel, so the calendar opens on the
   month the range already sits in. A pick that keeps its panel open (the time
   row) does not hand the focus over, and the pair's time segments never do.
   The pair always holds its two instants in order: a commit that lands on the
   wrong side of the other end exchanges the two values, so the range never
-  inverts — the same swap the old single-panel picker did, so a day picked
-  before the start becomes the start, and a clock stepped past the other end
-  hands the ends over. The comparison is on the instants (`compareValues`),
-  not on the days, so a date-time range's clocks count too; the values travel
-  whole, so each end keeps a value its own format can read (a bare day would
-  read as unset and clear the field). The swap is the pair's business, so it
-  lives in `DateInput` (which owns both ends' writes), not in the field, and
+  inverts — a day picked before the start becomes the start, and a clock
+  stepped past the other end hands the ends over. The comparison is on the
+  instants (`compareValues`), not on the days, so a date-time range's clocks
+  count too; the values travel whole, so each end keeps a value its own format
+  can read (a bare day would read as unset and clear the field). The swap is
+  the pair's business, so it lives in `DateRange` (which owns both ends'
+  writes), not in the field, and
   the other end is read before the first write (a prop read after it would
-  already carry the value the commit writes). The `highlightRange` prop paints
-  the days between the two ends in each end's calendar: the ends read as the
-  selected days and the days between them carry the `theme.rangeSpan` tint plus
-  a dotted underline (the tint alone would be the only cue), and every day of
-  the span is an `aria-selected` cell in a grid marked `aria-multiselectable`
-  while it shows one.
+  already carry the value the commit writes). `DateRange`'s `highlightRange`
+  prop paints the days between the two ends in each end's calendar: the ends
+  read as the selected days and the days between them carry the
+  `theme.rangeSpan` tint plus a dotted underline (the tint alone would be the
+  only cue), and every day of the span is an `aria-selected` cell in a grid
+  marked `aria-multiselectable` while it shows one.
+  `DateInput` and `DateRange` also accept the shared `ClearableProps`:
+  `DateInput` forwards the clear props to its `DateField`/`TextInput` (the
+  same outside cross `NumberInput` gets because its trailing calendar owns the
+  right edge, with an explicit `inside` offset left of the calendar), while
+  `DateRange` omits `clearPlacement` and shows one cross after its fields row
+  in a reserved slot (the slider row reserves the same slot), mirroring
+  `NumberRange`. `defaultValue` is the string baseline for `DateInput` and a
+  `{ from?, to? }` `DateRangeBounds` object for `DateRange`; the cross hides
+  while the values match it, and a fallback clear resets the value(s) through
+  `onChange`/`onFrom`/`onTo` and refocuses the field (`DateRange` refits the
+  slider window around the defaults and drops stale drafts), or delegates to
+  `onClear`. A configured clearable field's panel footer clear shares the same
+  baseline and `onClear` hand-off so both clear controls agree. `DateRange`'s
+  ratio set (`DATE_RANGE_RATIOS`) adds its outside `clearGap` to
+  `PICKER_RATIOS`; `DateInput` keeps the picker set without that unused knob.
   The field is the shared `TextInput`: the calendar icon sits
   in its `trailing` slot and opens the panel, typing is filtered to characters
   the pattern can contain, and each commit parses strictly — a valid entry writes
@@ -888,7 +1119,7 @@ of building a parallel control.
   labelled in text, riding `0.8×` of the icon slot so it reads lighter than the
   calendar glyph). Each field's width hugs the pattern's own text in `ch` plus
   the chrome the input carries (its padding, the calendar icon, and a
-  `--pick-icon-gap` 50% wider than the range separator's gap), so the value sits
+  `--pick-icon-gap` 20% wider than the range separator's gap), so the value sits
   close to the affordance without pressing against the icon or leaving slack. Each time segment is edited as clock seconds, so a
   step or entry past its own range carries into the next unit and a clock at the
   top of the day rolls the date (23:59:59 + 1s is the next day's 00:00:00)
@@ -898,22 +1129,26 @@ of building a parallel control.
   Date math, pattern
   formatting, and the width estimate ride on `dayjs` (a new runtime dependency
   for any app that vendors the input), with the `customParseFormat` plugin
-  extended once in `date-input-core.ts`. `DateInput` scales every field and its
-  calendar from one `size` (`PICKER_RATIOS` in `date-input-metrics.ts`): its root
-  carries the `--pick-*` set, and each portalled panel gets the same set through
+  extended once in `date-input-core.ts`. `DateInput`/`DateRange` scale every
+  field and their calendars from one `size` (`PICKER_RATIOS` in
+  `date-input-metrics.ts`): the root carries the `--pick-*` set including the
+  shared `sliderGap`, and each portalled panel gets the same set through
   `sizeVarAction` — it is detached from the root, and a `style` binding would
   replace the inline styles the positioner owns.
 - **DataGrid** — models `string[][]`; header/column-label, fixed-column,
   resize-persistence, and read-only are props (`showHeaders`, `columnLabels`,
   `maxColumns`, `editable`, `storageKey`) over the `use-grid-*` hooks
-  (`use-grid-model` owns the row matrix, its mutation, and the undo/redo stacks,
-  `use-grid-selection` orchestrates selection, `use-grid-columns` the column
-  widths/labels, `use-grid-clipboard` copy/cut/paste, `use-grid-autoscroll`
-  scroll-into-view, `use-grid-keyboard` the cell-box key mapping,
-  `use-grid-selectors` the row/column selector drags and range steps,
-  `use-grid-editor` the in-cell editor, `use-grid-sort` the column-sort state,
-  `use-grid-undo-redo` the toolbar history controls, `use-grid-history` the
-  snapshot stacks, and `use-grid-serialize` the committed-matrix bounds);
+  (`use-grid-model` owns the row matrix, its mutation, and the commit boundary;
+  `use-grid-history` adapts the shared `useHistory` controller in manual mode
+  over the committed matrix, recording one transition per commit and replaying
+  op patches back into rows, and recreating the controller when a controlled
+  value replacement clears both stacks; `use-grid-selection` orchestrates
+  selection, `use-grid-columns` the column widths/labels, `use-grid-clipboard`
+  copy/cut/paste, `use-grid-autoscroll` scroll-into-view, `use-grid-keyboard`
+  the cell-box key mapping, `use-grid-selectors` the row/column selector drags
+  and range steps, `use-grid-editor` the in-cell editor, `use-grid-sort` the
+  column-sort state, `use-grid-undo-redo` the toolbar history controls and
+  focus restoration, and `use-grid-serialize` the committed-matrix bounds);
   `grid-selection-state.ts` holds the selection-state shape so the selector and
   keyboard composables can share it without importing the selection
   orchestrator; the toolbar is `GridToolbar` and the selection/presentation
@@ -940,9 +1175,9 @@ of building a parallel control.
 - **DataTable / FieldTable** — `DataTable` models paged `rows` + `columns`; its
   `pagination` object (`total`, `pageSize`, `currentPage`, `onPageChange`,
   `onPageSizeChange`, `pageSizeOptions`, `labels`, `trailing`) is optional, and omitting it renders
-  no footer. Two contracts share one component: *controlled* mode, where the
+  no footer. Two contracts share one component: _controlled_ mode, where the
   caller supplies the page slice, the sort state, and the selection set, and
-  *managed* mode (`model`), where a `createTableModel` controller
+  _managed_ mode (`model`), where a `createTableModel` controller
   (`use-table-model.svelte.ts`) owns the search filter, the sort order, the page
   slice, the selection set, and the footer, and the component only renders them.
   The controller's pipeline is fixed — filter (columns marked `searchable`, via
@@ -950,31 +1185,78 @@ of building a parallel control.
   the row property, with a numeric-aware locale compare and missing values last
   in either direction) -> page — and it prunes the selection to the filtered
   rows so a hidden row never stays selected. The controller defaults to 20 rows
-  per page, and the footer offers 10, 20, 50, and 100 when the caller does not
-  supply `pageSizeOptions`. Its "another page exists" rule
-  gates the footer in managed mode, and managed mode marks every data column
+  per page, and the footer's single authoritative default `pageSizeOptions` is
+  `[10, 20, 50, 100, 'all']` when the caller does not supply one; a numeric
+  entry selects that count and `'all'` adds an "All" choice (labelled from
+  `pagination.all`) that renders every filtered row on one page, with the model
+  and footer carrying the `'all'` value through `pageSize`/`onPageSizeChange`
+  instead of substituting a numeric sentinel. The model gates the footer in
+  managed mode by another page existing, or by `pageSize` being `'all'` while
+  rows remain (so the selector can return to a numeric size), and managed mode
+  marks every data column
   sortable by default (`sortable: false` opts out), so a managed table only
   declares its columns. The batch toolbar row (`toolbar`,
   `batchActions`, `toolbarEnd`, and the built-in Export/Clear pair gated by
   `selectionActions`) renders only when a caller supplies content, so passive
   tables (`FieldTable`, docs, dashboard summaries) keep their current markup;
-  each snippet receives the selected rows and a clear-selection callback. The
+  each snippet receives the selected rows and a clear-selection callback.
+  `layout` selects `flow` (natural height in page flow), `sticky` (pins the
+  footer to the enclosing scrollport bottom as a sticky band with matching 12px
+  gaps above and below the pager), or `fill` (bounded flex parent, fixed header
+  band, body-only scroll, and the footer after the body or at the available
+  bottom when rows overflow). The
   managed column-width engine lives in `use-table-columns.svelte.ts`: pixel
   widths aligned by column key, the persisted copy, the reset signal, and the
   shared `use-column-resize`; the component keeps the DOM refs. A reset is a
   rising `resetWidthsSignal` number, not a callback: the caller only tells the
   table that the saved widths should drop, and a repeated bump still differs
   from the last value it saw.
-  Column filters (`columnFilters` + `columns[].filterable`) put a funnel trigger
-  in each opted-in header, right beside the label and next to sort arrows that
+  Column filters (`columns[].filterable`) put a funnel trigger in each opted-in
+  header, right beside the label and next to sort arrows that
   now stay visible so the active direction is readable at rest (the funnel is
-  `FilterIcon`'s `sheets` variant — three decreasing bars — so it reads lighter
-  than the solid funnel in a dense header). A numeric header keeps the pair at
-  its right edge; a centered header pins the pair to its right edge so the label
-  stays centered. The trigger opens a portalled panel with
+  `FilterIcon`'s `thin` variant — three decreasing bars with 2.5-unit stripes —
+  at `scale={0.8}` so the slot stays full size and the mark reads lighter than
+  the solid funnel in a dense header; `sheets` keeps the earlier heavier
+  three-bar rendering as a variant). A numeric header keeps
+  the pair at its right edge; a centered header pins the pair to its right edge
+  so the label stays centered. The trigger opens a portalled panel with
   the shared `AutoComplete` — the column's own values (`filterOptions` overrides
   the derived set) plus any typed text — and a per-column clear; a `ClearButton`
-  beside the search box drops every filter. Ownership follows the
+  beside the search box drops every filter, while hiding the search box omits
+  that clear control and, without a column chooser, the empty filter toolbar row;
+  column triggers, per-column clears, and the chooser remain. A browser resize closes an open
+  filter panel, so a responsive column hidden at the new viewport never leaves
+  its portalled panel behind. A column marked `filterMultiple`
+  swaps the autocomplete for a `TagInput` over those options that keeps its
+  default width, with the filter panel hugging its box and the same per-column
+  clear; the filter passes a slightly tighter chip gap and clear gutter so two
+  chips share a row in the narrow field. Its
+  filter value is a `string[]` whose selected tags match
+  a row by exact case-insensitive cell text, OR within that column while active
+  columns still AND. A column marked `filterRange` (with an optional numeric
+  `filterNumber` accessor that defaults to parsing the cell text, plus optional
+  `filterMin`/`filterMax`/`filterStep` domain) instead renders `NumberRange` in
+  the panel with its clearable cross while active; its filter value is
+  `{ min?, max? }`, matched inclusively against the finite numeric cell
+  (missing/non-numeric cells never match an active range), and blank is `{}`.
+  A column marked `filterDateRange` (with an optional `filterDate` accessor)
+  `DateRange` plus an outside clear; its value is
+  `{ from?, to? }` of ISO `YYYY-MM-DD` days, inclusive and compared
+  lexicographically against the cell's leading calendar-valid ISO day (missing,
+  malformed, or out-of-range cells/bounds never match). A column marked
+  `filterDateTimeRange` (with an optional `filterDateTime` accessor) renders the
+  same `DateRange` with `time` and compares inclusive `{ from?, to? }` bounds of
+  canonical ISO `YYYY-MM-DDTHH:mm:ss` instants (a space-separated or date-only
+  cell/bound normalizes, while missing, malformed, fractional, zoned, or
+  suffixed values never match). A date-time range
+  wins over a date range, which wins over `filterRange` and `filterMultiple`
+  when both are set. The showcase's `Updated` column is a date-time with a
+  date-time range filter, and its `Due` column carries the date range.
+  `ColumnFilters`, `onFilter`, and `TableModel.setFilter` therefore carry
+  `string | string[] | NumberRangeFilter | DateRangeFilter`, with the blank
+  value matching the column's mode (`''` for single, `[]` for multi, `{}` for
+  either range); filter values are cloned, so models never share mutable
+  arrays/objects. Ownership follows the
   data: a `model` filters through `setFilter` in the controller pipeline, an
   `onFilter` callback makes the table a presenter (server-side filtering, never
   local), and with neither the table filters the full `rows` it owns — but not
@@ -1024,7 +1306,7 @@ of building a parallel control.
   keeps the base line box, matching the literal `padding`/`font-size` it
   replaces. `FieldTable` rides on `DataTable` to render `FieldConfig[]`
   props tables, so docs and viewer share one table. Its dialog-backed rows
-  open an *action* dialog (not `FormDialog`): the editor's primary applies
+  open an _action_ dialog (not `FormDialog`): the editor's primary applies
   the content, so it stays enabled while the content is valid — confirming the
   unchanged seeded content is still the intended action — and dismissing the
   editor mutates nothing.
@@ -1075,16 +1357,39 @@ of building a parallel control.
   seed/draft pair, save/format/reset/close) lives in
   `use-structure-object-editor.svelte.ts`; the dialog's discard confirm performs
   the discard on dismissal (`confirmOnDismiss`), so Escape, the overlay, and the
-  close control drop the draft instead of returning to the form with it intact. The value helpers (`isContainer`,
-  `childEntries`, `jsonPath`, `setAtPath`, `renameKeyAtPath`, …) live in
-  `structure-value.ts`. Both components take `size`; `structureStyle` emits the
+  close control drop the draft instead of returning to the form with it intact.
+  Per-node undo/redo lives in `use-structure-history.svelte.ts`: one manual
+  `useHistory` controller per edited node path stores that node's value as a
+  boxed leaf; an edit populates the edited node, every ancestor path, and every
+  changed descendant path with the new subtree transition, so editing a child
+  enables its parents' history and editing a container JSON populates its
+  changed children's history too. Node paths are positional/string paths, so a
+  structural edit (adding or removing an object key, changing an array length,
+  or renaming a key) clears the affected descendant histories instead of
+  carrying them across positions, then records any surviving changed children;
+  added keys have no child history of their own and the structural transition
+  stays on the edited container/parent. A container history keeps its own
+  undo/redo stack when a descendant edit is undone partway through, and its
+  alignment never mutates the shared history stacks to probe them.
+  Row actions live in `StructureRowActions.svelte`: Undo, Redo, and Reset follow
+  the Copy button in each row's action cluster (hidden until the row is hovered
+  and shown once the node has been edited, each disabled when its step is
+  unavailable). Restoring a node calls `onChange` for its path, or on a
+  rename-only tree (an `onRenameKey` handler without `onChange`) replays key
+  renames through `onRenameKey`; Reset restores
+  the node's initial value as an undoable step and clears descendant histories
+  so no stale child redo re-enters the reset subtree, and an external tree
+  replacement resets any node whose value changed. The value helpers (`isContainer`,
+  `childEntries`, `jsonPath`, `setAtPath`, `renameKeyAtPath`, shared
+  `readAtPath`, …) live in `structure-value.ts`. Both components take `size`; `structureStyle` emits the
   node's `--tree-*` metrics from `STRUCTURE_RATIOS` (calibrated so `md`
-  reproduces the original 14px/19.25px text and the `xs`/`sm` control steps) and
-  a `--tree-gutter` that matches the container caret column — the caret
+  reproduces the original 14px/19.25px text and the `xs`/`sm` control steps,
+  with the line box derived from the font at 1.375 leading) and a
+  `--tree-gutter` that matches the container caret column — the caret
   button's own box plus the default row-gap difference — so a leaf key and a
   container label share a left edge at every level and size.
 - **BarChart** — renders a generic series as `columns: { label, segments,
-  tip? }[]`: a column with one segment is a plain bar, several stack (each
+tip? }[]`: a column with one segment is a plain bar, several stack (each
   segment growing by its `value` within the column). Column height is its
   segment sum over the tallest column, floored at 2% so the smallest stays
   visible; a wide series thins the axis labels (`ceil(count / 16)`). A
@@ -1212,9 +1517,10 @@ A page composes shared pieces from `src/app/showcase/`:
   `code`, the `scope`/`sync` it builds its own `SnippetPreview` from (a
   caller-owned `preview` still wins), `scopeRefresh`/`scopeRefreshWhen`,
   `configPanel`, `stage`/
-  `stageWidth`, an
-  optional `onReset`, and the `fields` rows it renders as the
-  shared `FieldTable`. The page fills the viewport (`h-full`) and renders one
+  `stageWidth`, an optional `history`, the `fields` rows it renders
+  as the shared `FieldTable`, and `forceTabs` for a stage that needs the
+  bounded Demo pane (the DataTable fill-height and sticky-pagination demos).
+  The page fills the viewport (`h-full`) and renders one
   tree for both presentations: a title row, the related row (stacked only), and
   a tab host whose panes are Demo, Snippet, Props, and Related. The tab host
   runs `Tabs`' `stacked` variant while the page fits — each pane's height role
@@ -1251,20 +1557,47 @@ A page composes shared pieces from `src/app/showcase/`:
   editor, and focus survive a mode change. The title row
   owns the code
   toggle in either mode when a `code` seed is present (stacked opens the editor
-  in place, tabbed opens and closes the Snippet tab), and the `Reset` that fires
-  `onReset` —
+  in place, tabbed opens and closes the Snippet tab), followed by the history
+  actions in display order **Undo, Redo, Reset**: the navigation pair first,
+  then Reset as the destructive restore. Reset calls `history.reset()`, which
+  records a sealed undoable step and clears the per-prop stacks; a clean page
+  records nothing but still rewrites the page snapshot so controlled components
+  drop uncommitted drafts. The page history's shared `useHistory` controller
+  owns the window shortcuts (Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z or Ctrl+Y redo)
+  and skips them while focus is inside a text-editing input, textarea, select,
+  contenteditable editor, or `data-escape-capture` element; the shell passes a
+  `rowHistory` resolver to `FieldTable` for editable rows —
   so a converted page renders no header chrome or props table of its own. The
-  container caps at `max-w-7xl` and reserves `pb-3` so a bottom-flush control
-  keeps its frame inside the page.
+  showcase root passes `content="3xl"` (the 1920px default) to `AppShell`, so
+  every page fills the centered main column; `ShowcasePage` owns the
+  `px-4`/`sm:px-7` horizontal padding and reserves `pb-3` so a bottom-flush
+  control keeps its frame inside the page.
 - `FieldTable` — the props table, split into a fixed header band with a
-  body-only scrollport (`bodyScroll` + `fillHeight` on its `DataTable`), so
-  pages render it bare with no wrapper. Both tables share declared column
+  body-only scrollport (`layout="fill"` on its `DataTable`), so
+  pages render it bare with no wrapper. The frame sizes to its rows and caps at
+  the available height, so a short table ends after its last row while a long
+  one keeps the header fixed and scrolls only the body. The fixed band mirrors
+  the body's
+  horizontal scroll and a header-band scroll drives the body back so focus or
+  `scrollIntoView` in the clipped band keeps both aligned; both tables share declared column
   widths, keeping them aligned; the body flexes into the leftover height.
   `bordered={false}` keeps it borderless on the page canvas, and long
-  name/type tokens wrap instead of spilling into the next column. Its column
-  shares reserve 28% of the table's 40rem floor for the Value column, enough
-  for a select trigger (`min-width: 7rem`), its clear cross, and the apply eye;
-  an enum/size toggle row wraps the eye under the select when a narrow cell has
+  name/type tokens wrap instead of spilling into the next column. Its Prop,
+  Type, and Default columns opt into `DataTable`'s text header filter (Default
+  reads the row's `defaultValue` through `searchValue`), so every page's props
+  table narrows by name, type, or default; its column shares leave room for the
+  header filter triggers. The shares also reserve 28% of the table's 40rem
+  floor for the Value column, keeping the gap before Notes narrow (without a
+  Value column the remaining shares rebalance to fill 100%); when
+  `rowHistory` is passed each editable row's Value cell appends Undo, Redo, and
+  Reset in that order (disabled until the prop has the matching step) from its
+  `FieldHistoryControls`; read-only rows show a dash. A non-area Value cell
+  keeps the editor at the select-trigger minimum width (`min-width: 7rem`) and
+  wraps the history group beneath it when the cell cannot fit both, so controls
+  never overlap the editor or Note column; the absolute area editor's right
+  inset reserves the row gap, the toggle eye, and the history group so the text
+  never runs under them, with its history buttons top-aligned with the eye. An
+  enum/size toggle row wraps the eye under the select when a narrow cell has
   no room (a phone, or a visible clear cross), because a fixed-layout cell does
   not clip and would otherwise paint the controls over the Note column. It
   renders each row's Value cell from its `editor`
@@ -1354,12 +1687,58 @@ small grid does not reserve the space the props table could use, while a tall
 one caps and scrolls inside its own body.
 
 **Page shape.** Every page is converted. It owns the `SnippetPreview` and passes
-its `fields`, lets the shell host the code view and `Reset` (fired through
-`onReset`), and appends an editable Value column so the props table drives the
-live demo. A stacked page at desktop sizes keeps the title row, related chips,
+its `fields`, lets the shell host the code view, Undo/Redo/Reset (through
+`history`), and appends an editable Value column whose editable rows carry their
+per-prop Undo/Redo/Reset controls, so the props table drives the live demo and
+exposes per-prop history. A stacked page at desktop sizes
+keeps the title row, related chips,
 demo, and editor fixed above the props scrollport; a tabbed container moves the
 demo, editor, and related chips into the Demo, Snippet, and Related panes and
 gives the Props pane its own full height.
+
+**Page history.** Each page builds its history once at init with
+`usePlaygroundHistory({ read, write })` from
+`#showcase/playground/use-playground-history.svelte.ts` and passes the result
+as `history` to `ShowcasePage`. `read` returns the page's full serializable
+playground state (every `pg` field, separate stage/size state, and DataTable's
+hidden-column `Set`; DOM and component refs stay out) and `write` replaces that
+state from a snapshot. The shared engine is migrated from the reference
+implementation across two shared package modules: `src/lib/history.ts` holds
+the pure shared history modules (types, hotkey matching, cloning and structural
+equality, changed-path `diffOps`, op application and validation, the bounded
+page/scope stacks, and hotkey registration), and
+`src/lib/use-history.svelte.ts` holds the `useHistory` controller itself — an
+exact port of the reference API and semantics, with only the framework bindings
+swapped (`$state` revision, `$effect` observe tracking, and `onDestroy`
+disposal). `useHistory` supports manual `run`/`set`/`apply` and
+opt-in `mode: 'observe'`, explicit `page`/`scope` stacks, `isDirty`, sealed
+reset steps, coalescing, and its own window hotkeys.
+`usePlaygroundHistory` is a thin adapter that calls `useHistory` in observe
+mode with boxed array snapshots (so an array-valued prop stays one scoped set
+op rather than a structural page-only barrier), maps changed roots to
+registered prop scopes through `scopeOf`, and replays op patches through the
+page writer. History stores changed-path ops instead of full snapshots; clone
+and structural equality cover plain objects, arrays, `Set`, `Map`, `Date`,
+typed values, and opaque built-ins; ops are cloned before delivery so listeners
+cannot corrupt stored history.
+
+**Per-prop history.** `PlaygroundHistory` stays deliberately small: page
+`canUndo`, `canRedo`, `undo`, `redo`, `reset`, and `propHistory(scope)` returning
+the engine's `HistoryControls` (`canUndo`, `canRedo`, `canReset`, `undo`,
+`redo`, `reset`) for that scope; `fieldHistoryScope(field)` resolves a row's
+`historyScope ?? name` and `fieldHistory(history, field)` returns its
+controller. Scope ids are top-level state keys; the wrapper registers each
+resolved key (`resolveScope` maps a custom page's row scope to its top-level
+key, and `historyScope` maps a row whose state key differs from its prop name).
+Observed edits whose ops all share one registered top-level root join both the
+page stack and that scope stack; mixed-root edits stay page-wide and exact
+structural array ops remain the engine's page-only barrier. Scoped
+undo/redo/reset move only that prop's events across both stacks; a per-prop
+reset restores the initial value as a sealed event, and `canReset`/`isDirty`
+compare against the initial baseline in the engine. Whole-page Reset clears the
+per-prop stacks while the page-wide stack keeps its Undo step. The props table
+renders the controls through `rowHistory`: editable rows show Undo, Redo, and
+Reset inline in their Value cell.
 
 **Props coverage gate.** `tools/check-showcase-props.mjs` (run by `npm run check`)
 compares each registered page's `fields` rows against the props its component
@@ -1403,11 +1782,11 @@ the demo's own subject stays in the snippet: AppShell's self-measuring
 `Resizable` (width and height), capped at `maxHeight="parent"` so the tabbed
 Demo pane shrinks it to the available height instead of clipping the shell's
 bottom, and the `showHandle={false}` static pane (DataTable, Splitter) whose bounded pane
-is the demo. The DataTable page is tabbed: the Demo pane bounds the demo block
-at every width, the stage pane becomes a flex column, and the table root fills
-it while the body shrinks below its `70vh` cap, so the pagination footer fits
-the Demo pane; the Props tab takes the same full height. The fill-height pane
-supplies its own bounded height instead. The `ShowcaseStage` builder emits its stage from the
+is the demo. The DataTable page always requests tabs (`forceTabs`) so the Demo
+pane bounds the stage at every width: the fill stage fills the whole pane, and
+the sticky-pagination stage keeps a natural-height table so the Demo pane
+scrolls and the pinned footer is visible. The Props tab takes the same full
+height. The fill-height pane supplies its own bounded height instead. The `ShowcaseStage` builder emits its stage from the
 shared literals (`resizable-stage.ts`, or the AppShell `SHELL_STAGE_*` constants)
 so static demo and Show-code stay identical.
 
@@ -1434,11 +1813,16 @@ default (yes/no), a `text`/`number` row to its literal default, and a row with
 neither to unset — so a page declares the row and never repeats the
 fallback in a hand-written `sync.set`, which stays the escape hatch for a
 bespoke setter. An eye row that prefills a literal default never stages it: an
-absent attribute writes the row's current value back (so unapplying with
-Show-code open cannot wipe committed custom data), and a write that lands on the
-default unstages the eye. A `custom` tag-attribute `read` (e.g. `size`) follows
-the same rule; a `scriptJson` sync needs no such guard (a missing declaration
-already skips). Clearing a Value restores the same default (unsets when the row
+absent attribute writes the row's current value back while the eye is on (so
+unapplying with Show-code open cannot wipe committed custom data), and a write
+that lands on the default unstages the eye. Absent writes are skipped entirely
+while the eye is off, including the `{scopeRef}` expression form for
+`scopeText`/`scopeReset` rows, so parked data and eye state stay untouched.
+Script-backed rows write a present declaration back through the staging setter
+and restore a previously off eye directly through `setEnabled(false)` (never
+the reset toggle path), while missing declarations with `unsetAbsent` skip
+clearing. A `custom` tag-attribute `read` (e.g. `size`) follows the same rule;
+a `scriptJson` sync needs no such guard (a missing declaration already skips). Clearing a Value restores the same default (unsets when the row
 has no literal default) and unapplies the eye, and Reset restores the curated
 playground. The
 same literal default is the editors' clear baseline, so the cross hides while
@@ -1532,6 +1916,18 @@ each allowlist entry carries a reason and must still appear, so the list cannot
 rot. The metric-ratio invariants only see the vars a component emits — this gate
 covers the other half, the classes that consume them, which is why a new literal
 cannot silently stay at the `md` step.
+
+**Ratio override gate.** `tools/check-ratio-overrides.mjs` scans every
+ratio-driven component (one that uses the shared metric helpers or a
+`*_RATIOS` set) and requires a partial `ratios` prop over its exported base
+set. For a component with a registered showcase page, the page must expose a
+`componentRatiosField`/`ratios` row, wire the override into the demo, and its
+demo-snippet builder must emit the `ratios` attribute through
+`ratiosAttrLine`/`ratiosAttributeFragment`. The exported base set lists only
+independent knobs; a `resolve*Ratios` function derives dependent metrics so the
+showcase JSON editor validates and displays the causal subset while callers get
+the full metric set. Internal components without a page still require the prop;
+the gate runs inside `npm run check`.
 
 ## End-to-end tests
 

@@ -37,24 +37,38 @@ The showcase is an `AppShell` two-pane view:
 - **Left pane**: a search box (case-insensitive name filter) above the list of
   components; selecting one routes to its page and marks it active
   (`aria-current="page"`).
-- **Right pane**: the selected component's showcase page, which fills its pane;
-  the sections carry their own scroll (the props body while stacked, the active
-  tab's pane while tabbed), never the page column itself.
+- **Right pane**: the selected component's showcase page, which fills the
+  `AppShell` content column. The root shell's `content="3xl"` policy caps and
+  centers that column at 1920px, matching the consuming apps' content width,
+  while the showcase page owns the `px-4`/`sm:px-7` horizontal gutter, so large
+  screens use the width and small screens shrink automatically. The sections
+  carry their own scroll (the props body while stacked, the active tab's pane
+  while tabbed), never the page column itself.
 - **Component page**: a stacked page follows the title with a **Related** row of
   tag chips linking to components that share a browsing group (declared once in
   `SHOWCASE_COMPONENT_GROUPS`; relatedness is symmetric by construction); a
   tabbed page moves the chips into its **Related** tab.
-- **Every page is converted**: the shell hosts Reset beside the page title (the
-  Show-code toggle, which opens the editor in place while stacked or the Snippet
-  tab while tabbed), and the props
-  table appends an editable **Value** column that shows and sets each prop's
-  current value; every prop the component declares has a row — primitives edit
+- **Every page is converted**: the shell hosts the Show-code toggle (which
+  opens the editor in place while stacked or the Snippet tab while tabbed)
+  followed by the history actions in display order **Undo, Redo, Reset** — the
+  navigation pair first, then Reset as the destructive restore. They walk all
+  page playground state changes, including Reset itself, with Ctrl/Cmd+Z,
+  Shift+Ctrl/Cmd+Z, or Ctrl+Y outside text inputs and editors; Reset also
+  reconciles a clean page's controlled components so uncommitted drafts clear
+  without adding a history step. The props table appends an editable **Value**
+  column that shows and sets each prop's current value; each editable row
+  appends its own Undo, Redo, and Reset buttons inline inside that cell for just
+  that prop;
+  every prop the component declares has a row — primitives edit
   inline, snippets through their dialog, and functions stay read-only
   (`options` edits as JSON through an edit dialog; a snippet edits as text or,
   when its own markup is the demo content, through a markup dialog, and a
-  snippet row also carries an eye toggle that applies or unapplies it).
-  Single-prop editing lives in that column, so the config panel keeps only
-  Reset plus editors for demo data no single prop covers. An overlay or
+  snippet row also carries an eye toggle that applies or unapplies it). The
+  **Prop**, **Type**, and **Default** columns each carry a header filter that
+  narrows the table by that column's text, suggesting the column's values, and
+  their filters combine.
+  Single-prop editing lives in those columns, so the config panel keeps only
+  editors for demo data no single prop covers. An overlay or
   placement demo renders inside a resizable stage so its placement can be
   inspected as the container narrows; the frame clips with a margin so a
   control flush at its edge keeps its focus ring, and the frame's invisible
@@ -76,8 +90,12 @@ The showcase is an `AppShell` two-pane view:
   Snippet tab exists only while the editor is open: the same title-row toggle
   opens it and lands on it in the tabbed layout, and closing the editor drops the
   tab. Hiding the snippet while tabbed returns the page to the stacked layout
-  whenever the freed height lets the props table keep its floor. Reset stays in
-  the title row in every mode.
+  whenever the freed height lets the props table keep its floor. The Undo, Redo,
+  and Reset history actions stay in the title row in every mode. The DataTable
+  showcase is the one explicit exception: it always requests tabs so its
+  fill-height and sticky-pagination stages get a bounded Demo pane at every
+  size.
+
   Opening the code panel keeps the demo interactive: changes made in the demo
   appear in the code (where the generated source carries that state) until the
   code itself is edited; an edited snippet runs in its place, and the code pane's
@@ -122,18 +140,85 @@ suggestions while keeping focus and the typed text, and typing, clicking the
 field, or an arrow brings them back (`ArrowUp` opens onto the last suggestion),
 the same gestures a tag field uses.
 
-A tag field keeps its entry at the end of the chip row: while the row still has
-room for the caret the input sits beside the last chip and takes the rest of
-that row, wrapping onto a new line only when there is none, and the hint shows
-only while no tag occupies the row. `Escape` dismisses the suggestions while
-keeping focus and the typed text, typing, clicking the field, or either arrow
-brings them back (`ArrowUp` opens onto the last suggestion), and `Enter` with the
-suggestions dismissed commits the typed text as a tag instead of reopening the
-list.
+A tag field keeps its entry after the chips as the last flex item in the row.
+Its field box matches a same-size text field in width, height, radius, and
+padding, with the built-in chip carrying zero vertical padding and its
+border-box height matching the tag line; inside it the entry takes the
+remaining width after the chips with a caret-line floor,
+so it wraps to the next line only when no room remains. Chips wrap by their own
+width, so a newly added value stays on the last line while it fits and moves to
+the next line only when it does not, keeping the caret right after the last chip.
+`fullWidth` lets the field span its row with the entry filling it. The caret
+also lands after the draft on keyboard focus and a plain single click, while
+pointer focus keeps the browser's selection. The hint shows only while
+no tag occupies the row. `Escape` dismisses the suggestions while keeping focus
+and the typed text, typing, clicking the field, or either arrow brings them back
+(`ArrowUp` opens onto the last suggestion), and `Enter` with the suggestions
+dismissed commits the typed text as a tag instead of reopening the list.
 
 A password field's eye toggle switches between masked and plain text without
 moving the caret or changing the selection; when the field had focus before the
 click, focus returns to it, so the user keeps their place.
+
+A standalone `Slider` renders the same full-width track, fill, and round thumb
+for one value or an ordered list of values; its single-value mode is the shared
+native range control used by numeric and date fields, and two or more values render
+custom thumbs that cannot cross (equal adjacent values allowed), with an
+outer-span fill and step snapping rooted at `snapBase ?? min`. In the composed
+numeric and date controls the slider sits just off the input row with its round
+thumb close to the border.
+
+A volume control pairs a speaker toggle with that single-thumb slider over a
+0–1 value; the toggle mutes to 0 and unmutes back to the last audible level
+(or full volume when none was played), and hovering or dragging the slider
+shows a whole-percentage tooltip by default.
+
+A number range pairs two numeric fields with an optional dual-thumb slider.
+Each field keeps the typed decimal text while editing, clears its end when
+emptied, and clears a non-numeric draft on blur; the committed ends stay
+ordered, and dragging a thumb to a domain edge clears that side back to
+open-ended. Explicit
+domain bounds clamp both fields and anchor the slider; omitted or non-finite
+bounds open around the current values and expand as values move instead of
+capping the range. An out-of-order or out-of-domain
+entry (including above max or negative below a non-negative floor) stays
+editable until commit, which clamps and snaps it while preserving exact bounds,
+so typing `90` over a `25–75` range is never blocked at its first digit. Open ranges
+start framed with both ends inset from the track edges when the span allows;
+equal or narrower spans keep a usable track and a fixed bound stays anchored.
+Each valid manual edit in an open range refits the window right away so the
+edited end lands at its inset position while the untouched end keeps its track
+position when the resulting span allows; otherwise the window centers the ends
+with room to move, and dragging the slider keeps the window steady. Field and
+slider steps stay on the step grid even with fractional window edges; external
+value updates grow the window only when needed. A fixed floor or ceiling stays
+anchored while only the open side refits, clearing one end of an open range
+keeps the previous window width where one existed, and equal or nearly equal
+ends keep a usable window; refitted edges are rounded to tidy decimals. The slider's bar spans the input row's width while
+its thumbs stay fully inside the control box at both ends, and are keyboard
+operable with arrows, Home/End, and Page keys, with modifier acceleration
+matching the numeric field. A single numeric field's slider uses the same
+full-width thin track, cyan fill, and round thumb style, tucked close under its
+field. A clearable range shows a cross beside the input row, centered on the
+fields, once its bounds differ from its default value; clicking it resets both
+ends and returns focus to the lower field.
+
+A multi-value column's filter shows tag chips for the column's values; selected
+tags narrow rows to cells whose full text equals any selected value,
+case-insensitively, and its clear control resets the selection. A numeric table
+column's filter opens that range panel and narrows rows to values inside the
+inclusive bounds; an empty end is open-ended, the range's clear cross resets
+both ends, and the column carries the same filtered badge as other filtered
+columns. A date column's filter opens a date range panel with from/to fields
+and calendars; its inclusive ISO day bounds narrow the rows, malformed cells or
+bounds never match, its clear button resets both ends, and it carries the same
+filtered badge. A date-time column's filter uses the same panel with
+hour/minute/second fields and compares inclusive date-time instants, so the
+time of day narrows the rows too; malformed values never match. Resizing the
+browser closes an open column filter, so a column hidden at the new viewport
+does not leave its filter panel floating on screen. When the table hides its
+search box, the toolbar drops the clear-filters control too, leaving each
+column's own clear to reset its filter.
 
 A date field edits its value as text: typing keeps only the characters the
 display format can hold, and a commit that is not a valid date for that format
@@ -148,12 +233,31 @@ writes it back while keeping any time the value already carried; with a time
 format the calendar carries an hour/minute/second row whose segments carry into
 the next unit instead of clamping.
 
-A range is two such fields around a separator, each behaving as the single
-field. Committing one end while the other is still empty moves the focus — and
-the open calendar — to the empty end. The two ends stay in order: a commit that
-lands on the wrong side of the other end exchanges the two values, so the range
-never inverts. With `highlightRange`, the days between the two ends are tinted
-and dotted in each end's calendar.
+`DateRange` is two such fields around a separator, each behaving as the
+single field, with an optional dual-thumb `Slider` under them; `DateInput`
+also offers a single-thumb day slider with the same windowing and keyboard
+behavior as `NumberInput`. `DateRange`'s `from` and `to` are optional: an empty
+field leaves that side open, and reaching a slider domain edge with a thumb
+(pointer or keyboard) clears that end to `undefined` and a blank field, like
+`NumberRange`. `DateRange`'s slider steps by one day by default;
+with `time` enabled, `step={1}` switches it to hourly steps, keeping each
+end's minutes and seconds. Committing one end manually while the other end is
+already set refits the range slider window so the edited end moves to its inset
+position while the untouched end keeps its track position when the resulting
+span allows; otherwise the window centers the ends with a usable span (measured
+in days, or in hours when `time` is on), and a fixed bound stays anchored;
+dragging the slider leaves the window steady. Committing one end while the other is still
+empty moves the focus — and the open calendar — to the empty end. The two ends
+stay in order: a commit that lands on the wrong side of the other end exchanges
+the two values, so the range never inverts. With `highlightRange`, the days
+between the two ends are tinted and dotted in each end's calendar. Slider day
+picks keep any time the value already carried; optional `min`/`max` day bounds
+clamp the track while omitted sides open around the current dates. A clearable `DateInput` shows a cross beside the field (or inside left of the
+calendar when asked) once its value differs from `defaultValue`; clicking it
+resets to that default or calls `onClear`, and the calendar footer's clear
+follows the same rule. A clearable `DateRange` shows a cross after the
+fields row, hides while its bounds match its `defaultValue`, and resets both
+ends to that baseline (or calls `onClear`) and returns focus to the start.
 
 A bar chart renders one bar per column, stacking a column's segments; each bar's
 height is its total against the tallest column (with a small floor so a zero
@@ -185,7 +289,10 @@ object in localStorage under `ui-lib:web-settings`.
 
 ## Accessibility
 
-- All focusable controls are keyboard reachable, with visible focus rings
+- All focusable controls are keyboard reachable, with visible focus indicators:
+  bordered triggers, pagination blocks, and the page-size select use a cyan
+  border over neutral hover (the documented exception to generic color-only
+  focus limits), while borderless controls keep focus rings
 - Accessible names for icon-only buttons
 - Non-interactive scroll wrappers are out of the tab order (`tabindex="-1"`)
 - Plain-text hints ride the shared `Tooltip` component (`tooltip` prop);

@@ -48,6 +48,62 @@ persistence helpers:
 The package is consumed through a bundler: its compiled modules keep the
 source's extensionless relative imports.
 
+### Inputs
+
+`Slider` is the shared range control over an ordered `values` array. One value
+renders the native single-thumb range; two or more render custom thumbs that
+stay ordered without crossing (equal neighbors allowed), fill the outer span,
+and snap onto `snapBase ?? min`. `onValuesChange(values, changedIndex)` reports
+the snapped ordered values and the moved thumb index:
+
+```svelte
+<Slider min={0} max={1} step={0.01} values={[volume]} ariaLabel="Volume"
+  onValuesChange={next => (volume = next[0])} />
+<Slider min={0} max={1000} step={10} values={thresholds} ariaLabel="Amount range"
+  onValuesChange={next => (thresholds = next)} />
+```
+
+`NumberInput` takes an optional `snapBase` to set the step-grid origin while
+`min`/`max` stay clamps; `snapBase` wins over `min`, and without either the
+field does not snap (`NumberRange` passes its fixed floor or 0). Exact bounds
+stay exact even off-grid.
+
+`NumberRange` pairs two `NumberInput` ends with an optional dual-thumb `Slider`
+(`slider`, default on), bindable `from`/`to` bounds, optional `min`/`max`
+bounds, and `clearable` to reset both ends to `defaultValue` (or call
+`onClear`):
+
+```svelte
+<NumberRange bind:from bind:to min={0} max={1000} step={10} ariaLabel="Amount range" />
+```
+
+`VolumeControl` pairs a speaker mute toggle with a normalized 0–1 `Slider`; the
+toggle restores the last audible level, and `onValueChange` reports clamped
+volume changes:
+
+```svelte
+<VolumeControl value={volume} ariaLabel="Volume" onValueChange={next => (volume = next)} />
+```
+
+`DateInput` edits one date or date-time with optional `slider`, `min`/`max` day
+bounds, and `clearable`; `DateRange` pairs two optional ends (`from`/`to`,
+bindable with optional callbacks) with optional `slider`, `min`/`max` day
+bounds, and `clearable`. Both share `Slider` and the window/refit behavior of
+`NumberInput`/`NumberRange`:
+
+```svelte
+<DateInput value={day} onChange={next => (day = next)} slider placeholder="Select date" />
+<DateRange
+  from={from}
+  to={to}
+  onFrom={next => (from = next)}
+  onTo={next => (to = next)}
+  slider
+  time
+  min="2026-01-01"
+  max="2026-12-31" />
+```
+
 ### Tables
 
 `DataTable` is a controlled presenter: you supply the page slice, the sort
@@ -76,18 +132,37 @@ and `DataTable` adds the batch toolbar and the built-in Export/Clear pair.
 
 #### Column filters
 
-Mark a column `filterable` and turn on `columnFilters` to get a funnel trigger
-in its header, beside the sort arrows. The trigger opens a small panel whose
-`AutoComplete` suggests the column's own values and accepts any typed text;
-`filters` is bindable, so a page can seed or reset it. A `ClearButton` beside the
-search box drops every column filter at once.
+Mark a column `filterable` to get a funnel trigger in its header, beside the
+sort arrows. The trigger opens a small panel whose `AutoComplete` suggests the
+column's own values and accepts any typed text.
+Add `filterMultiple: true` to a filterable column to replace that field with a
+`TagInput` over the column's values; the field keeps its default width and the
+panel hugs it with slightly tighter chip spacing, and selected tags match rows
+whose full cell equals any selected value, case-insensitively (OR), while
+filters across columns still AND.
+Multi-value
+columns hold a `string[]` in `filters` and pass that array to `onFilter`;
+single-value columns hold text. Add `filterRange: true` with an optional numeric
+`filterNumber` accessor (defaults to parsing the cell text) and optional
+`filterMin`/`filterMax`/`filterStep` to
+swap the panel for a `NumberRange`; the filter value is `{ min?, max? }`,
+matched inclusively against the numeric cells, and the range's clear cross
+resets it to `{}`. Add `filterDateRange: true` (with an optional `filterDate`
+ISO date accessor) for a `DateRange` panel; its filter value is
+`{ from?, to? }` of `YYYY-MM-DD` days, matched inclusively (malformed cells or
+bounds never match), and its clear button resets it to `{}`. Add
+`filterDateTimeRange: true` (with an optional `filterDateTime` accessor) for
+the same range panel with `time`; its value is `{ from?, to? }` of ISO
+`YYYY-MM-DDTHH:mm:ss` instants matched inclusively (malformed values never
+match).
+`filters` is bindable, so a page can seed or reset it. A `ClearButton` beside
+the search box drops every column filter at once.
 
 ```svelte
 <DataTable
   {rows}
   {columns}
   rowId={row => row.id}
-  columnFilters
   bind:filters
   onFilter={(key, value) => refetch({ [key]: value })}
 />
@@ -141,7 +216,6 @@ presenters, so every request stays with the caller.
   {columns}
   rowId={row => row.id}
   onSort={(key, direction) => refetch({ sort: `${key}:${direction}` })}
-  columnFilters
   onFilter={(key, value) => refetch({ [key]: value })}
   pagination={{
     total: page.total,
@@ -157,6 +231,34 @@ While `loading` is set the table keeps its rows visible, marks itself busy, and
 overlays a spinner; a total that shrinks below the current page reports the
 clamped page through `onPageChange`. Debouncing and request cancellation stay
 with the caller.
+
+#### Sticky pagination
+
+Pass `layout="sticky"` to pin the pagination footer to the bottom of the
+scrollport containing the table. The footer carries matching 12px gaps above
+and below the pager, so a long page keeps its pager visible without manual
+scrolling. `layout="fill"` instead fills a bounded flex parent with a fixed
+header band and body-only scroll (the footer follows a short page or rests at
+the available bottom when rows overflow); `flow` is the default.
+
+```svelte
+<DataTable
+  rows={page.rows}
+  {columns}
+  layout="sticky"
+  pagination={{
+    total: page.total,
+    pageSize: page.pageSize,
+    currentPage: page.page,
+    onPageChange: page => refetch({ page }),
+  }}
+/>
+```
+
+- `Pagination` accepts `'all'` as a `pageSize`/`onPageSizeChange` value and in
+  `pageSizeOptions`, and the default choices end with All so a table can show
+  every filtered row on one page while keeping its page-size selector; numeric
+  choices stay unchanged.
 
 ### Editor
 
@@ -202,24 +304,24 @@ accent fills uses the fixed `text-onaccent` token.
 ## Versioning
 
 Releases follow semantic versioning, and every published version has an entry
-in the `CHANGELOG.md` the package ships. The version is the contract: a breaking
-component or export change is a major bump.
+in the `CHANGELOG.md` the package ships. While the package is pre-1.x it follows
+semver's 0.x rule: the public API is not yet stable, so breaking component or
+export changes may ship in a patch or minor release and are recorded under
+Changed or Removed in the changelog. After 1.0, a breaking change requires a
+major bump.
 
 ## Working on this repository
 
 The project root hosts both the package and the showcase web app that
-catalogues it: the shared source stays in `src/lib`, and one route per component
-gives a live Show-code playground. User-facing behavior is documented in
-`docs/design.md`, contracts in `docs/spec.md`, and code organization in
-`ARCHITECTURE.md`.
+catalogues it: one route per component gives a live Show-code playground.
 
 ```bash
 npm install
 npm run dev        # dev server (Vite, host-exposed)
 ```
 
-`npm run check`, `npm run build` and `npm test` are the verification gates (see
-`AGENTS.md`). `check` runs the local gates and then the sibling-parity proof;
+`npm run check`, `npm run build` and `npm test` are the verification gates.
+`check` runs the local gates and then the sibling-parity proof;
 the proof needs the machine-local project registry (`register-project`), so
 `check:siblings --strict` fails on a checkout without one while `check:local`
 still passes. `npm run publish:check` runs the local gates only, because a
