@@ -15,6 +15,8 @@ data/
 .commandcode/
 .playwright-cli/
 .vercel/
+# Local editor workspace settings.
+.vscode/
 .env
 .env.*
 !.env.example
@@ -27,7 +29,8 @@ dist/
 # The package build's working area (tarball, scratch consumer); never commit.
 .package-build/
 
-# Generated Cloudflare Workers config and adapter output (npm run
-# env:sync:cloudflare, npm run build); never commit.
+# Generated Cloudflare Workers config, adapter output, and Wrangler state
+# (npm run env:sync:cloudflare, npm run build); never commit.
 cloudflare.config.ts
 .cloudflare/
+.wrangler/
