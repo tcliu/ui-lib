@@ -99,7 +99,7 @@ export function normalizeCard(payload: CardPayload): NormalizedCard {
     description: trimToNull(payload.description),
     branch: trimToNull(payload.branch),
     repo: trimToNull(payload.repo),
-    status: (status && VALID_STATUSES[status]) || 'Active',
+    status: (status && Object.hasOwn(VALID_STATUSES, status) && VALID_STATUSES[status]) || 'Active',
     url: trimToNull(payload.url),
     profile: trimToNull(payload.profile),
     tags: normalizeCardTags(payload.tags),

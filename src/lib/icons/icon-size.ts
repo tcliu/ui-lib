@@ -31,7 +31,8 @@ export function resolveIconPx(size: IconSizeInput): number {
   if (typeof size === 'number' && Number.isFinite(size)) {
     return Math.max(1, size) * ICON_RATIO
   }
-  return SIZE_PX[typeof size === 'string' ? size : 'md'] * ICON_RATIO
+  const step = typeof size === 'string' ? size : 'md'
+  return (Object.hasOwn(SIZE_PX, step) ? SIZE_PX[step as keyof typeof SIZE_PX] : SIZE_PX.md) * ICON_RATIO
 }
 
 // A finite scale within the bounded positive range is honored; anything else

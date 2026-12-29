@@ -32,13 +32,13 @@
 :root {
   color-scheme: dark;
   --toast-success-bg: #27ae49;
-  --toast-success-fg: #ffffff;
+  --toast-success-fg: var(--color-onaccent);
   --toast-success-border: #168337;
   --toast-info-bg: #18a4b8;
-  --toast-info-fg: #ffffff;
+  --toast-info-fg: var(--color-onaccent);
   --toast-info-border: #0d7180;
   --toast-warning-bg: #f0b800d1;
-  --toast-warning-fg: #ffffff;
+  --toast-warning-fg: var(--color-onaccent);
   --toast-warning-border: #b38300c6;
   --toast-error-bg: #df3046;
   --toast-error-fg: #ffffff;
@@ -77,13 +77,13 @@
 [data-theme='mint'],
 [data-theme='lavender'] {
   --toast-success-bg: #27ae49;
-  --toast-success-fg: #ffffff;
+  --toast-success-fg: var(--color-onaccent);
   --toast-success-border: #168337;
   --toast-info-bg: #18a4b8;
-  --toast-info-fg: #ffffff;
+  --toast-info-fg: var(--color-onaccent);
   --toast-info-border: #0d7180;
   --toast-warning-bg: #f0b900;
-  --toast-warning-fg: #ffffff;
+  --toast-warning-fg: var(--color-onaccent);
   --toast-warning-border: #b38300;
   --toast-error-bg: #df3046;
   --toast-error-fg: #ffffff;
@@ -174,11 +174,11 @@
   --color-slate-950: #f6f1e7;
 
   /* Accent family shifts from cyan to amber. */
-  --color-cyan-100: #78350f;
-  --color-cyan-200: #92400e;
-  --color-cyan-300: #b45309;
-  --color-cyan-400: #d97706;
-  --color-cyan-500: #f59e0b;
+  --color-cyan-100: var(--color-amber-100);
+  --color-cyan-200: var(--color-amber-200);
+  --color-cyan-300: var(--color-amber-300);
+  --color-cyan-400: var(--color-amber-400);
+  --color-cyan-500: var(--color-amber-500);
 }
 
 [data-theme='ember'] {
@@ -259,11 +259,11 @@
   --color-slate-900: #ffffff;
   --color-slate-950: #effaf3;
 
-  --color-cyan-100: #064e3b;
-  --color-cyan-200: #065f46;
-  --color-cyan-300: #047857;
-  --color-cyan-400: #059669;
-  --color-cyan-500: #10b981;
+  --color-cyan-100: var(--color-emerald-100);
+  --color-cyan-200: var(--color-emerald-200);
+  --color-cyan-300: var(--color-emerald-300);
+  --color-cyan-400: var(--color-emerald-400);
+  --color-cyan-500: var(--color-emerald-500);
 }
 
 [data-theme='lavender'] {
@@ -279,11 +279,11 @@
   --color-slate-900: #ffffff;
   --color-slate-950: #f5f3ff;
 
-  --color-cyan-100: #4c1d95;
-  --color-cyan-200: #5b21b6;
-  --color-cyan-300: #6d28d9;
-  --color-cyan-400: #7c3aed;
-  --color-cyan-500: #8b5cf6;
+  --color-cyan-100: var(--color-violet-100);
+  --color-cyan-200: var(--color-violet-200);
+  --color-cyan-300: var(--color-violet-300);
+  --color-cyan-400: var(--color-violet-400);
+  --color-cyan-500: var(--color-violet-500);
 }
 
 [data-theme='forest'] {
@@ -345,39 +345,43 @@
   --color-cyan-500: #ec4899;
 }
 
-html,
-body {
-  margin: 0;
-  min-height: 100%;
+@layer base {
+  html,
+  body {
+    margin: 0;
+    min-height: 100%;
+  }
+
+  body {
+    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+    background-color: var(--color-slate-950);
+    color: var(--color-slate-100);
+  }
+
+  button,
+  [role="button"],
+  a {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
 }
 
-body {
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
-  background-color: var(--color-slate-950);
-  color: var(--color-slate-100);
-}
-
-button,
-[role="button"],
-a {
-  cursor: pointer;
-}
-
-button:disabled {
-  cursor: not-allowed;
-}
-
-/* The hint box's metrics ride the shared size axis as custom properties set by
-   `Tooltip`; the fallbacks keep the box readable for a consumer that applies
-   the class without the component. They are the original `md` step: a 12px
-   font on a 16px line, 8/4px padding, and a 4px radius. */
-.st-tooltip {
-  @apply pointer-events-none fixed z-40 whitespace-nowrap border border-slate-700 bg-slate-900 text-slate-200 shadow-lg transition-opacity duration-150 motion-reduce:transition-none;
-  font-size: var(--tip-font, 0.75rem);
-  line-height: var(--tip-line, 1rem);
-  padding: var(--tip-pad-y, 0.25rem) var(--tip-pad-x, 0.5rem);
-  border-radius: var(--tip-radius, 0.25rem);
-  opacity: 0;
+@layer components {
+  /* The hint box's metrics ride the shared size axis as custom properties set by
+     `Tooltip`; the fallbacks keep the box readable for a consumer that applies
+     the class without the component. They are the original `md` step: a 12px
+     font on a 16px line, 8/4px padding, and a 4px radius. */
+  .st-tooltip {
+    @apply pointer-events-none fixed z-40 whitespace-nowrap border border-slate-700 bg-slate-900 text-slate-200 shadow-lg transition-opacity duration-150 motion-reduce:transition-none;
+    font-size: var(--tip-font, 0.75rem);
+    line-height: var(--tip-line, 1rem);
+    padding: var(--tip-pad-y, 0.25rem) var(--tip-pad-x, 0.5rem);
+    border-radius: var(--tip-radius, 0.25rem);
+    opacity: 0;
+  }
 }
 
 /* The consumer's Tailwind does not scan node_modules; point it at the

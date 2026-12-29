@@ -9,6 +9,13 @@
 //
 // Never pass connection strings, secrets, passwords, or document contents —
 // only identifiers and counts.
+// Space-delimited key=value fields cannot carry whitespace, control characters,
+// separators, quotes, or backslashes from untrusted values: a newline or space
+// would forge extra fields or lines. Keep the character visible as `_`.
+function sanitizeLogToken(value) {
+  return String(value).replace(/[\s\u0000-\u001f\u007f="'\\]+/g, '_')
+}
+
 /**
  * @param {{ action: string, ip?: string, details?: Record<string, unknown> }} input
  * @returns {string}
@@ -16,12 +23,14 @@
 export function formatLogLine({ action, ip, details = {} }) {
   const timestamp = new Date().toISOString()
   const defaultLevel = action.endsWith('_error') ? 'ERROR' : 'INFO'
+  const safeIp = sanitizeLogToken(ip || 'unknown')
+  const safeAction = sanitizeLogToken(action)
   const { level, ...rest } = details
   const resolvedLevel = level === 'INFO' || level === 'WARN' || level === 'ERROR' ? level : defaultLevel
   const serializedDetails = Object.entries(rest)
     .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
     .join(' ')
-  return `${timestamp} ${resolvedLevel} ip=${ip || 'unknown'} action=${action}${
+  return `${timestamp} ${resolvedLevel} ip=${safeIp} action=${safeAction}${
     serializedDetails ? ` ${serializedDetails}` : ''
   }`
 }

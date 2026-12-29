@@ -61,6 +61,7 @@ interface OverlayEntry {
 // nested overlay.
 const openOverlays: OverlayEntry[] = []
 let overlayListenersAttached = false
+let overlayController: AbortController | null = null
 let releasePointerTracking: (() => void) | null = null
 
 function overlayContains(entry: OverlayEntry, node: Node | null): boolean {
@@ -131,15 +132,17 @@ function handleOverlayFocusOut(event: FocusEvent): void {
 function attachOverlayListeners(): void {
   if (overlayListenersAttached) return
   releasePointerTracking = acquirePointerTracking()
-  window.addEventListener('keydown', handleOverlayEscape, true)
-  document.addEventListener('focusout', handleOverlayFocusOut, true)
+  overlayController = new AbortController()
+  const { signal } = overlayController
+  window.addEventListener('keydown', handleOverlayEscape, { capture: true, signal })
+  document.addEventListener('focusout', handleOverlayFocusOut, { capture: true, signal })
   overlayListenersAttached = true
 }
 
 function detachOverlayListeners(): void {
   if (!overlayListenersAttached) return
-  window.removeEventListener('keydown', handleOverlayEscape, true)
-  document.removeEventListener('focusout', handleOverlayFocusOut, true)
+  overlayController?.abort()
+  overlayController = null
   releasePointerTracking?.()
   releasePointerTracking = null
   overlayListenersAttached = false
@@ -314,16 +317,19 @@ export function useDropdown(get: () => UseDropdownOptions): DropdownOverlayHandl
         }
       })
     }
+    const scrollController = new AbortController()
     if (onScrollClose) {
-      window.addEventListener('scroll', handleScroll, { capture: true, passive: true })
+      window.addEventListener('scroll', handleScroll, {
+        capture: true,
+        passive: true,
+        signal: scrollController.signal,
+      })
     }
 
     return () => {
       clickAction?.destroy()
       clickAction = null
-      if (onScrollClose) {
-        window.removeEventListener('scroll', handleScroll, { capture: true })
-      }
+      scrollController.abort()
       if (pendingFrame !== null) cancelAnimationFrame(pendingFrame)
     }
   })

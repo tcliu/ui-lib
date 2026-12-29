@@ -25,14 +25,15 @@ export function clickOutside(node: HTMLElement, options: ClickOutsideOptions | (
     handler(event)
   }
 
-  document.addEventListener('pointerdown', handlePointerDown, true)
+  const controller = new AbortController()
+  document.addEventListener('pointerdown', handlePointerDown, { capture: true, signal: controller.signal })
 
   return {
     update(newOptions: ClickOutsideOptions | (() => void)) {
       options = newOptions
     },
     destroy() {
-      document.removeEventListener('pointerdown', handlePointerDown, true)
+      controller.abort()
     },
   }
 }

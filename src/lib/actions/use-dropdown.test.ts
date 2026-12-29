@@ -287,12 +287,16 @@ describe('useDropdown overlay stack', () => {
     try {
       const first = openProbe('first', [])
       const second = openProbe('second', [])
-      const pointerdownAdds = addSpy.mock.calls.filter(
+      const signalAdds = addSpy.mock.calls.filter(
+        ([, , options]) => typeof options === 'object' && options !== null && 'signal' in options,
+      ) as Array<[string, EventListenerOrEventListenerObject, AddEventListenerOptions]>
+      const pointerTrackingAdds = signalAdds.filter(
         ([type, , options]) =>
-          type === 'pointerdown' && typeof options === 'object' && options !== null && 'signal' in options,
+          type === 'pointerdown' &&
+          signalAdds.some(([otherType, , other]) => otherType === 'pointerup' && other.signal === options.signal),
       )
-      expect(pointerdownAdds).toHaveLength(1)
-      const signal = (pointerdownAdds[0]![2] as AddEventListenerOptions).signal!
+      expect(pointerTrackingAdds).toHaveLength(1)
+      const signal = (pointerTrackingAdds[0]![2] as AddEventListenerOptions).signal!
       expect(signal.aborted).toBe(false)
 
       first.setOpen(false)

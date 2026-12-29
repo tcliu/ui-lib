@@ -143,17 +143,17 @@ export function useListbox<T>(config: UseListboxConfig<T>): Listbox<T> {
   // Native-select type-ahead for the non-filterable trigger: typing moves the
   // active item (opening the panel to show it) without confirming the value.
   const typeahead = config.typeahead
-    ? createTypeahead(
-        () => config.options(),
-        option => config.optionLabel?.(option) ?? '',
-        (_option, index) => {
+    ? createTypeahead({
+        options: () => config.options(),
+        labelOf: option => config.optionLabel?.(option) ?? '',
+        onMatch: (_option, index) => {
           if (!config.isOpen()) {
             flushSync(() => config.openPanel())
           }
           flushSync(() => reflectActive(index))
         },
-        () => selection.peek(),
-      )
+        currentIndex: () => selection.peek(),
+      })
     : null
 
   function handleTypeahead(event: KeyboardEvent): boolean {

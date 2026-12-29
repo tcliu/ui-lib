@@ -12,7 +12,7 @@ function harness<T>(options: T[], labelOf: (option: T) => string, initial = 0) {
     void option
     current = index
   })
-  const typeahead = createTypeahead(() => options, labelOf, onMatch, () => current)
+  const typeahead = createTypeahead({ options: () => options, labelOf, onMatch, currentIndex: () => current })
   return { typeahead, onMatch }
 }
 

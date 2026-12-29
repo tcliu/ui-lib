@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ICON_RATIO } from '#lib/size-scale.js'
-import { resolveIconPx, resolveIconScale } from './icon-size'
+import { resolveIconPx, resolveIconScale, type IconSizeInput } from './icon-size'
 
 describe('resolveIconPx', () => {
   it('maps size names to the shared icon ratio of their pixel size', () => {
@@ -16,11 +16,14 @@ describe('resolveIconPx', () => {
     expect(resolveIconPx(13.5)).toBeCloseTo(13.5 * ICON_RATIO)
   })
 
-  it('floors at the ratio of 1px and falls back to md for non-finite', () => {
+  it('floors at the ratio of 1px and falls back to md for non-finite or unknown sizes', () => {
     expect(resolveIconPx(-4)).toBeCloseTo(ICON_RATIO)
     expect(resolveIconPx(0)).toBeCloseTo(ICON_RATIO)
     expect(resolveIconPx(Number.NaN)).toBeCloseTo(16 * ICON_RATIO)
     expect(resolveIconPx(Number.POSITIVE_INFINITY)).toBeCloseTo(16 * ICON_RATIO)
+    expect(resolveIconPx('unknown' as unknown as IconSizeInput)).toBeCloseTo(16 * ICON_RATIO)
+    expect(resolveIconPx('toString' as unknown as IconSizeInput)).toBeCloseTo(16 * ICON_RATIO)
+    expect(resolveIconPx('constructor' as unknown as IconSizeInput)).toBeCloseTo(16 * ICON_RATIO)
   })
 
   it('honors a positive finite icon scale and falls back to 1 otherwise', () => {

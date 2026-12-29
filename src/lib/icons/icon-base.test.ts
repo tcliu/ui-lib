@@ -88,6 +88,16 @@ describe('IconBase', () => {
     }
   })
 
+  it('falls back to the shared box for malformed or zero-span viewBoxes', () => {
+    const px = resolveIconPx('md')
+    for (const viewBox of ['not a viewBox', '0 0 zero 20', '0 0 Infinity 20', '0 0 0 20', '0 0 20 -1', '0 0 20']) {
+      const base = render({ viewBox })
+      expect(base.viewBox, viewBox).toBe('0 0 20 20')
+      expect(Number(base.width), viewBox).toBeCloseTo(px)
+      expect(Number(base.height), viewBox).toBeCloseTo(px)
+    }
+  })
+
   it('forwards the root paint attributes and class', () => {
     const base = render({
       className: 'text-cyan-400',

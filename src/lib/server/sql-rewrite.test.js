@@ -64,6 +64,15 @@ describe('isRowsReturningSql', () => {
     expect(isRowsReturningSql('insert into t default values returning id')).toBe(true)
     expect(isRowsReturningSql('insert into t default values')).toBe(false)
   })
+
+  it('ignores returning inside string literals, quoted identifiers, and comments', () => {
+    expect(isRowsReturningSql("insert into t (note) values ('returning')")).toBe(false)
+    expect(isRowsReturningSql('insert into t (note) values (\'it\'\'s returning\')')).toBe(false)
+    expect(isRowsReturningSql('insert into "returning" default values')).toBe(false)
+    expect(isRowsReturningSql('insert into t default values -- returning')).toBe(false)
+    expect(isRowsReturningSql('insert into t /* returning */ default values')).toBe(false)
+    expect(isRowsReturningSql('update t set x = 1 /* note */ returning x')).toBe(true)
+  })
 })
 
 describe('quoteIdentifier', () => {

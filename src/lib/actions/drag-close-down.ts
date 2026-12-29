@@ -141,6 +141,7 @@ export function dragCloseDown(element: HTMLElement, options: DragCloseDownOption
       current = next
     },
     destroy() {
+      if (activePointerId !== null) abandonTracking(activePointerId)
       element.removeEventListener('pointerdown', handlePointerDown)
       element.removeEventListener('pointermove', handlePointerMove)
       element.removeEventListener('pointerup', handlePointerUp)

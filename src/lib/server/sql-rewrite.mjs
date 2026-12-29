@@ -48,7 +48,12 @@ export function toSqliteParam(value) {
 // True when a statement yields rows: a `select`/`with` query, or any statement
 // with a `returning` clause, so both adapters classify a statement the same way.
 export function isRowsReturningSql(sql) {
-  return /^\s*(select|with\b)/i.test(sql) || /returning\b/i.test(sql)
+  if (/^\s*(select|with\b)/i.test(sql)) return true
+  for (const [token] of sql.matchAll(SQLITE_TOKEN_RE)) {
+    if (token[0] === "'" || token[0] === '"' || token.startsWith('--') || token.startsWith('/*')) continue
+    if (token.toLowerCase() === 'returning') return true
+  }
+  return false
 }
 
 // SQLite query text plus its per-occurrence bound values: emit the value once per

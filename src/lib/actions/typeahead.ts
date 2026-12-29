@@ -12,12 +12,19 @@
  * receives the matched option and its index and decides what "active" means
  * (highlight, focus, or commit) — the type-ahead itself never commits.
  */
-export function createTypeahead<T>(
-  options: () => readonly T[],
-  labelOf: (option: T) => string,
-  onMatch: (option: T, index: number) => void,
-  currentIndex: () => number,
-): { handle(event: KeyboardEvent): boolean } {
+export interface TypeaheadOptions<T> {
+  options: () => readonly T[]
+  labelOf: (option: T) => string
+  onMatch: (option: T, index: number) => void
+  currentIndex: () => number
+}
+
+export function createTypeahead<T>({
+  options,
+  labelOf,
+  onMatch,
+  currentIndex,
+}: TypeaheadOptions<T>): { handle(event: KeyboardEvent): boolean } {
   function handle(event: KeyboardEvent): boolean {
     // Only bare printable characters type ahead; Space activates the trigger,
     // modifier combos are shortcuts, and named keys drive the listbox. Shift is

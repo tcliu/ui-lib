@@ -30,6 +30,23 @@ describe('formatLogLine', () => {
   it('falls back to an unknown ip when none is given', () => {
     expect(formatLogLine({ action: 'boot' })).toContain(' ip=unknown ')
   })
+
+  it('sanitizes crafted ip and action values so they cannot forge fields or lines', () => {
+    const line = formatLogLine({
+      action: 'fake action=injected\nERROR "quoted"',
+      ip: '1.2.3.4\nERROR evil=1',
+      details: { ok: true },
+    })
+    expect(line).not.toContain('\n')
+    expect(line).toContain('ip=1.2.3.4_ERROR_evil_1')
+    expect(line).toContain('action=fake_action_injected_ERROR_quoted_')
+    expect(line.split(' ').slice(0, 4)).toEqual([
+      expect.stringMatching(ISO),
+      'INFO',
+      'ip=1.2.3.4_ERROR_evil_1',
+      'action=fake_action_injected_ERROR_quoted_',
+    ])
+  })
 })
 
 describe('logEvent', () => {

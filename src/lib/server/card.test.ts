@@ -34,6 +34,9 @@ describe('normalizeCard', () => {
   it('accepts only recognized statuses and false spellings', () => {
     expect(normalizeCard({ id: 'a', name: 'b', status: 'Inactive' }).status).toBe('Inactive')
     expect(normalizeCard({ id: 'a', name: 'b', status: 'unknown' }).status).toBe('Active')
+    expect(normalizeCard({ id: 'a', name: 'b', status: 'constructor' }).status).toBe('Active')
+    expect(normalizeCard({ id: 'a', name: 'b', status: 'toString' }).status).toBe('Active')
+    expect(normalizeCard({ id: 'a', name: 'b', status: '__proto__' }).status).toBe('Active')
     expect(normalizeCard({ id: 'a', name: 'b', active: 'false' }).active).toBe(false)
     expect(normalizeCard({ id: 'a', name: 'b', active: 'nope' }).active).toBe(true)
   })

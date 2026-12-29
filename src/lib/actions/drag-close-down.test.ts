@@ -203,4 +203,19 @@ describe('dragCloseDown', () => {
     expect(h.onClose).not.toHaveBeenCalled()
     expect(h.updates).toEqual([])
   })
+
+  it('releases pointer capture when destroyed during an active gesture', () => {
+    const h = createHarness()
+    const hasPointerCapture = vi.fn(() => true)
+    const releasePointerCapture = vi.fn()
+    Object.assign(h.element, {
+      setPointerCapture: vi.fn(),
+      hasPointerCapture,
+      releasePointerCapture,
+    })
+    h.element.dispatchEvent(pointerEvent('pointerdown', { x: 0, y: 0, pointerId: 7 }))
+    expect(releasePointerCapture).not.toHaveBeenCalled()
+    h.destroy()
+    expect(releasePointerCapture).toHaveBeenCalledWith(7)
+  })
 })
