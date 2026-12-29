@@ -30,7 +30,7 @@ function lockfile(packages) {
 }
 
 describe('isLocalRegistryUrl', () => {
-  it('flags loopback and private hosts', () => {
+  it('flags loopback, private, link-local, and internal-suffix hosts', () => {
     for (const url of [
       'http://localhost:4873/@codepg/ui-lib/-/ui-lib-0.4.11.tgz',
       'http://127.0.0.1:4873/pkg.tgz',
@@ -39,16 +39,29 @@ describe('isLocalRegistryUrl', () => {
       'http://10.0.0.5/pkg.tgz',
       'http://192.168.1.20/pkg.tgz',
       'http://172.16.0.9/pkg.tgz',
+      'http://169.254.169.254/latest/meta-data',
+      'http://[fd00::1]:4873/pkg.tgz',
+      'http://[fc00::1]/pkg.tgz',
+      'http://[fe80::1]/pkg.tgz',
+      'http://[::ffff:127.0.0.1]/pkg.tgz',
+      'http://[::ffff:10.0.0.5]/pkg.tgz',
+      'http://[::ffff:169.254.1.1]/pkg.tgz',
+      'http://[::ffff:192.168.1.1]/pkg.tgz',
       'https://registry.localhost/pkg.tgz',
+      'https://registry.internal/pkg.tgz',
+      'https://registry.local/pkg.tgz',
+      'https://printer.local./pkg.tgz',
     ]) {
       expect(isLocalRegistryUrl(url), url).toBe(true)
     }
   })
 
-  it('keeps public registries and workspace files', () => {
+  it('keeps public registries, public IPv6, and workspace files', () => {
     for (const url of [
       'https://registry.npmjs.org/@codepg/ui-lib/-/ui-lib-0.4.11.tgz',
       'https://npm.pkg.github.com/download/pkg.tgz',
+      'https://[2606:4700:4700::1111]/pkg.tgz',
+      'http://[::ffff:8.8.8.8]/pkg.tgz',
       'file:../shared/pkg.tgz',
       'git+https://github.com/org/repo.git',
       '',
@@ -143,6 +156,28 @@ describe('lockfileIssues', () => {
     ])
   })
 
+  it('honors inline comments and quoted .npmrc values', () => {
+    const root = fixture({
+      '.npmrc': [
+        '; comment',
+        'registry = "https://registry.npmjs.org/" # public',
+        "@codepg:registry='http://127.0.0.1:4873/' ; local",
+        '//registry.npmjs.org/:_authToken=secret',
+      ].join('\n'),
+    })
+    expect(configuredRegistries(root)).toEqual([
+      'https://registry.npmjs.org/',
+      'http://127.0.0.1:4873/',
+    ])
+  })
+
+  it('fails fast with file:line on a malformed .npmrc line or quote', () => {
+    const root = fixture({ '.npmrc': 'registry=https://registry.npmjs.org/\nnot-an-assignment\n' })
+    expect(() => configuredRegistries(root)).toThrow(new RegExp(`${join(root, '.npmrc')}:2`))
+    const unclosed = fixture({ '.npmrc': 'registry="http://127.0.0.1:4873/\n' })
+    expect(() => configuredRegistries(unclosed)).toThrow(/:1:.*unterminated quoted/)
+  })
+
   it('redacts credentials and tokens from reported registry URLs', () => {
     const root = fixture({
       '.npmrc': 'registry=http://user:secret@localhost:4873/?token=abc\n',
@@ -207,10 +242,12 @@ describe('runBuildCheck', () => {
     vi.restoreAllMocks()
   })
 
-  it('passes when the build exits 0', () => {
+  it('passes when the build exits 0 and echoes the command first', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     const spawn = vi.fn(() => ({ status: 0 }))
     expect(() => runBuildCheck({ spawn })).not.toThrow()
     expect(spawn).toHaveBeenCalledWith('npm', ['run', 'build'], expect.objectContaining({ stdio: 'inherit' }))
+    expect(log.mock.calls.map(call => String(call[0])).join('\n')).toContain('npm run build')
   })
 
   it('fails when the build exits non-zero', () => {
@@ -255,6 +292,7 @@ describe('probeNeonDatabase', () => {
   })
 
   it('attaches an error listener and normalizes a non-Error rejection', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     const pool = {
       on: vi.fn(),
       query: vi.fn().mockRejectedValue({ type: 'error', message: '' }),
@@ -264,6 +302,9 @@ describe('probeNeonDatabase', () => {
       probeNeonDatabase({}, { resolveUrl: () => 'postgres://example', createPool: () => pool }),
     ).rejects.toThrow(/database probe failed/)
     expect(pool.on).toHaveBeenCalledWith('error', expect.any(Function))
+    const listener = pool.on.mock.calls.find(call => call[0] === 'error')[1]
+    listener(new Error('background teardown failure'))
+    expect(log.mock.calls.map(call => String(call[0])).join('\n')).toMatch(/db_probe_pool_error/)
     expect(pool.end).toHaveBeenCalled()
   })
 
@@ -319,6 +360,21 @@ describe('preverifyTarget', () => {
     expect(calls).toEqual([
       'https://api.cloudflare.com/client/v4/accounts/acct-from-file/d1/database?name=demo',
     ])
+  })
+
+  it('aborts on a lockfile issue before probing the database', async () => {
+    const root = fixture({
+      'package-lock.json': lockfile({
+        'node_modules/demo': { version: '1.0.0', resolved: 'http://localhost:4873/demo.tgz' },
+      }),
+    })
+    await expect(
+      preverifyTarget('cloudflare', {
+        backend: 'd1',
+        root,
+        env: { CLOUDFLARE_D1_DATABASE: 'demo' },
+      }),
+    ).rejects.toThrow(/no deploy has run/)
   })
 
   it('does not let an empty operator account id hide the synced value', async () => {

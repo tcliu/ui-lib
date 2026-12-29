@@ -59,8 +59,16 @@ function writeManagedDomainState(managedDomain) {
   writeFileSync(DOMAIN_STATE_FILE, JSON.stringify({ managedDomain }, null, 2) + '\n')
 }
 
+function projectDomainsPath(projectIdValue, version = 'v9') {
+  return `/${version}/projects/${encodeURIComponent(projectIdValue)}/domains`
+}
+
+export function projectDomainPath(projectIdValue, domain, version = 'v9') {
+  return `${projectDomainsPath(projectIdValue, version)}/${encodeURIComponent(domain)}`
+}
+
 function listOtherVercelAppDomains(projectIdValue, currentDomain) {
-  const { status, output } = runVercelApi(`/v9/projects/${projectIdValue}/domains`)
+  const { status, output } = runVercelApi(projectDomainsPath(projectIdValue))
   if (status !== 0) {
     fail('Failed to list Vercel project domains. Check `vercel whoami` auth and network, then retry.')
   }
@@ -89,26 +97,71 @@ function listOtherVercelAppDomains(projectIdValue, currentDomain) {
 // was refused because the hostname is taken elsewhere (the caller retries with
 // a fresh URL), 'error' for anything else (auth, network, rate limit) — a
 // misclassified transport error must never masquerade as a taken hostname.
-const DOMAIN_CONFLICT_PATTERN = /already|in use|is taken|unavailable|reserved|used by/i
+const DOMAIN_CONFLICT_CODES = new Set([
+  'domain_already_in_use',
+  'domain_already_exists',
+  'domain_already_owned',
+  'domain_not_available',
+  'domain_taken',
+  'domain_reserved',
+  'domain_conflict',
+])
+const DOMAIN_CONFLICT_PATTERN =
+  /\b(?:domain|hostname)\b[^\n]{0,120}\b(?:already\s+(?:in\s+use|used|exists?|owned|taken|claimed|assigned|registered|verified)|is\s+taken|is\s+unavailable|not\s+available|unavailable|reserved|used\s+by)\b/i
+const TRANSPORT_AUTH_PATTERN =
+  /\b(?:unauthori[sz]ed|forbidden|authentication|not\s+logged\s+in|invalid\s+token|expired\s+token|rate\s+limit|too\s+many\s+requests|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|getaddrinfo|network\s+error)\b/i
+
+function extractJsonPayload(output) {
+  const text = String(output ?? '')
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start === -1 || end <= start) return null
+  try {
+    return JSON.parse(text.slice(start, end + 1))
+  } catch {
+    return null
+  }
+}
+
+// Only a domain-owned-elsewhere refusal is a conflict; auth/network/rate-limit
+// failures must stay fatal errors.
+export function isDomainConflictOutput(output) {
+  const text = String(output ?? '')
+  const parsed = extractJsonPayload(text)
+  if (parsed && typeof parsed === 'object') {
+    const error = parsed.error && typeof parsed.error === 'object' ? parsed.error : parsed
+    const code = String(error.code || error.errorCode || '').trim().toLowerCase()
+    if (code) {
+      if (DOMAIN_CONFLICT_CODES.has(code)) return true
+      if (/domain.*(?:conflict|taken|unavailable|in_use|exists|owned)/.test(code)) return true
+      return false
+    }
+    const message = String(error.message || parsed.message || '')
+    if (TRANSPORT_AUTH_PATTERN.test(message)) return false
+    return DOMAIN_CONFLICT_PATTERN.test(message)
+  }
+  if (TRANSPORT_AUTH_PATTERN.test(text)) return false
+  return DOMAIN_CONFLICT_PATTERN.test(text)
+}
 
 function ensureProjectDomain(projectIdValue, domain) {
-  const { status } = runVercelApi(`/v9/projects/${projectIdValue}/domains/${domain}`)
+  const { status } = runVercelApi(projectDomainPath(projectIdValue, domain))
   if (status === 0) {
     return { status: 'attached' }
   }
-  const added = runVercelApi(`/v10/projects/${projectIdValue}/domains`, ['-X', 'POST', '-f', `name=${domain}`], {
+  const added = runVercelApi(projectDomainsPath(projectIdValue, 'v10'), ['-X', 'POST', '-f', `name=${domain}`], {
     capture: true,
   })
   if (added.status !== 0) {
     const detail = added.output.trim().split('\n').slice(-1)[0] || `vercel exited ${added.status}`
-    if (DOMAIN_CONFLICT_PATTERN.test(added.output)) {
+    if (isDomainConflictOutput(added.output)) {
       logEvent({ action: 'vercel_domain_conflict', details: { project_id: projectIdValue, domain } })
       return { status: 'conflict' }
     }
     logEvent({ action: 'vercel_domain_add_error', details: { project_id: projectIdValue, domain, error: detail } })
     return { status: 'error', message: detail }
   }
-  if (runVercelApi(`/v9/projects/${projectIdValue}/domains/${domain}`).status === 0) {
+  if (runVercelApi(projectDomainPath(projectIdValue, domain)).status === 0) {
     logEvent({ action: 'vercel_domain_add', details: { project_id: projectIdValue, domain } })
     return { status: 'attached' }
   }
@@ -119,13 +172,13 @@ function removeProjectDomain(projectIdValue, domain) {
   if (!domain) {
     return
   }
-  const { status } = runVercelApi(`/v9/projects/${projectIdValue}/domains/${domain}`)
+  const { status } = runVercelApi(projectDomainPath(projectIdValue, domain))
   if (status !== 0) {
     return
   }
   console.log(`-> Removing previous production domain ${domain}...`)
   const removed = runVercelApi(
-    `/v9/projects/${projectIdValue}/domains/${domain}`,
+    projectDomainPath(projectIdValue, domain),
     ['-X', 'DELETE', '--dangerously-skip-permissions'],
     { capture: false },
   )

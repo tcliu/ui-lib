@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { renderCloudflareTargetConfig } from './cloudflare.mjs'
+import { cloudflareTarget, renderCloudflareTargetConfig, runCloudflareFlow } from './cloudflare.mjs'
 
 describe('renderCloudflareTargetConfig', () => {
   const raw = {
@@ -28,5 +28,105 @@ describe('renderCloudflareTargetConfig', () => {
     expect(config).not.toContain('DATABASE_URL')
     expect(config).toContain('"ADMIN_PASSWORD": bindings.secret(),')
     expect(config).toContain('"DB": bindings.d1({ id: "db-id", name: "demo-d1" }),')
+  })
+})
+
+function flowDeps(overrides = {}) {
+  return {
+    ensureGeneratedConfig: () => {},
+    ensureCloudflareAccess: async () => {},
+    cloudflareProjectName: () => 'demo',
+    resolveDeployHost: async () => 'demo.team.workers.dev',
+    assertCloudflareIsolation: async () => {},
+    pushSecrets: () => ({}),
+    runCloudflareBuild: () => {},
+    runCloudflareDeploy: () => 'https://demo.team.workers.dev',
+    verifyCloudflareSecrets: async () => {},
+    runScript: () => {},
+    ...overrides,
+  }
+}
+
+describe('runCloudflareFlow', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('completes a deploy and returns the production app URL', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const deploy = vi.fn(() => 'https://demo.team.workers.dev')
+    const url = await runCloudflareFlow(
+      { syncEnv: 'no', applySchema: 'no', backend: 'neon', heartbeat: 'skip' },
+      flowDeps({ runCloudflareDeploy: deploy }),
+    )
+    expect(url).toBe('https://demo.team.workers.dev')
+    expect(deploy).toHaveBeenCalledTimes(1)
+  })
+
+  it('aborts on a build failure before deploying', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const deploy = vi.fn()
+    await expect(
+      runCloudflareFlow(
+        { syncEnv: 'no', applySchema: 'no', backend: 'neon', heartbeat: 'skip' },
+        flowDeps({
+          runCloudflareBuild: () => {
+            throw new Error('build broke')
+          },
+          runCloudflareDeploy: deploy,
+        }),
+      ),
+    ).rejects.toThrow(/build broke/)
+    expect(deploy).not.toHaveBeenCalled()
+  })
+
+  it('aborts before build when the isolation gate fails', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const build = vi.fn()
+    await expect(
+      runCloudflareFlow(
+        { syncEnv: 'no', applySchema: 'no', backend: 'neon', heartbeat: 'skip' },
+        flowDeps({
+          assertCloudflareIsolation: async () => {
+            throw new Error('forbidden secret survives')
+          },
+          runCloudflareBuild: build,
+        }),
+      ),
+    ).rejects.toThrow(/forbidden secret survives/)
+    expect(build).not.toHaveBeenCalled()
+  })
+})
+
+describe('cloudflare D1 schema step', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  function schemaStep(ctx) {
+    return cloudflareTarget.steps({ state: { appUrl: '', deploymentUrl: '', productionHost: '', d1: null }, ...ctx })
+      .find(step => step.name === 'schema')
+  }
+
+  it('throws an explicit error when D1 provisioning did not resolve a database', () => {
+    const runScript = vi.fn()
+    const step = schemaStep({ backend: 'd1', applySchema: 'yes', d1: null, deps: { runScript } })
+    expect(() => step.run()).toThrow(/did not produce a database binding/)
+    expect(runScript).not.toHaveBeenCalled()
+  })
+
+  it('passes the provisioned database name to the D1 schema script', () => {
+    const runScript = vi.fn()
+    const step = schemaStep({
+      backend: 'd1',
+      applySchema: 'yes',
+      state: { d1: { databaseName: 'demo-d1' } },
+      deps: { runScript },
+    })
+    step.run()
+    expect(runScript).toHaveBeenCalledWith(
+      'apply-d1-schema.mjs',
+      expect.objectContaining({ CLOUDFLARE_D1_DATABASE: 'demo-d1' }),
+    )
   })
 })

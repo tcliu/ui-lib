@@ -49,8 +49,42 @@ describe('parseEnvFile', () => {
     expect(parseEnvFile(scratchFile('.env', 'export TOKEN=abc\n'))).toEqual({ TOKEN: 'abc' })
   })
 
-  it('ignores lines that carry no assignment and returns empty for a missing file', () => {
-    expect(parseEnvFile(scratchFile('.env', 'not-an-assignment\n=orphan\n'))).toEqual({})
+  it('accepts inline comments, escapes, and multiline quoted values', () => {
+    const path = scratchFile(
+      '.env',
+      [
+        'PLAIN=value # trailing comment',
+        'HASH=value#kept',
+        'DQUOTED="line1\\nline2\\t\\"quoted\\" \\\\ end" # comment',
+        'SQUOTED=\'literal\\n#kept\' # comment',
+        'MULTI="first',
+        'second"',
+        'EMPTY_COMMENT= # only a comment',
+      ].join('\n'),
+    )
+    expect(parseEnvFile(path)).toEqual({
+      PLAIN: 'value',
+      HASH: 'value#kept',
+      DQUOTED: 'line1\nline2\t"quoted" \\ end',
+      SQUOTED: 'literal\\n#kept',
+      MULTI: 'first\nsecond',
+      EMPTY_COMMENT: '',
+    })
+  })
+
+  it('fails fast with file:line on malformed assignments and unclosed quotes', () => {
+    const badLine = scratchFile('.env', 'GOOD=1\nnot-an-assignment\n')
+    expect(() => parseEnvFile(badLine)).toThrow(new RegExp(`${badLine.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:2`))
+    const badKey = scratchFile('.env', '=orphan\n')
+    expect(() => parseEnvFile(badKey)).toThrow(/:1:/)
+    const unclosed = scratchFile('.env', 'GOOD=1\nBAD="unterminated\n')
+    expect(() => parseEnvFile(unclosed)).toThrow(/:2:.*unterminated double-quoted/)
+    const trailing = scratchFile('.env', 'BAD="value" extra\n')
+    expect(() => parseEnvFile(trailing)).toThrow(/:1:.*unexpected characters/)
+  })
+
+  it('returns empty for comments/blank lines and a missing file', () => {
+    expect(parseEnvFile(scratchFile('.env', '# comment\n\n  # another\n'))).toEqual({})
     expect(parseEnvFile(join(tmpdir(), 'definitely-absent.env'))).toEqual({})
   })
 })

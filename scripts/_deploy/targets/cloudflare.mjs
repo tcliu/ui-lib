@@ -266,7 +266,20 @@ async function verifyCloudflareSecrets(d1Mode) {
 // Cross-cutting capabilities are appended by the plugin pipeline.
 function cloudflareSteps(ctx) {
   const { applySchema, backend = 'neon', state } = ctx
+  const deps = ctx.deps ?? {}
   const d1Mode = backend === 'd1'
+  const ensureConfig = deps.ensureGeneratedConfig ?? ensureGeneratedConfig
+  const ensureAccess = deps.ensureCloudflareAccess ?? ensureCloudflareAccess
+  const projectName = deps.cloudflareProjectName ?? cloudflareProjectName
+  const resolveHost = deps.resolveDeployHost ?? resolveDeployHost
+  const assertIsolation = deps.assertCloudflareIsolation ?? assertCloudflareIsolation
+  const resolveD1Name = deps.resolveD1DatabaseName ?? (() => resolveD1DatabaseName(cloudflareEnv()))
+  const ensureD1 = deps.ensureD1Database ?? ensureD1Database
+  const runScriptFn = deps.runScript ?? runScript
+  const runBuild = deps.runCloudflareBuild ?? runCloudflareBuild
+  const runDeploy = deps.runCloudflareDeploy ?? runCloudflareDeploy
+  const getPushSecrets = deps.pushSecrets ?? pushSecrets
+  const verifySecrets = deps.verifyCloudflareSecrets ?? verifyCloudflareSecrets
   // The auth step resolves the live URL from the Worker (below); no
   // APP_BASE_URL exists on this target.
   return [
@@ -276,10 +289,10 @@ function cloudflareSteps(ctx) {
       run: async () => {
         // Generate first: the deploy needs the config at its standard root
         // path; this also makes --no-sync-env work on a fresh checkout.
-        ensureGeneratedConfig({ d1Mode })
-        await ensureCloudflareAccess()
-        const project = cloudflareProjectName()
-        const host = await resolveDeployHost(project)
+        ensureConfig({ d1Mode })
+        await ensureAccess()
+        const project = projectName()
+        const host = await resolveHost(project)
         if (host) {
           state.productionHost = host
           state.appUrl = `https://${host}`
@@ -295,7 +308,7 @@ function cloudflareSteps(ctx) {
         // Runs regardless of --sync-env: a surviving forbidden secret would
         // silently re-couple the target (Neon URL over D1 in D1 mode, Vercel
         // credentials anywhere).
-        await assertCloudflareIsolation(cloudflareForbiddenKeys(d1Mode))
+        await assertIsolation(cloudflareForbiddenKeys(d1Mode))
       },
     },
     {
@@ -306,8 +319,8 @@ function cloudflareSteps(ctx) {
           logEvent({ action: 'cloudflare_neon_backend' })
           return
         }
-        const databaseName = resolveD1DatabaseName(cloudflareEnv())
-        const { status, databaseId } = await ensureD1Database(databaseName)
+        const databaseName = resolveD1Name()
+        const { status, databaseId } = await ensureD1(databaseName)
         state.d1 = { binding: D1_BINDING_NAME, databaseName, databaseId }
         logEvent({
           action: status === 'created' ? 'd1_database_created' : 'd1_database_ready',
@@ -315,7 +328,7 @@ function cloudflareSteps(ctx) {
         })
         // Regenerate the config with the binding: the env sync writes it without
         // one, and the Cloudflare build and `cf deploy` read it from the root.
-        ensureGeneratedConfig({ d1: state.d1, d1Mode: true })
+        ensureConfig({ d1: state.d1, d1Mode: true })
       },
     },
     {
@@ -327,7 +340,13 @@ function cloudflareSteps(ctx) {
             logEvent({ action: 'd1_schema_skip' })
             return
           }
-          runScript('apply-d1-schema.mjs', { ...process.env, CLOUDFLARE_D1_DATABASE: state.d1.databaseName })
+          const databaseName = state.d1?.databaseName
+          if (!databaseName) {
+            throw new Error(
+              'Cannot apply the D1 schema: the D1 provisioning step did not produce a database binding. Re-run the deploy.',
+            )
+          }
+          runScriptFn('apply-d1-schema.mjs', { ...process.env, CLOUDFLARE_D1_DATABASE: databaseName })
           return
         }
         if (applySchema === 'done') {
@@ -339,31 +358,31 @@ function cloudflareSteps(ctx) {
           return
         }
         logEvent({ action: 'neon_schema_apply' })
-        runScript('apply-schema.mjs', { ...process.env, PROFILE: 'prod' })
+        runScriptFn('apply-schema.mjs', { ...process.env, PROFILE: 'prod' })
       },
     },
     {
       name: 'build',
       phase: 'build',
       run: () => {
-        runCloudflareBuild()
+        runBuild()
       },
     },
     {
       name: 'deploy',
       phase: 'deploy',
       run: async () => {
-        state.deploymentUrl = runCloudflareDeploy(pushSecrets(d1Mode))
+        state.deploymentUrl = runDeploy(getPushSecrets(d1Mode))
         // The Workers.dev hostname is stable; re-resolve it from the account
         // instead of trusting the auth step's cached value, and fall back to
         // the deploy output for a first deploy on an account without one.
-        const host = (await resolveDeployHost(cloudflareProjectName())) || hostOf(state.deploymentUrl)
+        const host = (await resolveHost(projectName())) || hostOf(state.deploymentUrl)
         if (host) {
           state.productionHost = host
           state.appUrl = `https://${host}`
           logEvent({ action: 'cloudflare_production_domain', details: { domain: host } })
         }
-        await verifyCloudflareSecrets(d1Mode)
+        await verifySecrets(d1Mode)
       },
     },
   ]
@@ -383,23 +402,28 @@ export const cloudflareTarget = {
   // Env-sync capability (scheduled by the `env-sync` plugin): push the overlay
   // to the Worker. The deploy step re-resolves the production host afterwards.
   envSync(ctx) {
+    const runScriptFn = ctx.deps?.runScript ?? runScript
     if (ctx.syncEnv !== 'yes') {
       logEvent({ action: 'cloudflare_env_sync_skip' })
       return
     }
     logEvent({ action: 'cloudflare_env_sync' })
-    runScript('sync-cloudflare-env.mjs')
+    runScriptFn('sync-cloudflare-env.mjs')
   },
   steps: cloudflareSteps,
 }
 
-export async function runCloudflareFlow({ syncEnv, applySchema, backend = 'neon', heartbeat, plugins = [] } = {}) {
+export async function runCloudflareFlow(
+  { syncEnv, applySchema, backend = 'neon', heartbeat, plugins = [] } = {},
+  deps = {},
+) {
   const startedAt = Date.now()
   const state = { appUrl: '', deploymentUrl: '', productionHost: '', d1: null }
-  const ctx = { target: cloudflareTarget, syncEnv, applySchema, backend, heartbeat, state }
+  const ctx = { target: cloudflareTarget, syncEnv, applySchema, backend, heartbeat, state, deps }
   const steps = assembleSteps(cloudflareTarget.slots, [...cloudflareTarget.steps(ctx), ...pluginSteps(plugins, ctx)])
+  const runStepsFn = deps.runSteps ?? runSteps
 
-  await runSteps('cloudflare', steps)
+  await runStepsFn('cloudflare', steps)
 
   const elapsed = Math.floor((Date.now() - startedAt) / 1000)
   console.log(

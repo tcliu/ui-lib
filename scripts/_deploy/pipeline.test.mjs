@@ -1,12 +1,11 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { assembleSteps, pluginSteps } from './core.mjs'
 import { heartbeatPlugin } from './plugins/heartbeat.mjs'
 import { resolvePlugins } from './registry.mjs'
 import { cloudflareTarget } from './targets/cloudflare.mjs'
-import { vercelTarget } from './targets/vercel.mjs'
-import { syncProjectDomains } from '../_vercel-domains.mjs'
+import { runVercelDomains, vercelTarget } from './targets/vercel.mjs'
 
 // The assembled sequence is the contract: it must match the historical
 // hard-coded step order so the plugin pipeline stays behavior-preserving.
@@ -90,12 +89,28 @@ describe('vercel pipeline', () => {
 })
 
 describe('vercel domain step', () => {
-  it('hands the async reconciler to runSteps so its promise is not dropped', () => {
-    const domains = vercelTarget.steps(vercelCtx()).find(step => step.name === 'domains')
-    // A wrapper that calls syncProjectDomains() without returning it resolves
-    // instantly and orphans the reconciliation: the deploy then finishes and
-    // the stray promise later rejects as an unhandled rejection.
-    expect(domains.run).toBe(syncProjectDomains)
+  it('skips with a warning when APP_BASE_URL is unset', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const sync = vi.fn()
+    try {
+      expect(runVercelDomains({ configuredBaseUrl: () => '', syncDomains: sync })).toBeUndefined()
+      expect(sync).not.toHaveBeenCalled()
+      expect(warn.mock.calls.map(call => String(call[0])).join('\n')).toContain('APP_BASE_URL')
+      expect(log.mock.calls.map(call => String(call[0])).join('\n')).toMatch(/action=vercel_domain_skip/)
+    } finally {
+      warn.mockRestore()
+      log.mockRestore()
+    }
+  })
+
+  it('hands the async reconciler to runSteps so its promise is not dropped', async () => {
+    const sync = vi.fn(async () => undefined)
+    const domains = vercelTarget
+      .steps(vercelCtx({ deps: { configuredBaseUrl: () => 'https://app.example', syncProjectDomains: sync } }))
+      .find(step => step.name === 'domains')
+    await expect(Promise.resolve(domains.run())).resolves.toBeUndefined()
+    expect(sync).toHaveBeenCalledTimes(1)
   })
 })
 

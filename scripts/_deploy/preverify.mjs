@@ -11,10 +11,12 @@
 // locally before `cf deploy`, so a build failure already stops the flow before
 // any upload.
 import { existsSync, readFileSync } from 'node:fs'
+import { isIP } from 'node:net'
 import { basename, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 import { errorMessage, logEvent } from '../log-event.mjs'
+import { formatCommand } from '../_run.mjs'
 import { createDbPool, getDatabaseURL } from '../db-config.mjs'
 import { loadTargetEnv, loadTargetFileEnv, loadTargetOperatorEnv } from '../lib/target-env.mjs'
 import { findD1DatabaseId, listD1Databases, queryD1Database, resolveD1DatabaseName } from '../lib/cloudflare.mjs'
@@ -25,9 +27,75 @@ import { resolveDeployBackend } from './backend.mjs'
 const LOCKFILES = ['npm-shrinkwrap.json', 'package-lock.json']
 const DB_PROBE_TIMEOUT_MS = 15_000
 
-// A resolved URL no remote builder can reach: loopback, an RFC 1918 address, a
-// `.localhost` alias, or the IPv6 loopback. `file:` tarballs stay out of scope
-// because the repo itself carries them.
+function ipv4ToNumber(ip) {
+  const parts = String(ip).split('.')
+  if (parts.length !== 4) return null
+  let value = 0
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null
+    const octet = Number(part)
+    if (octet > 255) return null
+    value = ((value << 8) | octet) >>> 0
+  }
+  return value
+}
+
+function isLocalIpv4Number(value) {
+  if (value === null) return false
+  const first = value >>> 24
+  const second = (value >>> 16) & 0xff
+  return (
+    first === 0 ||
+    first === 10 ||
+    first === 127 ||
+    (first === 169 && second === 254) ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168)
+  )
+}
+
+function parseIpv6(raw) {
+  let text = String(raw).toLowerCase()
+  const zone = text.indexOf('%')
+  if (zone !== -1) text = text.slice(0, zone)
+  const halves = text.split('::')
+  if (halves.length > 2) return null
+  const parseGroups = part =>
+    part === ''
+      ? []
+      : part.split(':').map(group => (/^[0-9a-f]{1,4}$/.test(group) ? parseInt(group, 16) : NaN))
+  const left = parseGroups(halves[0])
+  const right = halves.length === 2 ? parseGroups(halves[1]) : []
+  if (left.some(Number.isNaN) || right.some(Number.isNaN)) return null
+  if (halves.length === 2) {
+    const missing = 8 - (left.length + right.length)
+    if (missing < 1) return null
+    return [...left, ...Array(missing).fill(0), ...right]
+  }
+  return left.length === 8 ? left : null
+}
+
+function isLocalIpv6(groups) {
+  if (!groups) return false
+  const allZero = groups.every(group => group === 0)
+  if (allZero) return true
+  if (groups.slice(0, 7).every(group => group === 0) && groups[7] === 1) return true
+  // Unique local addresses fc00::/7 and link-local fe80::/10.
+  if ((groups[0] & 0xfe00) === 0xfc00) return true
+  if ((groups[0] & 0xffc0) === 0xfe80) return true
+  // IPv4-mapped (::ffff:0:0/96) and deprecated IPv4-compatible (::/96).
+  const prefixZero = groups.slice(0, 5).every(group => group === 0)
+  if (prefixZero && (groups[5] === 0xffff || groups[5] === 0)) {
+    const embedded = ((groups[6] << 16) | groups[7]) >>> 0
+    if (isLocalIpv4Number(embedded)) return true
+  }
+  return false
+}
+
+// A resolved URL no remote builder can reach: loopback, RFC 1918, link-local,
+// IPv6 loopback/ULA/IPv4-mapped private addresses, or an internal-only DNS
+// suffix (`.localhost`, `.local`, `.internal`). `file:` tarballs stay out of
+// scope because the repo itself carries them.
 export function isLocalRegistryUrl(resolved) {
   let url
   try {
@@ -36,14 +104,17 @@ export function isLocalRegistryUrl(resolved) {
     return false
   }
   if (url.protocol === 'file:') return false
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  const host = url.hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '')
   if (!host) return false
   if (host === 'localhost' || host.endsWith('.localhost')) return true
-  if (host === '::1' || host === '0.0.0.0') return true
-  if (/^127\./.test(host)) return true
-  if (/^10\./.test(host)) return true
-  if (/^192\.168\./.test(host)) return true
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true
+  if (host === 'local' || host.endsWith('.local')) return true
+  if (host === 'internal' || host.endsWith('.internal')) return true
+  const family = isIP(host)
+  if (family === 4) return isLocalIpv4Number(ipv4ToNumber(host))
+  if (family === 6) return isLocalIpv6(parseIpv6(host))
   return false
 }
 
@@ -75,20 +146,81 @@ export function collectLockEntries(lock) {
   return entries
 }
 
-// Every `.npmrc` registry line (`registry=` or `@scope:registry=`) so a local
-// scoped registry cannot hide behind a public default registry.
-export function configuredRegistries(root = ROOT_DIR) {
-  const registries = []
-  try {
-    const text = readFileSync(join(root, '.npmrc'), 'utf8')
-    for (const line of text.split(/\r?\n/)) {
-      const match = /^\s*(?:@[^:=\s]+:)?registry\s*=\s*(.+?)\s*$/.exec(line)
-      if (match) registries.push(match[1])
+function parseNpmrcValue(rawValue, filePath, lineNumber) {
+  const trimmed = rawValue.trim()
+  if (!trimmed) return ''
+  const quote = trimmed[0]
+  if (quote === '"' || quote === "'") {
+    let value = ''
+    for (let i = 1; i < trimmed.length; i++) {
+      const char = trimmed[i]
+      if (quote === '"' && char === '\\' && i + 1 < trimmed.length) {
+        value += trimmed[i + 1]
+        i += 1
+        continue
+      }
+      if (char === quote) {
+        const trailing = trimmed.slice(i + 1).trim()
+        if (trailing && !trailing.startsWith('#') && !trailing.startsWith(';')) {
+          throw new Error(`Invalid .npmrc at ${filePath}:${lineNumber}: unexpected characters after quoted value`)
+        }
+        return value
+      }
+      value += char
     }
-  } catch {
-    // No .npmrc: the lockfile is the only source.
+    throw new Error(`Invalid .npmrc at ${filePath}:${lineNumber}: unterminated quoted value`)
+  }
+  let end = trimmed.length
+  for (let i = 0; i < trimmed.length; i++) {
+    if ((trimmed[i] === '#' || trimmed[i] === ';') && (i === 0 || /\s/.test(trimmed[i - 1]))) {
+      end = i
+      break
+    }
+  }
+  return trimmed.slice(0, end).trim()
+}
+
+function parseNpmrcRegistries(text, filePath) {
+  const registries = []
+  const lines = text.split(/\r?\n/)
+  for (let index = 0; index < lines.length; index++) {
+    const lineNumber = index + 1
+    const raw = lines[index].trim()
+    if (!raw || raw.startsWith('#') || raw.startsWith(';') || /^\[.*\]$/.test(raw)) continue
+    const separator = raw.indexOf('=')
+    if (separator === -1) {
+      throw new Error(`Invalid .npmrc at ${filePath}:${lineNumber}: expected key=value`)
+    }
+    const key = raw.slice(0, separator).trim()
+    if (!key || /\s/.test(key)) {
+      throw new Error(`Invalid .npmrc at ${filePath}:${lineNumber}: invalid key ${JSON.stringify(key)}`)
+    }
+    const value = parseNpmrcValue(raw.slice(separator + 1), filePath, lineNumber)
+    if (/^(?:@[^:=\s]+:)?registry$/i.test(key)) {
+      registries.push(value)
+    }
   }
   return registries
+}
+
+// Every `.npmrc` registry line (`registry=` or `@scope:registry=`) so a local
+// scoped registry cannot hide behind a public default registry. Inline
+// comments and quoted values are honored, and a malformed `.npmrc` fails fast
+// with `file:line` rather than silently dropping the registry line.
+export function configuredRegistries(root = ROOT_DIR) {
+  const filePath = join(root, '.npmrc')
+  if (!existsSync(filePath)) return []
+  let text
+  try {
+    text = readFileSync(filePath, 'utf8')
+  } catch (error) {
+    logEvent({
+      action: 'preverify_npmrc_read_error',
+      details: { path: filePath, error: errorMessage(error), level: 'ERROR' },
+    })
+    throw new Error(`Failed to read ${filePath}: ${errorMessage(error)}`)
+  }
+  return parseNpmrcRegistries(text, filePath)
 }
 
 // Strip credentials and query/hash tokens before a URL enters a log or error.
@@ -108,7 +240,8 @@ export function redactRegistryUrl(value) {
 }
 
 // Static lockfile findings; empty means every dependency resolves from a
-// reachable public registry. Never logs or throws so tests can inspect it.
+// reachable public registry. Malformed `.npmrc` syntax fails the gate before
+// any deploy action; lockfile issues are returned for the caller to report.
 export function lockfileIssues(root = ROOT_DIR) {
   const issues = []
   const file = LOCKFILES.map(name => join(root, name)).find(existsSync)
@@ -166,6 +299,7 @@ export function runLockfileCheck(root = ROOT_DIR) {
 // a failed deployment and an error email.
 export function runBuildCheck({ root = ROOT_DIR, env = {}, spawn = spawnSync } = {}) {
   console.log('-> Preverify: local production build...')
+  console.log(formatCommand('npm', ['run', 'build']))
   const result = spawn('npm', ['run', 'build'], { cwd: root, stdio: 'inherit', env: { ...process.env, ...env } })
   if ((result?.status ?? 1) !== 0) {
     throw new Error(
@@ -212,7 +346,14 @@ export async function probeNeonDatabase(
   // The driver emits background `error` events while tearing down a failed
   // connection; without a listener Node turns that into an uncaught exception
   // after the real query error was already handled.
-  if (typeof pool?.on === 'function') pool.on('error', () => {})
+  if (typeof pool?.on === 'function') {
+    pool.on('error', error => {
+      logEvent({
+        action: 'db_probe_pool_error',
+        details: { error: errorMessage(toProbeError(error)), level: 'WARN' },
+      })
+    })
+  }
   let failure = null
   try {
     await withTimeout(pool.query('select 1'), timeoutMs)

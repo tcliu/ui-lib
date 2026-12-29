@@ -1,7 +1,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { hasNeonSchema, neonSchemaPath, getVerifyTables, quoteIdentifier, toSqliteSql } from './db-config.mjs'
 
@@ -50,6 +50,32 @@ describe('getVerifyTables', () => {
 
   it('verifies nothing when the app has no schema file', () => {
     expect(getVerifyTables({}, mkdtempSync(join(tmpdir(), 'verify-empty-')))).toEqual([])
+  })
+
+  it('ignores commented/string/identifier text and resolves quoted schema-qualified tables', () => {
+    const dir = schemaDir(
+      [
+        '-- create table commented_out (id int);',
+        '/* create table block_fake (id int); */',
+        "comment on table users is 'create table string_fake (id int)';",
+        'alter table users add column "create table quoted_fake" text;',
+        'create table "project-catalog".projects (id text primary key);',
+        'create table if not exists users (id int);',
+      ].join('\n'),
+    )
+    expect(getVerifyTables({}, dir)).toEqual(['projects', 'users'])
+  })
+
+  it('logs a read failure other than a missing schema file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'verify-unreadable-'))
+    mkdirSync(join(dir, 'sql', 'schema.sql'), { recursive: true })
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      expect(getVerifyTables({}, dir)).toEqual([])
+      expect(log.mock.calls.map(call => String(call[0])).join('\n')).toMatch(/schema_tables_read_error/)
+    } finally {
+      log.mockRestore()
+    }
   })
 })
 

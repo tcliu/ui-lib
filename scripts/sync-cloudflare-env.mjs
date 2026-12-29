@@ -66,6 +66,27 @@ const GENERATED_FILE = join(ROOT_DIR, GENERATED_CLOUDFLARE_CONFIG)
 
 const startedAt = Date.now()
 
+// Removal confirmations are only real when the mutation ran; dry-run reports
+// what would be removed under `*_planned` event names instead.
+export function secretRemovalEvents({ dryRun = false, forbidden = [], unmanaged = [], prune = false } = {}) {
+  const events = []
+  for (const key of forbidden) {
+    events.push({
+      action: dryRun ? 'cloudflare_env_forbidden_remove_planned' : 'cloudflare_env_forbidden_removed',
+      details: { key },
+    })
+  }
+  if (prune) {
+    for (const key of unmanaged) {
+      events.push({
+        action: dryRun ? 'cloudflare_env_prune_planned' : 'cloudflare_env_pruned',
+        details: { key },
+      })
+    }
+  }
+  return events
+}
+
 async function main() {
   const { dryRun, prune, secrets: secretsMode } = parseFlags(process.argv.slice(2))
   const missing = missingTargetSources('cloudflare', ROOT_DIR)
@@ -212,13 +233,8 @@ async function main() {
     }
   }
   if (toDelete.length > 0) {
-    for (const key of forbidden) {
-      logEvent({ action: 'cloudflare_env_forbidden_removed', details: { key, dry_run: dryRun } })
-    }
-    for (const key of unmanaged) {
-      if (prune) {
-        logEvent({ action: 'cloudflare_env_pruned', details: { key, dry_run: dryRun } })
-      }
+    for (const event of secretRemovalEvents({ dryRun, forbidden, unmanaged, prune })) {
+      logEvent(event)
     }
   }
 

@@ -16,6 +16,7 @@ import {
 import path from 'node:path'
 
 import { parseEnvFile } from './env-file.mjs'
+import { errorMessage, logEvent } from './log-event.mjs'
 import { writeEnvLine } from './lib/dotenv-write.mjs'
 
 // Worktree location: `<project>/.worktrees` unless the project overrides it
@@ -25,17 +26,46 @@ import { writeEnvLine } from './lib/dotenv-write.mjs'
 export const DEFAULT_WORKTREES_DIR = '.worktrees'
 export const WORKTREES_DIR_KEY = 'WORKTREES_DIR'
 
-// Absolute path of the configured worktree directory: a relative value is
-// resolved against the project root, an absolute one is used as given.
+// Absolute path of the configured worktree directory, always contained inside
+// the project root: an absolute value is accepted only when it resolves within
+// the root, and `..` traversal is rejected before use.
 export function getWorktreesRoot(root = process.cwd(), worktreesDir = DEFAULT_WORKTREES_DIR) {
-  if (!worktreesDir) return path.join(root, DEFAULT_WORKTREES_DIR)
-  return path.isAbsolute(worktreesDir) ? worktreesDir : path.join(root, worktreesDir)
+  const projectRoot = path.resolve(root)
+  const configured = String(worktreesDir || DEFAULT_WORKTREES_DIR)
+  if (configured.split(/[\\/]/).includes('..')) {
+    throw new Error(`WORKTREES_DIR must not contain ".." segments: ${JSON.stringify(configured)}`)
+  }
+  const resolved = path.resolve(projectRoot, configured)
+  const relative = path.relative(projectRoot, resolved)
+  if (!relative || relative === '.' || relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new Error(
+      `WORKTREES_DIR must stay inside the project root (${projectRoot}); got ${JSON.stringify(configured)}.`,
+    )
+  }
+  return resolved
+}
+
+function reportProbeWarning(probe, error) {
+  logEvent({ action: 'worktree_probe_warn', details: { probe, error: errorMessage(error), level: 'WARN' } })
+}
+
+function isExitedProcError(error) {
+  return error?.code === 'ENOENT' || error?.code === 'ESRCH'
+}
+
+function readEnvKey(file, key) {
+  try {
+    return parseEnvFile(file)[key]
+  } catch (error) {
+    reportProbeWarning(`read ${file}`, error)
+    return undefined
+  }
 }
 
 // The project's configured worktree directory (relative value as authored, so
 // the prompt can show it back), falling back to the default.
 export function resolveWorktreesDir(root = process.cwd()) {
-  const value = parseEnvFile(path.join(root, '.env.local'))[WORKTREES_DIR_KEY]
+  const value = readEnvKey(path.join(root, '.env.local'), WORKTREES_DIR_KEY)
   return value && value.trim() ? value.trim() : DEFAULT_WORKTREES_DIR
 }
 
@@ -59,7 +89,9 @@ export function isPathIgnored(root, target) {
     execFileSync('git', ['check-ignore', '-q', '--', relative], { cwd: root, stdio: 'pipe' })
     return true
   } catch (error) {
-    return error?.status === 1 ? false : null
+    if (error?.status === 1) return false
+    reportProbeWarning('git check-ignore', error)
+    return null
   }
 }
 
@@ -120,7 +152,8 @@ export function listNestedGitDirs(root = process.cwd(), worktreesDir = DEFAULT_W
     let entries
     try {
       entries = readdirSync(dir)
-    } catch {
+    } catch (error) {
+      if (!isExpectedProcError(error)) reportProbeWarning('scan readdir', error)
       return
     }
     for (const entry of entries) {
@@ -135,7 +168,8 @@ export function listNestedGitDirs(root = process.cwd(), worktreesDir = DEFAULT_W
       let stat
       try {
         stat = statSync(full)
-      } catch {
+      } catch (error) {
+        if (!isExpectedProcError(error)) reportProbeWarning('scan stat', error)
         continue
       }
       if (!stat.isDirectory()) continue
@@ -216,7 +250,8 @@ export function readBranchFromGitDir(worktreePath, { timeout } = {}) {
       stdio: 'pipe',
       ...(timeout === undefined ? {} : { timeout }),
     }).trim()
-  } catch {
+  } catch (error) {
+    reportProbeWarning('git rev-parse branch', error)
     return null
   }
 }
@@ -254,7 +289,8 @@ export function getAheadBehind(root, base, branch, registered = true) {
     const [behind, ahead] = out.split(/\s+/).map(Number)
     if (Number.isNaN(behind) || Number.isNaN(ahead)) return null
     return { ahead, behind }
-  } catch {
+  } catch (error) {
+    reportProbeWarning('git rev-list', error)
     return null
   }
 }
@@ -270,7 +306,8 @@ export function getLastCommitTime(worktreePath) {
     }).trim()
     const t = Number(out)
     return Number.isNaN(t) ? null : t
-  } catch {
+  } catch (error) {
+    reportProbeWarning('git log', error)
     return null
   }
 }
@@ -288,7 +325,8 @@ export function getWorktreeHead(worktreePath) {
       return out
     }
     return null
-  } catch {
+  } catch (error) {
+    reportProbeWarning('git rev-parse HEAD', error)
     return null
   }
 }
@@ -322,6 +360,7 @@ export function isMergedToBase(options) {
     if (error && error.status === 1) {
       return false
     }
+    reportProbeWarning('git merge-base', error)
     return null
   }
 }
@@ -384,7 +423,8 @@ export function listDirtyFiles(worktreePath) {
       if (record[0] === 'R' || record[0] === 'C') i++ // rename/copy source record
     }
     return files
-  } catch {
+  } catch (error) {
+    reportProbeWarning('git status', error)
     return null
   }
 }
@@ -407,10 +447,12 @@ export const FILE_DIFF_MAX_LINES = 2000
 export function getFileDiff({ worktreePath, file, maxLines = FILE_DIFF_MAX_LINES }) {
   // `--no-index` compares filesystem paths, so it must not be given the `--`
   // separator: git would treat `/dev/null` as relative to the entry's own
-  // directory and fail to read anything.
+  // directory and fail to read anything. Prefix the worktree-relative path
+  // with `./` so a leading-dash filename is never parsed as a git option.
+  const target = file.path.startsWith('./') ? file.path : `./${file.path}`
   const args =
     file.code === '??'
-      ? ['diff', '--no-index', '--binary', '/dev/null', file.path]
+      ? ['diff', '--no-index', '--binary', '/dev/null', target]
       : ['diff', 'HEAD', '--', file.path]
   let out
   try {
@@ -421,7 +463,10 @@ export function getFileDiff({ worktreePath, file, maxLines = FILE_DIFF_MAX_LINES
       maxBuffer: 32 * 1024 * 1024,
     })
   } catch (error) {
-    if (typeof error?.stdout !== 'string') return null
+    if (typeof error?.stdout !== 'string') {
+      reportProbeWarning('git diff file', error)
+      return null
+    }
     out = error.stdout // --no-index exit 1: files differ, patch is still here
   }
   const lines = out.split('\n')
@@ -456,7 +501,8 @@ export function listBranchFiles({ root, base, branch, direction, registered = tr
       stdio: 'pipe',
       maxBuffer: 16 * 1024 * 1024,
     })
-  } catch {
+  } catch (error) {
+    reportProbeWarning('git diff --name-status', error)
     return null
   }
   return parseNameStatusZ(out)
@@ -530,6 +576,7 @@ export function getBranchFileDiff({ root, base, branch, direction, file, registe
     })
   } catch (error) {
     if (typeof error?.stdout !== 'string' || !error.stdout.trim()) {
+      reportProbeWarning('git diff branch file', error)
       return null
     }
     out = error.stdout
@@ -557,7 +604,8 @@ export function findProcessesInPath(worktreePath) {
   let entries
   try {
     entries = readdirSync('/proc')
-  } catch {
+  } catch (error) {
+    reportProbeWarning('/proc scan', error)
     return null
   }
   const found = []
@@ -568,7 +616,8 @@ export function findProcessesInPath(worktreePath) {
     let cwd
     try {
       cwd = readlinkSync(`/proc/${pid}/cwd`)
-    } catch {
+    } catch (error) {
+      if (!isExpectedProcError(error)) reportProbeWarning(`read /proc/${pid}/cwd`, error)
       continue // exited, or another user's process
     }
     if (cwd === root || cwd.startsWith(root + path.sep)) {
@@ -587,7 +636,8 @@ function readProcessCmd(pid) {
     // TUI status line, so embedded escapes would act as terminal injection.
     const cmd = parts.join(' ').replace(/[\0-\x1F\x7F]/g, '')
     return cmd.length > 80 ? `${cmd.slice(0, 80)}\u2026` : cmd
-  } catch {
+  } catch (error) {
+    if (!isExpectedProcError(error)) reportProbeWarning(`read /proc/${pid}/cmdline`, error)
     return null
   }
 }
@@ -621,7 +671,8 @@ function readParentPid(pid) {
       .split(/\s+/)
     const ppid = Number(fields[1])
     return Number.isFinite(ppid) ? ppid : null
-  } catch {
+  } catch (error) {
+    if (!isExpectedProcError(error)) reportProbeWarning(`read /proc/${pid}/stat`, error)
     return null
   }
 }
@@ -632,6 +683,9 @@ function processAlive(pid) {
     return true
   } catch (error) {
     // ESRCH: exited. EPERM: alive but owned by another user — still guarding.
+    if (error?.code !== 'ESRCH' && error?.code !== 'EPERM') {
+      reportProbeWarning(`probe /proc/${pid}`, error)
+    }
     return error?.code !== 'ESRCH'
   }
 }
@@ -661,6 +715,32 @@ export async function terminateProcessesInPath(worktreePath, { graceMs = TERMINA
   const killed = []
   const skipped = []
   const candidates = []
+  const recheckIdentity = proc => {
+    let cwd
+    try {
+      cwd = readlinkSync(`/proc/${proc.pid}/cwd`)
+    } catch (error) {
+      if (isExitedProcError(error)) return 'exited'
+      reportProbeWarning(`recheck /proc/${proc.pid}/cwd`, error)
+      return 'unverifiable'
+    }
+    if (cwd !== root && !cwd.startsWith(root + path.sep)) {
+      return 'left'
+    }
+    if (readProcessCmd(proc.pid) !== proc.cmd) {
+      return 'changed'
+    }
+    return 'same'
+  }
+  const skipForIdentity = (proc, state) => {
+    if (state === 'left') {
+      skipped.push({ ...proc, reason: 'left the worktree during terminate' })
+    } else if (state === 'changed') {
+      skipped.push({ ...proc, reason: 'process changed during terminate' })
+    } else if (state === 'unverifiable') {
+      skipped.push({ ...proc, reason: 'process identity unverifiable during terminate' })
+    }
+  }
   for (const proc of found) {
     if (forbidden.has(proc.pid)) {
       skipped.push({ ...proc, reason: 'own process chain — stop it manually' })
@@ -670,18 +750,10 @@ export async function terminateProcessesInPath(worktreePath, { graceMs = TERMINA
     // the process may have left the worktree (in which case it no longer
     // guards anything, but a changed command means the PID is not what was
     // listed, so it is never signaled).
-    let cwd = null
-    try {
-      cwd = readlinkSync(`/proc/${proc.pid}/cwd`)
-    } catch {
-      continue // exited between scan and kill: already resolved
-    }
-    if (cwd !== root && !cwd.startsWith(root + path.sep)) {
-      skipped.push({ ...proc, reason: 'left the worktree during terminate' })
-      continue
-    }
-    if (readProcessCmd(proc.pid) !== proc.cmd) {
-      skipped.push({ ...proc, reason: 'process changed during terminate' })
+    const state = recheckIdentity(proc)
+    if (state === 'exited') continue // exited between scan and kill: already resolved
+    if (state !== 'same') {
+      skipForIdentity(proc, state)
       continue
     }
     candidates.push(proc)
@@ -705,18 +777,34 @@ export async function terminateProcessesInPath(worktreePath, { graceMs = TERMINA
       killed.push(proc)
     }
   }
+  const killTargets = []
   for (const proc of survivors) {
+    // Re-verify again immediately before SIGKILL: the grace window gives the
+    // PID time to be recycled, and a replacement process must never be killed.
+    const state = recheckIdentity(proc)
+    if (state === 'exited') {
+      killed.push(proc)
+      continue
+    }
+    if (state !== 'same') {
+      skipForIdentity(proc, state)
+      continue
+    }
+    killTargets.push(proc)
     try {
       process.kill(proc.pid, 'SIGKILL')
-    } catch {
+    } catch (error) {
       // ESRCH (exited) and EPERM (denied) both resolve below: the alive
       // check decides, and a denied survivor lands in `skipped`.
+      if (error?.code !== 'ESRCH' && error?.code !== 'EPERM') {
+        reportProbeWarning(`SIGKILL /proc/${proc.pid}`, error)
+      }
     }
   }
-  if (survivors.length > 0) {
+  if (killTargets.length > 0) {
     await sleep(graceMs)
   }
-  for (const proc of survivors) {
+  for (const proc of killTargets) {
     if (processAlive(proc.pid)) {
       skipped.push({ ...proc, reason: 'still running after SIGKILL' })
     } else {
@@ -739,14 +827,24 @@ export function registerWorktree(root, worktreePath, branch) {
 export const REMOVE_TIMEOUT_MS = 120_000
 
 export function removeWorktree(root, worktree, options = {}) {
-  const { timeoutMs = REMOVE_TIMEOUT_MS } = options
-  const mainRoot = getMainRoot(root)
-  if (path.resolve(worktree.path) === mainRoot) {
+  const { timeoutMs = REMOVE_TIMEOUT_MS, runGit = execFileSync } = options
+  const mainRoot = path.resolve(getMainRoot(root))
+  const targetPath = path.resolve(worktree.path)
+  if (targetPath === mainRoot) {
+    return false
+  }
+  // Only ever delete a checkout that lives under the configured worktrees
+  // root; a forged or stale path outside it (main checkout, sibling repo, or
+  // traversal) must never be removed.
+  const worktreesRoot = getWorktreesRoot(root, options.worktreesDir ?? resolveWorktreesDir(root))
+  const relative = path.relative(worktreesRoot, targetPath)
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+    reportProbeWarning('remove worktree containment', new Error(`refusing path outside ${worktreesRoot}: ${targetPath}`))
     return false
   }
 
   try {
-    execFileSync('git', ['worktree', 'remove', '--force', worktree.path], {
+    runGit('git', ['worktree', 'remove', '--force', targetPath], {
       cwd: root,
       encoding: 'utf-8',
       stdio: 'pipe',
@@ -759,12 +857,20 @@ export function removeWorktree(root, worktree, options = {}) {
     // leaves the checkout in place: force-removing it would discard uncommitted
     // work and orphan the worktree registration.
     if (!isTimeoutError(error)) {
+      reportProbeWarning('git worktree remove', error)
       return false
     }
     try {
-      rmSync(worktree.path, { recursive: true, force: true })
+      rmSync(targetPath, { recursive: true, force: true })
+      // Drop the stale registration the interrupted remove left behind.
+      runGit('git', ['worktree', 'prune'], {
+        cwd: root,
+        encoding: 'utf-8',
+        stdio: 'pipe',
+      })
       return true
-    } catch {
+    } catch (fallbackError) {
+      reportProbeWarning('remove worktree fallback', fallbackError)
       return false
     }
   }
@@ -784,7 +890,8 @@ export function deleteBranch(root, branch) {
       stdio: 'pipe',
     })
     return true
-  } catch {
+  } catch (error) {
+    reportProbeWarning('git branch -D', error)
     return false
   }
 }
@@ -938,5 +1045,5 @@ export function copyUncommittedChanges(sourceRoot, targetRoot) {
 }
 
 export function readDevTag(worktreeRoot) {
-  return parseEnvFile(path.join(worktreeRoot, '.env.local')).DEV_TAG ?? null
+  return readEnvKey(path.join(worktreeRoot, '.env.local'), 'DEV_TAG') ?? null
 }

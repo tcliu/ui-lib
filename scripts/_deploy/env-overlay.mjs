@@ -11,17 +11,29 @@ export function persistEnvValue(file, label, key, value) {
   let current = ''
   try {
     current = String(parseEnvFile(file)[key] || '').trim()
-  } catch {
+  } catch (error) {
+    logEvent({
+      action: 'env_overlay_parse_warn',
+      details: { file, key, label, error: error?.message || String(error), level: 'WARN' },
+    })
     current = ''
   }
   if (current === value) {
     return
   }
   let content = ''
-  try {
-    content = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  } catch {
-    content = ''
+  if (existsSync(file)) {
+    try {
+      content = readFileSync(file, 'utf8')
+    } catch (error) {
+      if (error?.code !== 'ENOENT') {
+        logEvent({
+          action: 'env_overlay_read_error',
+          details: { file, key, label, error: error?.message || String(error), level: 'ERROR' },
+        })
+        throw error
+      }
+    }
   }
   writeFileSync(file, upsertEnvLine(content, key, value))
   logEvent({ action: 'env_saved', details: { key, label } })

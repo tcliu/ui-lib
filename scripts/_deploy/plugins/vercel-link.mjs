@@ -21,22 +21,22 @@ import {
 import { ROOT_DIR, fail } from '../core.mjs'
 import { persistEnvValue } from '../env-overlay.mjs'
 
-function linkedProjectName() {
-  const data = readJsonFile(join(ROOT_DIR, '.vercel', 'project.json'), {})
+function linkedProjectName(rootDir = ROOT_DIR) {
+  const data = readJsonFile(join(rootDir, '.vercel', 'project.json'), {})
   return String(data?.projectName || '')
 }
 
-function mergedProjectEnv() {
-  return loadTargetEnv('vercel', ROOT_DIR)
+function mergedProjectEnv(rootDir = ROOT_DIR) {
+  return loadTargetEnv('vercel', rootDir)
 }
 
-function packageDefaultProjectName() {
-  const data = readJsonFile(join(ROOT_DIR, 'package.json'), {})
+function packageDefaultProjectName(rootDir = ROOT_DIR) {
+  const data = readJsonFile(join(rootDir, 'package.json'), {})
   return defaultProjectName(data?.name)
 }
 
-async function promptProjectName() {
-  const fallback = packageDefaultProjectName()
+async function promptProjectName(rootDir = ROOT_DIR) {
+  const fallback = packageDefaultProjectName(rootDir)
   const hint = fallback ? ` [${fallback}]` : ''
   for (;;) {
     const answer = await withPrompt(() => ask(`${c.cyan}Vercel project name${c.reset}${hint}: `, process.stderr))
@@ -52,16 +52,20 @@ async function promptProjectName() {
   }
 }
 
-function persistProjectName(name) {
+function persistProjectName(name, rootDir = ROOT_DIR, { log = logEvent } = {}) {
   // Prefer the overlay that already carries VERCEL_PROJECT (.env.local in apps
   // that keep the link slug out of the synced env); default .env.vercel. All
   // syncs exclude the local-only link slug, so either file is safe.
-  const vercelFile = join(ROOT_DIR, '.env.vercel')
-  const localFile = join(ROOT_DIR, '.env.local')
+  const vercelFile = join(rootDir, '.env.vercel')
+  const localFile = join(rootDir, '.env.local')
   const hasKey = file => {
     try {
       return String(parseEnvFile(file).VERCEL_PROJECT || '').trim() !== ''
-    } catch {
+    } catch (error) {
+      log({
+        action: 'vercel_link_env_warn',
+        details: { file, error: error?.message || String(error), level: 'WARN' },
+      })
       return false
     }
   }
@@ -69,40 +73,70 @@ function persistProjectName(name) {
   persistEnvValue(useLocal ? localFile : vercelFile, useLocal ? '.env.local' : '.env.vercel', 'VERCEL_PROJECT', name)
 }
 
-function ensureRemoteProject(name) {
-  const inspect = runVercelCli(['projects', 'inspect', name], { capture: true })
+export function isProjectNotFoundOutput(output) {
+  const text = String(output ?? '')
+  if (
+    /\b(?:unauthori[sz]ed|forbidden|authentication|invalid\s+token|expired\s+token|rate\s+limit|too\s+many\s+requests|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network\s+error)\b/i.test(
+      text,
+    )
+  ) {
+    return false
+  }
+  return /\b(?:404|not\s+found)\b|does\s+not\s+exist|could\s+not\s+find|no\s+such\s+project/i.test(text)
+}
+
+export function ensureRemoteProject(name, { runCli = runVercelCli, log = logEvent } = {}) {
+  const inspect = runCli(['projects', 'inspect', name], { capture: true })
   if (inspect.status === 0) {
     return
   }
-  const created = runVercelCli(['projects', 'add', name])
+  if (!isProjectNotFoundOutput(inspect.output)) {
+    const detail =
+      String(inspect.output ?? '')
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .slice(-1)[0] || `vercel exited ${inspect.status}`
+    log({
+      action: 'vercel_project_inspect_error',
+      details: { project: name, exit_code: inspect.status, error: detail, level: 'ERROR' },
+    })
+    throw new Error(`Failed to inspect Vercel project ${name} (exit ${inspect.status}): ${detail}`)
+  }
+  const created = runCli(['projects', 'add', name])
   if (created.status !== 0) {
-    logEvent({ action: 'vercel_project_create_error', details: { project: name, exit_code: created.status } })
+    log({ action: 'vercel_project_create_error', details: { project: name, exit_code: created.status } })
     throw new Error(`Failed to create Vercel project ${name}. Create it in the dashboard and retry.`)
   }
-  logEvent({ action: 'vercel_project_create', details: { project: name } })
+  log({ action: 'vercel_project_create', details: { project: name } })
 }
 
-export async function ensureVercelLink(projectFlag) {
-  const projectFile = join(ROOT_DIR, '.vercel', 'project.json')
-  const linked = existsSync(projectFile) ? normalizeProjectName(linkedProjectName()) : ''
+export async function ensureVercelLink(projectFlag, deps = {}) {
+  const rootDir = deps.rootDir ?? ROOT_DIR
+  const runCli = deps.runVercelCli ?? runVercelCli
+  const checkAuth = deps.checkVercelAuth ?? checkVercelAuth
+  const log = deps.logEvent ?? logEvent
+  const interactive = deps.interactive ?? Boolean(process.stdin.isTTY)
+  const projectFile = join(rootDir, '.vercel', 'project.json')
+  const linked = existsSync(projectFile) ? normalizeProjectName(linkedProjectName(rootDir)) : ''
   let requested = ''
   try {
-    requested = resolveProjectName({ flag: projectFlag, env: mergedProjectEnv() })
+    requested = resolveProjectName({ flag: projectFlag, env: mergedProjectEnv(rootDir) })
   } catch (error) {
     // A stale or malformed VERCEL_PROJECT must not block a checkout that is
     // already linked and was not explicitly targeted with --project.
     if (projectFlag || !linked) {
       throw new Error(error?.message || String(error))
     }
-    logEvent({ action: 'vercel_link_stale', details: { error: error?.message || error, linked, level: 'WARN' } })
+    log({ action: 'vercel_link_stale', details: { error: error?.message || error, linked, level: 'WARN' } })
   }
   const decision = decideLinkAction({ linked, requested })
   if (decision.action === 'keep') {
     return
   }
-  checkVercelAuth()
+  checkAuth()
   if (decision.action === 'switch') {
-    if (process.stdin.isTTY) {
+    if (interactive) {
       const ok = await withPrompt(() =>
         promptYesNo(`Switch Vercel link from ${decision.from} to ${decision.name}`, true, process.stderr),
       )
@@ -118,27 +152,27 @@ export async function ensureVercelLink(projectFlag) {
     }
   }
   let name = decision.name
-  if (!name && process.stdin.isTTY) {
-    name = await promptProjectName()
+  if (!name && interactive) {
+    name = await promptProjectName(rootDir)
   }
   if (!name) {
     throw new Error(
       'Vercel project is not linked: pass --project <name>, set VERCEL_PROJECT in .env.vercel, or run interactively.',
     )
   }
-  persistProjectName(name)
-  ensureRemoteProject(name)
+  persistProjectName(name, rootDir, { log })
+  ensureRemoteProject(name, { runCli, log })
   console.log(
     decision.action === 'switch'
       ? `-> Switching link to Vercel project ${name}...`
       : `-> Linking to Vercel project ${name}...`,
   )
-  const linkedNow = runVercelCli(['link', '--yes', '--project', name])
+  const linkedNow = runCli(['link', '--yes', '--project', name])
   if (linkedNow.status !== 0 || !existsSync(projectFile)) {
-    logEvent({ action: 'vercel_link_error', details: { project: name, exit_code: linkedNow.status } })
+    log({ action: 'vercel_link_error', details: { project: name, exit_code: linkedNow.status } })
     throw new Error(`Failed to link Vercel project ${name}. Run 'vercel link' from the repo root and retry.`)
   }
-  logEvent({ action: 'vercel_link', details: { project: name, switched: decision.action === 'switch' } })
+  log({ action: 'vercel_link', details: { project: name, switched: decision.action === 'switch' } })
 }
 
 export const vercelLinkPlugin = {

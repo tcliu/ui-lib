@@ -4,6 +4,7 @@
 // import them without installing `@neondatabase/serverless`.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { errorMessage, logEvent } from './log-event.mjs'
 import { ROOT } from './lib/root.mjs'
 
 // Absolute path of the schema source both apply flows read (apply-schema.mjs
@@ -18,7 +19,11 @@ export function neonSchemaPath(root = ROOT) {
 export function hasNeonSchema(root) {
   try {
     return existsSync(neonSchemaPath(root))
-  } catch {
+  } catch (error) {
+    logEvent({
+      action: 'schema_path_check_error',
+      details: { root, error: errorMessage(error), level: 'WARN' },
+    })
     return false
   }
 }

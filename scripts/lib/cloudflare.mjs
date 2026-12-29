@@ -155,7 +155,13 @@ export function generatedCloudflareProjectName(root = process.cwd()) {
   try {
     const content = readFileSync(join(root, GENERATED_CLOUDFLARE_CONFIG), 'utf8')
     return /name:\s*"([^"]+)"/.exec(content)?.[1] || ''
-  } catch {
+  } catch (error) {
+    if (error?.code !== 'ENOENT') {
+      logEvent({
+        action: 'cloudflare_config_read_warn',
+        details: { root, error: error?.message || String(error), level: 'WARN' },
+      })
+    }
     return ''
   }
 }

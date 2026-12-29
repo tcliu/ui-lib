@@ -32,12 +32,30 @@ function normalizeProtection(value) {
   return mode
 }
 
-function readVercelLink() {
-  const link = readJsonFile(join(ROOT_DIR, '.vercel', 'project.json'), {})
+function readVercelLink(rootDir = ROOT_DIR) {
+  const link = readJsonFile(join(rootDir, '.vercel', 'project.json'), {})
   return {
     projectId: String(link?.projectId || '').trim(),
     orgId: String(link?.orgId || '').trim(),
   }
+}
+
+// Reconcile the production domain when APP_BASE_URL is configured. The domain
+// is optional, so an unset APP_BASE_URL is a warned skip, not a mid-deploy
+// failure after env sync/protection/schema have already mutated state.
+export function runVercelDomains({
+  configuredBaseUrl: getBaseUrl = configuredBaseUrl,
+  syncDomains = syncProjectDomains,
+} = {}) {
+  if (!getBaseUrl()) {
+    logEvent({
+      action: 'vercel_domain_skip',
+      details: { reason: 'missing APP_BASE_URL', level: 'WARN' },
+    })
+    console.warn('-> WARN APP_BASE_URL is not set; skipping Vercel production domain reconciliation.')
+    return undefined
+  }
+  return syncDomains()
 }
 
 // Intrinsic Vercel steps: link/auth, the schema apply, the ship + READY wait,
@@ -45,16 +63,23 @@ function readVercelLink() {
 // pipeline.
 function vercelSteps(ctx) {
   const { applySchema, profile, state } = ctx
+  const deps = ctx.deps ?? {}
+  const rootDir = deps.rootDir ?? ROOT_DIR
+  const checkAuth = deps.checkVercelAuth ?? checkVercelAuth
+  const runScriptFn = deps.runScript ?? runScript
+  const runApi = deps.runVercelApi ?? runVercelApi
+  const runDeploy = deps.runDeployWithRetry ?? runDeployWithRetry
+  const waitReady = deps.waitForReadyDeployment ?? waitForReadyDeployment
   const protection = normalizeProtection(ctx.vercelProtection)
   const steps = [
     {
       name: 'auth',
       phase: 'setup',
       run: () => {
-        if (!existsSync(join(ROOT_DIR, '.vercel', 'project.json'))) {
-          throw new Error(`Missing .vercel/project.json in ${ROOT_DIR}. Run 'vercel link' from the repo root first.`)
+        if (!existsSync(join(rootDir, '.vercel', 'project.json'))) {
+          throw new Error(`Missing .vercel/project.json in ${rootDir}. Run 'vercel link' from the repo root first.`)
         }
-        checkVercelAuth()
+        checkAuth()
         console.log(`-> Profile: ${profile}`)
       },
     },
@@ -62,14 +87,14 @@ function vercelSteps(ctx) {
       name: 'protection',
       phase: 'setup',
       run: () => {
-        const { projectId, orgId } = readVercelLink()
+        const { projectId, orgId } = readVercelLink(rootDir)
         if (!projectId) {
           console.warn('-> Deployment protection skipped: no projectId in .vercel/project.json.')
           return
         }
         const body = { ssoProtection: protection === 'public' ? null : { deploymentType: protection } }
         const query = orgId ? `?teamId=${encodeURIComponent(orgId)}` : ''
-        const { status, output } = runVercelApi(`/v9/projects/${projectId}${query}`, [], {
+        const { status, output } = runApi(`/v9/projects/${encodeURIComponent(projectId)}${query}`, [], {
           method: 'PATCH',
           body,
         })
@@ -88,7 +113,7 @@ function vercelSteps(ctx) {
       run: () => {
         if (applySchema === 'yes') {
           console.log('-> Applying sql/schema.sql...')
-          runScript('apply-schema.mjs', { ...process.env, PROFILE: 'prod' })
+          runScriptFn('apply-schema.mjs', { ...process.env, PROFILE: 'prod' })
         } else if (applySchema === 'done') {
           // The shared step already applied it.
         } else {
@@ -99,17 +124,21 @@ function vercelSteps(ctx) {
     {
       name: 'domains',
       phase: 'domains',
-      // Hand the async reconciler to `runSteps` directly: a wrapper that calls
-      // it without returning would resolve instantly, letting a later domain
+      // Hand the async reconciler to `runSteps` via a returned promise: a
+      // wrapper that drops it resolves instantly, letting a later domain
       // failure surface as an unhandled rejection after the deploy completes.
-      run: syncProjectDomains,
+      run: () =>
+        runVercelDomains({
+          configuredBaseUrl: deps.configuredBaseUrl ?? configuredBaseUrl,
+          syncDomains: deps.syncProjectDomains ?? syncProjectDomains,
+        }),
     },
     {
       name: 'deploy',
       phase: 'deploy',
       run: async () => {
         console.log('-> Deploying to Vercel...')
-        state.deployOutput = await runDeployWithRetry(state.appVersion)
+        state.deployOutput = await runDeploy(state.appVersion)
         const deploymentUrl = extractDeploymentUrl(state.deployOutput)
         if (!deploymentUrl) {
           console.error(state.deployOutput)
@@ -122,7 +151,7 @@ function vercelSteps(ctx) {
     {
       name: 'ready',
       phase: 'ready',
-      run: () => waitForReadyDeployment(state.deploymentUrl, state.deploymentId),
+      run: () => waitReady(state.deploymentUrl, state.deploymentId),
     },
   ]
   return protection ? steps : steps.filter(step => step.name !== 'protection')
@@ -134,9 +163,10 @@ export const vercelTarget = {
   // Env-sync capability (scheduled by the `env-sync` plugin): push
   // `.env.vercel` to the Vercel production env.
   envSync(ctx) {
+    const runScriptFn = ctx.deps?.runScript ?? runScript
     if (ctx.syncEnv === 'yes') {
       console.log('-> Syncing .env.vercel to Vercel production env...')
-      runScript('sync-vercel-env.mjs')
+      runScriptFn('sync-vercel-env.mjs')
     } else {
       console.log('-> Skipping Vercel env sync; the dashboard env must already carry PROFILE=prod.')
     }
@@ -152,22 +182,34 @@ export async function runVercelFlow({
   projectFlag,
   vercelProtection,
   plugins = [],
-} = {}) {
+} = {}, deps = {}) {
   const startedAt = Date.now()
+  const rootDir = deps.rootDir ?? ROOT_DIR
+  const spawn = deps.spawnSync ?? spawnSync
+  const getBaseUrl = deps.configuredBaseUrl ?? configuredBaseUrl
+  const runStepsFn = deps.runSteps ?? runSteps
   let appVersion = 'unknown'
   try {
-    console.log(`+ git -C ${ROOT_DIR} rev-parse HEAD`)
-    const result = spawnSync('git', ['-C', ROOT_DIR, 'rev-parse', 'HEAD'], { encoding: 'utf8' })
-    if (result.status === 0 && result.stdout.trim()) {
+    console.log(`+ git -C ${rootDir} rev-parse HEAD`)
+    const result = spawn('git', ['-C', rootDir, 'rev-parse', 'HEAD'], { encoding: 'utf8' })
+    if (result?.status === 0 && result.stdout.trim()) {
       appVersion = result.stdout.trim()
+    } else if (result?.error) {
+      logEvent({
+        action: 'deploy_version_warn',
+        details: { target: 'vercel', error: errorMessage(result.error), level: 'WARN' },
+      })
     }
-  } catch {
-    // keep 'unknown'
+  } catch (error) {
+    logEvent({
+      action: 'deploy_version_warn',
+      details: { target: 'vercel', error: errorMessage(error), level: 'WARN' },
+    })
   }
-  const baseUrl = configuredBaseUrl()
-  // The orchestrator logs `deploy_start` for every target; this entry carries
-  // only the version the Vercel flow resolved, so the same event is not emitted
-  // twice under one name with different shapes.
+  const baseUrl = getBaseUrl()
+  // The orchestrator logs `deploy_start`/`deploy_end`/`deploy_error` for every
+  // target; this entry carries only the version the Vercel flow resolved, so
+  // the same event is not emitted twice under one name with different shapes.
   logEvent({ action: 'deploy_version', details: { target: 'vercel', app_version: appVersion } })
 
   const ctx = {
@@ -178,34 +220,17 @@ export async function runVercelFlow({
     heartbeat,
     vercelProtection,
     projectFlag,
+    deps,
     state: { appVersion, deploymentUrl: '', deploymentId: '', deployOutput: '' },
   }
-  try {
-    const steps = assembleSteps(vercelTarget.slots, [
-      ...vercelTarget.steps(ctx),
-      ...pluginSteps(plugins, ctx),
-    ])
-    await runSteps('vercel', steps)
+  const steps = assembleSteps(vercelTarget.slots, [
+    ...vercelTarget.steps(ctx),
+    ...pluginSteps(plugins, ctx),
+  ])
+  await runStepsFn('vercel', steps)
 
-    const elapsed = Math.floor((Date.now() - startedAt) / 1000)
-    const liveUrl = configuredBaseUrl() || baseUrl
-    logEvent({
-      action: 'deploy_end',
-      details: {
-        profile,
-        target: 'vercel',
-        deployment_url: ctx.state.deploymentUrl,
-        base_url: liveUrl,
-        elapsed_ms: Date.now() - startedAt,
-      },
-    })
-    console.log(`OK Vercel deploy complete -> ${liveUrl} (${formatElapsedTime(elapsed)})`)
-    return liveUrl
-  } catch (error) {
-    logEvent({
-      action: 'deploy_error',
-      details: { profile, target: 'vercel', elapsed_ms: Date.now() - startedAt, error: errorMessage(error) },
-    })
-    throw error
-  }
+  const elapsed = Math.floor((Date.now() - startedAt) / 1000)
+  const liveUrl = getBaseUrl() || baseUrl || ctx.state.deploymentUrl || ''
+  console.log(`OK Vercel deploy complete -> ${liveUrl} (${formatElapsedTime(elapsed)})`)
+  return liveUrl
 }

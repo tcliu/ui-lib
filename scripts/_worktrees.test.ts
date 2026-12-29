@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { branchCommitRange, listProtectedPids, parseNameStatusZ, terminateProcessesInPath } from './_worktrees.mjs'
+import {
+  branchCommitRange,
+  getFileDiff,
+  getWorktreesRoot,
+  listProtectedPids,
+  parseNameStatusZ,
+  removeWorktree,
+  terminateProcessesInPath,
+} from './_worktrees.mjs'
 
 type Entry = { code: string; path: string }
 type Range = { range: string | null }
@@ -65,6 +73,87 @@ describe('listProtectedPids', () => {
   })
 })
 
+describe('getWorktreesRoot', () => {
+  it('resolves relative and absolute paths inside the project root', () => {
+    const root = '/repo'
+    expect(getWorktreesRoot(root)).toBe('/repo/.worktrees')
+    expect(getWorktreesRoot(root, '.trees')).toBe('/repo/.trees')
+    expect(getWorktreesRoot(root, '/repo/custom')).toBe('/repo/custom')
+  })
+
+  it('rejects absolute paths and dot-dot traversal outside the project root', () => {
+    expect(() => getWorktreesRoot('/repo', '/tmp/other')).toThrow(/stay inside the project root/)
+    expect(() => getWorktreesRoot('/repo', '../outside')).toThrow(/\.\./)
+    expect(() => getWorktreesRoot('/repo', 'nested/../../outside')).toThrow(/\.\./)
+    expect(() => getWorktreesRoot('/repo', '.')).toThrow(/stay inside the project root/)
+  })
+})
+
+describe('getFileDiff', () => {
+  it('diffs an untracked leading-dash filename without parsing it as an option', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'worktree-diff-'))
+    try {
+      writeFileSync(join(dir, '-leading-dash.txt'), 'hello dash\n')
+      const diff = getFileDiff({ worktreePath: dir, file: { code: '??', path: '-leading-dash.txt' } }) as {
+        lines: string[]
+      } | null
+      expect(diff).not.toBeNull()
+      expect(diff?.lines.join('\n')).toContain('hello dash')
+      expect(diff?.lines.join('\n')).toContain('-leading-dash.txt')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('removeWorktree', () => {
+  function tempRepo() {
+    const root = mkdtempSync(join(tmpdir(), 'worktree-remove-'))
+    execFileSync('git', ['init', '-q'], { cwd: root, stdio: 'pipe' })
+    return root
+  }
+
+  it('refuses a path outside the configured worktrees root', () => {
+    const root = tempRepo()
+    try {
+      const outside = join(root, 'outside')
+      mkdirSync(outside)
+      writeFileSync(join(outside, 'marker.txt'), 'keep')
+      expect(removeWorktree(root, { path: outside })).toBe(false)
+      expect(existsSync(join(outside, 'marker.txt'))).toBe(true)
+      expect(removeWorktree(root, { path: join(root, '.worktrees', '..', 'outside') })).toBe(false)
+      expect(existsSync(join(outside, 'marker.txt'))).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('runs git worktree prune after the rmSync timeout fallback', () => {
+    const root = tempRepo()
+    try {
+      const target = join(root, '.worktrees', 'demo')
+      mkdirSync(target, { recursive: true })
+      writeFileSync(join(target, 'marker.txt'), 'remove me')
+      const calls: string[][] = []
+      const runGit = (_cmd: string, args: string[]) => {
+        calls.push(args)
+        if (args[0] === 'worktree' && args[1] === 'remove') {
+          throw Object.assign(new Error('timed out'), { signal: 'SIGTERM' })
+        }
+        return ''
+      }
+      expect(removeWorktree(root, { path: target }, { timeoutMs: 1, runGit })).toBe(true)
+      expect(existsSync(target)).toBe(false)
+      expect(calls).toEqual([
+        ['worktree', 'remove', '--force', target],
+        ['worktree', 'prune'],
+      ])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
 type TerminateResult = { killed: { pid: number }[]; skipped: { pid: number | null; reason: string }[] }
 
 // /proc-gated: the terminate helper resolves process roots through /proc,
@@ -95,8 +184,8 @@ describe.skipIf(!existsSync('/proc'))('terminateProcessesInPath', () => {
     } finally {
       try {
         process.kill(pid, 'SIGKILL')
-      } catch {
-        // Already terminated by the helper.
+      } catch (error) {
+        expect(['ESRCH', 'EPERM']).toContain((error as NodeJS.ErrnoException).code)
       }
       rmSync(dir, { recursive: true, force: true })
     }
@@ -109,6 +198,40 @@ describe.skipIf(!existsSync('/proc'))('terminateProcessesInPath', () => {
       expect(killed).toEqual([])
       expect(skipped).toEqual([])
     } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('escalates to SIGKILL when a process ignores SIGTERM', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'terminate-ignore-'))
+    const child = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], {
+      cwd: dir,
+    })
+    const pid = child.pid
+    if (pid === undefined) {
+      child.kill('SIGKILL')
+      rmSync(dir, { recursive: true, force: true })
+      throw new Error('sleeper failed to spawn')
+    }
+    try {
+      // Let the child install its SIGTERM handler before the scan signals it.
+      await new Promise(resolve => setTimeout(resolve, 100))
+      const { killed, skipped } = (await terminateProcessesInPath(dir, { graceMs: 50 })) as TerminateResult
+      expect(skipped).toEqual([])
+      expect(killed.map(k => k.pid)).toContain(pid)
+      let alive = true
+      try {
+        process.kill(pid, 0)
+      } catch {
+        alive = false
+      }
+      expect(alive).toBe(false)
+    } finally {
+      try {
+        process.kill(pid, 'SIGKILL')
+      } catch (error) {
+        expect(['ESRCH', 'EPERM']).toContain((error as NodeJS.ErrnoException).code)
+      }
       rmSync(dir, { recursive: true, force: true })
     }
   })
