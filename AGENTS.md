@@ -206,11 +206,16 @@ are in `ARCHITECTURE.md`.
 - Tabular display stays `DataTable`, with `FieldTable` for `FieldConfig[]`
   props tables; pagination is optional and `dense` is its own ratio set.
 - `DataTable`'s `layout` selects `flow`, `sticky` (footer pinned in the
-  enclosing scrollport with 12px gaps), or `fill` (bounded parent, fixed
+  enclosing scrollport with shell-gap bands), or `fill` (bounded parent, fixed
   header, body-only scroll); never style the shared footer from a wrapper.
+- Keep the last row's own bottom cell border in `DataTable`'s `fill`/`sticky`
+  layouts so the pinned footer cannot clip the table's bottom line; `flow`
+  drops it.
+- A pinned `DataTable` sticky footer clips the scrollport to its rounded bottom
+  corner above the band; never draw a duplicate border on the footer.
 - `FieldTable`'s Value column keeps room for a select trigger, its clear cross,
-  and the apply eye; an enum/size toggle row wraps its eye under the select,
-  and narrow non-area rows wrap the history group beneath the editor.
+  and the apply eye; an enum/size toggle row wraps its eye under the select, and
+  narrow non-area rows wrap the history group beneath the editor.
 - `FieldTable`'s Prop, Type, and Default columns carry `DataTable`'s text header
   filter; Default reads `defaultValue` through `searchValue`.
 - Sticky columns are `DataTable`'s per-column `sticky: 'left' | 'right'`; the
@@ -377,6 +382,8 @@ are in `ARCHITECTURE.md`.
 - The DataTable showcase always requests tabs via `forceTabs`, so its Demo pane
   bounds the fill-height and sticky-pagination stages at every size; all other
   demos keep the measured stacked/tabs fit rule.
+- A forced-tabs page always lists its Snippet tab and omits the title-row code
+  toggle.
 - The fit rule reads rendered sizes from the panes, never a constant, and width
   never decides (mechanism in `ARCHITECTURE.md`).
 - The fit switch presents the pane holding keyboard focus instead of landing on
@@ -439,8 +446,8 @@ are in `ARCHITECTURE.md`.
   scoped stacks, window shortcuts); keep engine modules faithful to the
   reference and put page mapping in the wrapper.
 - History actions read Undo, Redo, Reset in that order (the navigation pair
-  first, then the destructive reset); an editable prop row appends its per-prop
-  controls inline inside the Value cell.
+  first, then the destructive reset); an editable prop row appends those
+  controls inline after its apply eye inside the Value cell.
 - A prop row whose state key differs from its name declares `historyScope`;
   wrapper pages map those row scopes to top-level state keys with `resolveScope`.
 - Start a new eye on when its curated value is non-default, so the cleared form

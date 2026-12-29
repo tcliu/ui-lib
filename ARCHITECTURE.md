@@ -1201,10 +1201,19 @@ transform>` fit stands between the artwork and the grid and
   tables (`FieldTable`, docs, dashboard summaries) keep their current markup;
   each snippet receives the selected rows and a clear-selection callback.
   `layout` selects `flow` (natural height in page flow), `sticky` (pins the
-  footer to the enclosing scrollport bottom as a sticky band with matching 12px
-  gaps above and below the pager), or `fill` (bounded flex parent, fixed header
-  band, body-only scroll, and the footer after the body or at the available
-  bottom when rows overflow). The
+  footer to the enclosing scrollport bottom as a sticky band with shell-gap
+  padding above and below the pager), or `fill` (bounded flex parent, fixed header,
+  body-only scroll, and the footer after the body or at the available bottom
+  when rows overflow). The data variant's fill keeps the single-table
+  sticky-header rendering so its auto-layout column widths match flow and
+  sticky; only the docs variant (FieldTable) splits its header into a fixed band
+  outside the body scrollport. The data table's last row keeps its own bottom
+  cell border in `fill` and `sticky`, so the table's bottom line survives the
+  sticky footer band; `flow` drops it in favour of the frame's bottom border.
+  While a sticky footer pins over a longer table, the scrollport is clipped
+  (`clip-path`) to the band's top edge using its own border radius, so the real
+  rounded bottom border stays visible with no duplicate border on the footer.
+  The
   managed column-width engine lives in `use-table-columns.svelte.ts`: pixel
   widths aligned by column key, the persisted copy, the reset signal, and the
   shared `use-column-resize`; the component keeps the DOM refs. A reset is a
@@ -1464,7 +1473,7 @@ tip? }[]`: a column with one segment is a plain bar, several stack (each
   missing key fails the build). A consuming app's dictionaries define `common.*`,
   `number.*`, `dropdown.*`, `pagination.*`, `tabs.label`, `chart.label`,
   `search.*`, `splitter.*`, `password.*`, `chip.remove`, `tagInput.*`,
-  `copy.*`, `edit.*`, `editor.*`, `structure.*`, `range.*`, `date.*`,
+  `autoComplete.*`, `copy.*`, `edit.*`, `editor.*`, `structure.*`, `range.*`, `date.*`,
   `time.*`, `grid.*`, `table.*`, `resizable.*`, and `appShell.*`.
 - **CodeEditor / LazyCodeEditor** — load language packs on demand through a
   `docType` lookup; the CodeMirror theme package needs `@babel/runtime` in any
@@ -1571,7 +1580,10 @@ A page composes shared pieces from `src/app/showcase/`:
   showcase root passes `content="3xl"` (the 1920px default) to `AppShell`, so
   every page fills the centered main column; `ShowcasePage` owns the
   `px-4`/`sm:px-7` horizontal padding and reserves `pb-3` so a bottom-flush
-  control keeps its frame inside the page.
+  control keeps its frame inside the page. A forced-tabs page's Demo tab drops
+  that bottom padding, so a stage filling the pane to the screen edge leaves
+  only the pager's own `pt`/`pb` gap below the pagination (matching its top
+  padding) instead of stacking the page padding beneath it.
 - `FieldTable` — the props table, split into a fixed header band with a
   body-only scrollport (`layout="fill"` on its `DataTable`), so
   pages render it bare with no wrapper. The frame sizes to its rows and caps at
@@ -1589,14 +1601,16 @@ A page composes shared pieces from `src/app/showcase/`:
   header filter triggers. The shares also reserve 28% of the table's 40rem
   floor for the Value column, keeping the gap before Notes narrow (without a
   Value column the remaining shares rebalance to fill 100%); when
-  `rowHistory` is passed each editable row's Value cell appends Undo, Redo, and
+  `rowHistory` is passed each editable row's Value cell places Undo, Redo, and
   Reset in that order (disabled until the prop has the matching step) from its
-  `FieldHistoryControls`; read-only rows show a dash. A non-area Value cell
-  keeps the editor at the select-trigger minimum width (`min-width: 7rem`) and
-  wraps the history group beneath it when the cell cannot fit both, so controls
-  never overlap the editor or Note column; the absolute area editor's right
-  inset reserves the row gap, the toggle eye, and the history group so the text
-  never runs under them, with its history buttons top-aligned with the eye. An
+  `FieldHistoryControls`, inline right after the apply eye when the row has one
+  (and after the editor otherwise) instead of at the cell's far edge; read-only
+  rows show a dash. A non-area Value cell keeps the editor at the
+  select-trigger minimum width (`min-width: 7rem`) and wraps the history group
+  beneath it when the cell cannot fit both, so controls never overlap the
+  editor or Note column; the absolute area editor's right inset reserves the
+  row gap, the toggle eye, and the history group so the text never runs under
+  them, with its history buttons top-aligned with the eye. An
   enum/size toggle row wraps the eye under the select when a narrow cell has
   no room (a phone, or a visible clear cross), because a fixed-layout cell does
   not clip and would otherwise paint the controls over the Note column. It
@@ -1659,8 +1673,10 @@ switch; the Demo pane scrolls when its content still exceeds the pane. A hidden
 pane carries the `hidden` display utility rather than the attribute, because the
 attribute's UA rule is `!important` and a host could not re-present a pane it
 needs. The
-Snippet tab exists only while the editor is open: the title-row code toggle opens
-it (and lands on it) in either mode, and closing the editor drops the tab. Its
+Snippet tab exists only while the editor is open on measured pages: the title-row
+code toggle opens it (and lands on it) in either mode, and closing the editor drops
+the tab. A forced-tabs page (`forceTabs`, e.g. DataTable) always lists Snippet and
+omits the title-row toggle; selecting the tab opens the editor. Its
 editor mounts on the first visit, takes the pane's leftover height, and follows
 the page demo until the draft diverges, so a page that never opens the source
 pays nothing. The Related tab holds the related chips, minus

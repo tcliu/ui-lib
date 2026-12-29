@@ -94,7 +94,8 @@ The showcase is an `AppShell` two-pane view:
   and Reset history actions stay in the title row in every mode. The DataTable
   showcase is the one explicit exception: it always requests tabs so its
   fill-height and sticky-pagination stages get a bounded Demo pane at every
-  size.
+  size, and because its tabs are permanent it always lists the **Snippet** tab
+  and omits the title-row Show-code toggle.
 
   Opening the code panel keeps the demo interactive: changes made in the demo
   appear in the code (where the generated source carries that state) until the
