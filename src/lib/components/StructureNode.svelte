@@ -19,13 +19,13 @@
 
   // Size scale, calibrated at the `md` default so the tree renders exactly as
   // before (14px text on a 19.25px line = `text-sm leading-snug`) and scales
-  // continuously: the row text rides the dimension's font ratio, and the caret
-  // and action buttons ride the ratios that reproduce the `xs`/`sm` steps at
-  // `md` so the row stays proportionate at every size.
+  // continuously: the row text rides the dimension's font ratio with its line
+  // box derived at 1.375 leading, and the caret and action buttons ride the
+  // ratios that reproduce the `xs`/`sm` steps at `md` so the row stays
+  // proportionate at every size.
   const LEADING_SNUG = 1.375
   export const STRUCTURE_RATIOS = {
     font: FONT_RATIO,
-    line: FONT_RATIO * LEADING_SNUG,
     caret: 0.75,
     action: 0.875,
     // The row's own chrome: the caret group's 2px gap, the action buttons' 6px
@@ -46,17 +46,24 @@
     rowRadius: 0.25,
     gapStep: 0.25,
   }
+  export type StructureRatios = typeof STRUCTURE_RATIOS
+  export type StructureRatioOverrides = Partial<StructureRatios>
 
   // The mono text classes every tree surface shares; the `--tree-*` vars come
   // from `structureStyle` on the owning root.
   export const STRUCTURE_TEXT_CLASS = 'font-mono text-[length:var(--tree-font)] leading-[var(--tree-line)]'
 
-  export function structureMetrics(size: SizeInput) {
-    return dimensionMetrics(size, STRUCTURE_RATIOS)
+  export function resolveStructureRatios(ratios?: StructureRatioOverrides) {
+    const base = { ...STRUCTURE_RATIOS, ...ratios }
+    return { ...base, line: base.font * LEADING_SNUG }
   }
 
-  export function structureStyle(size: SizeInput): string {
-    const metrics = structureMetrics(size)
+  export function structureMetrics(size: SizeInput, ratios?: StructureRatioOverrides) {
+    return dimensionMetrics(size, resolveStructureRatios(ratios))
+  }
+
+  export function structureStyle(size: SizeInput, ratios?: StructureRatioOverrides): string {
+    const metrics = structureMetrics(size, ratios)
     // The leaf gutter stands in for the container's caret column: the caret
     // button's own box plus the gap difference above, so a leaf key starts at
     // the same x as a container label at the same level even when some props
@@ -67,16 +74,14 @@
 </script>
 
 <script lang="ts">
-  import { copyToClipboard } from './copy-to-clipboard'
   import Self from './StructureNode.svelte'
   import Button from './Button.svelte'
   import Copyable from './Copyable.svelte'
+  import StructureRowActions from './StructureRowActions.svelte'
   import FormDialog from './FormDialog.svelte'
   import LazyCodeEditor from './LazyCodeEditor.svelte'
   import Tooltip from './Tooltip.svelte'
   import CaretRightIcon from '#lib/icons/CaretRightIcon.svelte'
-  import EditIcon from '#lib/icons/EditIcon.svelte'
-  import CopyIcon from '#lib/icons/CopyIcon.svelte'
   import {
     type StructureEntry,
     childEntries,
@@ -91,6 +96,7 @@
   } from './structure-value'
   import { createInlineEdit } from './use-structure-inline-edit.svelte'
   import { createStructureObjectEditor } from './use-structure-object-editor.svelte'
+  import type { StructureHistory } from './use-structure-history.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   const i18n = getI18nContext()
 
@@ -101,6 +107,7 @@
     path?: string[]
     onChange?: (path: string[], newValue: unknown) => void
     onRenameKey?: (parentPath: string[], oldKey: string, newKey: string) => void
+    history?: StructureHistory
     editable?: boolean
     /** True when the parent container is an array: index labels cannot rename. */
     parentIsArray?: boolean
@@ -110,6 +117,8 @@
     leafRowClass?: string
     /** Control scale; the text and the row's inner controls follow it. */
     size?: SizeInput
+    /** Partial override of the tree's size ratios. */
+    ratios?: StructureRatioOverrides
   }
 
   let {
@@ -119,15 +128,17 @@
     path = [],
     onChange,
     onRenameKey,
+    history,
     editable = true,
     parentIsArray = false,
     containerRowClass,
     leafRowClass,
     size = 'md',
+    ratios,
   }: Props = $props()
 
-  const treeMetrics = $derived(structureMetrics(size))
-  const treeStyle = $derived(structureStyle(size))
+  const treeMetrics = $derived(structureMetrics(size, ratios))
+  const treeStyle = $derived(structureStyle(size, ratios))
 
   // One-shot openness from the static depth: a derived default keeps the
   // toggle override without reading a prop inside a `$state` initializer.
@@ -179,13 +190,6 @@
     // measured so it never leaks into textContent assertions or copying.
     measureEl.textContent = ''
     return width
-  }
-
-  async function handleCopy(text: string) {
-    await copyToClipboard(text, {
-      copied: i18n.t('editor.toast.copied'),
-      failed: i18n.t('editor.toast.copyFailed'),
-    })
   }
 
   function commitValue() {
@@ -280,53 +284,10 @@
   style={treeStyle}
   aria-hidden="true"></span>
 
-<!-- One row-action cluster, shared by every row so the edit and copy glyphs sit
-  a fixed small gap apart with a common vertical center, and so a row keeps its
-  height (set by the buttons) while a field is being edited. -->
-{#snippet rowActions(name: string, copyText: string, onEdit?: () => void)}
-  <span
-    class="flex shrink-0 items-center gap-[var(--tree-action-gap)] transition group-hover:opacity-100 focus-within:opacity-100 [@media(hover:hover)]:opacity-0">
-    {#if onEdit}
-      <Button
-        size={treeMetrics.action}
-        variant="ghost"
-        ariaLabel={i18n.t('structure.editKey', { name })}
-        tooltip={i18n.t('structure.editKey', { name })}
-        onClick={e => {
-          e.stopPropagation()
-          onEdit()
-        }}
-        onKeyDown={e => {
-          if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
-        }}
-        className="bg-transparent p-[var(--tree-action-pad)] text-slate-400 hover:text-cyan-300">
-        {#snippet icon()}
-          <EditIcon />
-        {/snippet}
-      </Button>
-    {/if}
-    <Button
-      size={treeMetrics.action}
-      variant="ghost"
-      ariaLabel={i18n.t('structure.copyValue', { name })}
-      tooltip={i18n.t('structure.copyValue', { name })}
-      onClick={e => {
-        e.stopPropagation()
-        void handleCopy(copyText)
-      }}
-      onKeyDown={e => {
-        if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
-      }}
-      className="bg-transparent p-[var(--tree-action-pad)] text-slate-400 hover:text-cyan-300">
-      {#snippet icon()}
-        <CopyIcon />
-      {/snippet}
-    </Button>
-  </span>
-{/snippet}
-
 <div class={STRUCTURE_TEXT_CLASS} style={treeStyle}>
-  <div class={`${STRUCTURE_ROW_BASE_CLASS} ${containerRowClass || DEFAULT_CONTAINER_ROW_CLASS}`}>
+  <div
+    class={`${STRUCTURE_ROW_BASE_CLASS} ${containerRowClass || DEFAULT_CONTAINER_ROW_CLASS}`}
+    data-structure-row={nodeJsonPath}>
     <Button
       size={treeMetrics.caret}
       variant="ghost"
@@ -344,7 +305,8 @@
           <input
             bind:this={editOwnName.input}
             bind:value={editOwnName.text}
-            class="min-w-[2ch] rounded-[var(--tree-key-radius)] bg-slate-900 p-0 font-mono text-[length:var(--tree-font)] leading-[var(--tree-line)] text-slate-300 outline outline-1 outline-cyan-500 outline-offset-[6px]"
+            data-structure-key=""
+            class="min-w-[2ch] rounded-[var(--tree-key-radius)] bg-slate-900 p-0 font-mono text-[length:var(--tree-font)] leading-[var(--tree-line)] text-slate-300 outline outline-1 outline-offset-[6px] outline-cyan-500"
             style={`width: ${editOwnName.width}px`}
             onblur={commitOwnName}
             onmousedown={e => {
@@ -363,6 +325,7 @@
         {:else if onRenameKey && editable && path.length > 0 && !parentIsArray}
           <button
             type="button"
+            data-structure-key=""
             class="cursor-pointer rounded-[var(--tree-action-radius)] text-slate-300 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cyan-500"
             ondblclick={e => {
               e.stopPropagation()
@@ -374,19 +337,31 @@
                 e.stopPropagation()
                 startEditOwnName()
               }
-            }}>{label}<Tooltip {size}>{i18n.t('structure.renameHint')}</Tooltip></button>
+            }}>
+            {label}<Tooltip {size}>{i18n.t('structure.renameHint')}</Tooltip>
+          </button>
         {:else}
-          <span class="text-slate-300">{label}</span>
+          <span class="text-slate-300" data-structure-key="">{label}</span>
         {/if}
-        <span class="text-slate-600">:</span>
+        <span class="text-slate-600" data-structure-colon="">:</span>
       {/if}
-      <span class="text-slate-400">{containerSummary(value)}</span>
+      <span class="text-slate-400" data-structure-value="">{containerSummary(value)}</span>
     </span>
-    {@render rowActions(nodeJsonPath, copyValue(value), onChange && editable ? () => objectEditor.openEditor() : undefined)}
+    <StructureRowActions
+      {path}
+      name={nodeJsonPath}
+      copyText={copyValue(value)}
+      actionSize={treeMetrics.action}
+      {editable}
+      {history}
+      onEdit={onChange && editable ? () => objectEditor.openEditor() : undefined} />
   </div>
 
   {#if open}
-    <div class={depth === 0 ? 'ml-[var(--tree-indent)] pl-[var(--tree-indent-pad)]' : 'ml-[var(--tree-indent)] border-l border-slate-800 pl-[var(--tree-indent-pad)]'}>
+    <div
+      class={depth === 0
+        ? 'ml-[var(--tree-indent)] pl-[var(--tree-indent-pad)]'
+        : 'ml-[var(--tree-indent)] border-l border-slate-800 pl-[var(--tree-indent-pad)]'}>
       {#each entries as entry (entry.key)}
         {#if isContainer(entry.value)}
           <Self
@@ -396,21 +371,26 @@
             path={entryPath(entry)}
             {onChange}
             {onRenameKey}
+            {history}
             {editable}
             {containerRowClass}
             {leafRowClass}
             {size}
+            {ratios}
             parentIsArray={Array.isArray(value)} />
         {:else if editValue.key === entry.key && onChange && editable}
-          <div class={`${STRUCTURE_ROW_BASE_CLASS} ${leafRowClass || DEFAULT_LEAF_ROW_CLASS}`}>
+          <div
+            class={`${STRUCTURE_ROW_BASE_CLASS} ${leafRowClass || DEFAULT_LEAF_ROW_CLASS}`}
+            data-structure-row={jsonPath(entryPath(entry))}>
             <span class="w-[var(--tree-gutter)] shrink-0"></span>
-            <span class="shrink-0 text-slate-300">{entry.key}</span>
-            <span class="shrink-0 text-slate-600">:</span>
+            <span class="shrink-0 text-slate-300" data-structure-key="">{entry.key}</span>
+            <span class="shrink-0 text-slate-600" data-structure-colon="">:</span>
             <div class="flex-1">
               <input
                 bind:this={editValue.input}
                 bind:value={editValue.text}
-                class="ml-[var(--tree-value-gap)] min-w-[2ch] shrink-0 rounded-[var(--tree-key-radius)] bg-slate-900 p-0 font-mono text-[length:var(--tree-font)] leading-[var(--tree-line)] outline outline-1 outline-cyan-500 outline-offset-[6px]"
+                data-structure-value=""
+                class="ml-[var(--tree-value-gap)] min-w-[2ch] shrink-0 rounded-[var(--tree-key-radius)] bg-slate-900 p-0 font-mono text-[length:var(--tree-font)] leading-[var(--tree-line)] outline outline-1 outline-offset-[6px] outline-cyan-500"
                 style={`width: ${editValue.width}px`}
                 onblur={commitValue}
                 onmousedown={e => {
@@ -430,15 +410,24 @@
                 }}
                 onkeydown={handleValueKeydown} />
             </div>
-            {@render rowActions(jsonPath(entryPath(entry)), copyValue(entry.value))}
+            <StructureRowActions
+              path={entryPath(entry)}
+              name={jsonPath(entryPath(entry))}
+              copyText={copyValue(entry.value)}
+              actionSize={treeMetrics.action}
+              {editable}
+              {history} />
           </div>
         {:else if editName.key === entry.key && onRenameKey && editable}
-          <div class={`${STRUCTURE_ROW_BASE_CLASS} ${leafRowClass || DEFAULT_LEAF_ROW_CLASS}`}>
+          <div
+            class={`${STRUCTURE_ROW_BASE_CLASS} ${leafRowClass || DEFAULT_LEAF_ROW_CLASS}`}
+            data-structure-row={jsonPath(entryPath(entry))}>
             <span class="w-[var(--tree-gutter)] shrink-0"></span>
             <input
               bind:this={editName.input}
               bind:value={editName.text}
-              class="min-w-[2ch] shrink-0 rounded-[var(--tree-key-radius)] bg-slate-900 p-0 font-mono text-[length:var(--tree-font)] leading-[var(--tree-line)] text-slate-300 outline outline-1 outline-cyan-500 outline-offset-[6px]"
+              data-structure-key=""
+              class="min-w-[2ch] shrink-0 rounded-[var(--tree-key-radius)] bg-slate-900 p-0 font-mono text-[length:var(--tree-font)] leading-[var(--tree-line)] text-slate-300 outline outline-1 outline-offset-[6px] outline-cyan-500"
               style={`width: ${editName.width}px`}
               onblur={commitName}
               onmousedown={e => {
@@ -454,16 +443,27 @@
                 }
               }}
               onkeydown={handleNameKeydown} />
-            <span class="shrink-0 text-slate-600">:</span>
-            <span class={`ml-[var(--tree-value-gap)] ${valueClass(entry.value)}`}>{valueText(entry.value)}</span>
-            {@render rowActions(jsonPath(entryPath(entry)), copyValue(entry.value))}
+            <span class="shrink-0 text-slate-600" data-structure-colon="">:</span>
+            <span
+              class={`ml-[var(--tree-value-gap)] ${valueClass(entry.value)}`}
+              data-structure-value="">{valueText(entry.value)}</span>
+            <StructureRowActions
+              path={entryPath(entry)}
+              name={jsonPath(entryPath(entry))}
+              copyText={copyValue(entry.value)}
+              actionSize={treeMetrics.action}
+              {editable}
+              {history} />
           </div>
         {:else}
-          <div class={`${STRUCTURE_ROW_BASE_CLASS} ${leafRowClass || DEFAULT_LEAF_ROW_CLASS}`}>
+          <div
+            class={`${STRUCTURE_ROW_BASE_CLASS} ${leafRowClass || DEFAULT_LEAF_ROW_CLASS}`}
+            data-structure-row={jsonPath(entryPath(entry))}>
             <span class="w-[var(--tree-gutter)] shrink-0"></span>
             {#if onRenameKey && editable}
               <button
                 type="button"
+                data-structure-key=""
                 class="shrink-0 cursor-pointer rounded-[var(--tree-action-radius)] text-slate-300 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cyan-500"
                 ondblclick={e => {
                   e.stopPropagation()
@@ -475,28 +475,40 @@
                     e.stopPropagation()
                     startEditName(entry)
                   }
-                }}>{entry.key}<Tooltip {size}>{i18n.t('structure.renameHint')}</Tooltip></button>
+                }}>
+                {entry.key}<Tooltip {size}>{i18n.t('structure.renameHint')}</Tooltip>
+              </button>
             {:else}
-              <span class="shrink-0 text-slate-300">{entry.key}</span>
+              <span class="shrink-0 text-slate-300" data-structure-key="">{entry.key}</span>
             {/if}
-            <span class="shrink-0 text-slate-600">:</span>
+            <span class="shrink-0 text-slate-600" data-structure-colon="">:</span>
             {#if onChange && editable}
               <!-- The hint rides the value button itself; keep the Tooltip flush
                 against the value span (no whitespace between them) so it adds no
                 space to the row's inline text. -->
               <button
                 type="button"
+                data-structure-value=""
                 class="ml-[var(--tree-value-gap)] min-w-0 cursor-pointer truncate rounded-[var(--tree-action-radius)] bg-transparent text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cyan-500"
                 onclick={() => startEditValue(entry)}
                 ondblclick={() => startEditValue(entry)}>
-                <span class={valueClass(entry.value)}>{valueText(entry.value)}</span><Tooltip {size}>{i18n.t('structure.editKey', { name: jsonPath(entryPath(entry)) })}</Tooltip>
+                <span class={valueClass(entry.value)}>{valueText(entry.value)}</span><Tooltip {size}>
+                  {i18n.t('structure.editKey', { name: jsonPath(entryPath(entry)) })}
+                </Tooltip>
               </button>
             {:else}
-              <span class="ml-[var(--tree-value-gap)] min-w-0 truncate text-slate-400">
+              <span class="ml-[var(--tree-value-gap)] min-w-0 truncate text-slate-400" data-structure-value="">
                 <span class={valueClass(entry.value)}>{valueText(entry.value)}</span>
               </span>
             {/if}
-            {@render rowActions(jsonPath(entryPath(entry)), copyValue(entry.value), onChange && editable ? () => startEditValue(entry) : undefined)}
+            <StructureRowActions
+              path={entryPath(entry)}
+              name={jsonPath(entryPath(entry))}
+              copyText={copyValue(entry.value)}
+              actionSize={treeMetrics.action}
+              {editable}
+              {history}
+              onEdit={onChange && editable ? () => startEditValue(entry) : undefined} />
           </div>
         {/if}
       {/each}

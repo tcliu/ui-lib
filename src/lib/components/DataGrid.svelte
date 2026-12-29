@@ -1,3 +1,37 @@
+<script module lang="ts">
+  // Cell text, in-cell padding, and the grid's own geometry ride the shared
+  // size axis, calibrated at `md`: 14px cells with 8/4px padding, a 12px
+  // selector text, and the 36/24/128px row-handle, label-row, and column boxes.
+  // The cell line box follows the font at 10/7 leading, so a font override
+  // carries the row height instead of leaving a fixed line behind.
+  export const GRID_RATIOS = {
+    font: 0.875,
+    padX: 0.5,
+    padY: 0.25,
+    selectorFont: 0.75,
+    selectorPadX: 0.375,
+    rowNumberW: 2.25,
+    labelRowH: 1.5,
+    minCol: 8,
+    columnFloor: 3.75,
+    labelGap: 0.375,
+    shellGap: 0.5,
+    shellPad: 0.5,
+    rootRadius: 0.375,
+    sortGap: 0.25,
+    actionRadius: 0.25,
+    resizeW: 0.375,
+    emptyGap: 0.75,
+  }
+  export type DataGridRatios = typeof GRID_RATIOS
+  export type DataGridRatioOverrides = Partial<DataGridRatios>
+  const GRID_LEADING = 10 / 7
+  export function resolveGridRatios(ratios?: DataGridRatioOverrides) {
+    const base = { ...GRID_RATIOS, ...ratios }
+    return { ...base, line: base.font * GRID_LEADING }
+  }
+</script>
+
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import Button from './Button.svelte'
@@ -58,6 +92,8 @@
     // from its own key keeps its saved layouts.
     storagePrefix?: string
     size?: SizeInput
+    // Partial override of the grid's size ratios; omitted keys keep defaults.
+    ratios?: DataGridRatioOverrides
   }
 
   let {
@@ -72,6 +108,7 @@
     storageKey,
     storagePrefix,
     size = 'md',
+    ratios,
   }: Props = $props()
 
   const model = createGridModel({
@@ -176,34 +213,8 @@
   // columns ci and ci+1 re-partitions those two adjacent columns, and the
   // splitter after the last column moves the table's right edge.
 
-  // Cell text, in-cell padding, and the grid's own geometry ride the shared
-  // size axis. `md` reproduces the original `text-sm` cells with `px-2 py-1`
-  // padding, the 12px selector text, and the 36/24/128px row-handle, label-row,
-  // and minimum-column boxes.
-  const GRID_RATIOS = {
-    font: 0.875,
-    line: 1.25,
-    padX: 0.5,
-    padY: 0.25,
-    selectorFont: 0.75,
-    selectorPadX: 0.375,
-    rowNumberW: 2.25,
-    labelRowH: 1.5,
-    minCol: 8,
-    columnFloor: 3.75,
-    labelGap: 0.375,
-    // The grid's own shell: 8px padding and gap, a 6px frame radius, the 4px
-    // sort-stack gap and 4px action radius, the 6px resize rail, and the 12px
-    // empty-state gap at `md`.
-    shellGap: 0.5,
-    shellPad: 0.5,
-    rootRadius: 0.375,
-    sortGap: 0.25,
-    actionRadius: 0.25,
-    resizeW: 0.375,
-    emptyGap: 0.75,
-  }
-  const gridMetrics = $derived(dimensionMetrics(size, GRID_RATIOS))
+  const resolvedRatios = $derived(resolveGridRatios(ratios))
+  const gridMetrics = $derived(dimensionMetrics(size, resolvedRatios))
   const gridStyle = $derived(sizeVarStyle('grid', gridMetrics))
 
   const columns = createGridColumns({

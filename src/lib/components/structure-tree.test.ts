@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushSync, mount, unmount } from 'svelte'
 import Harness from './structure-tree.harness.svelte'
+import HistoryHarness from './structure-tree-history.harness.svelte'
 
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
@@ -20,6 +21,12 @@ afterEach(async () => {
 
 function render(value: unknown, props: Record<string, unknown> = {}): HTMLElement {
   instance = mount(Harness, { target, props: { value, ...props } })
+  flushSync()
+  return target.firstElementChild as HTMLElement
+}
+
+function renderHistory(initialValue: unknown, props: Record<string, unknown> = {}): HTMLElement {
+  instance = mount(HistoryHarness, { target, props: { initialValue, ...props } })
   flushSync()
   return target.firstElementChild as HTMLElement
 }
@@ -225,9 +232,7 @@ describe('StructureTree', () => {
 
   it('keeps Reset disabled while the object draft is clean', () => {
     const { dialog } = openNestedObjectDialog(vi.fn())
-    const reset = [...dialog.querySelectorAll('button')].find(
-      button => button.textContent?.trim() === 'Reset',
-    )
+    const reset = [...dialog.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Reset')
     expect(reset?.disabled).toBe(true)
   })
 
@@ -273,5 +278,233 @@ describe('StructureTree', () => {
     buttonByName(root, /expand nested/i).click()
     flushSync()
     expect(root.innerHTML).toContain('custom-leaf')
+  })
+
+  it('shows per-node Undo, Redo, and Reset after Copy only once the node is edited', () => {
+    const root = render({ name: 'root' }, { onChange: vi.fn() })
+    const names = [...root.querySelectorAll('button')]
+      .map(button => button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '')
+      .filter(Boolean)
+    const copy = names.indexOf('Copy $.name')
+    expect(copy).toBeGreaterThanOrEqual(0)
+    expect(names).not.toContain('Undo $.name')
+    expect(names).not.toContain('Redo $.name')
+    expect(names).not.toContain('Reset $.name')
+  })
+
+  it('undoes and redoes a leaf value edit through its row buttons', () => {
+    const onChange = vi.fn()
+    const root = renderHistory({ name: 'root' }, { onChange })
+
+    buttonByName(root, /^Edit \$\.name$/).click()
+    flushSync()
+    const input = root.querySelector('input') as HTMLInputElement
+    setInputValue(input, 'changed')
+    keydown(input, 'Enter')
+    flushSync()
+    expect(root.textContent).toContain('"changed"')
+
+    const names = [...root.querySelectorAll('button')]
+      .map(button => button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '')
+      .filter(Boolean)
+    expect(names.indexOf('Undo $.name')).toBeGreaterThan(names.indexOf('Copy $.name'))
+    expect(names.indexOf('Redo $.name')).toBeGreaterThan(names.indexOf('Undo $.name'))
+    expect(names.indexOf('Reset $.name')).toBeGreaterThan(names.indexOf('Redo $.name'))
+    const undo = buttonByName(root, /^Undo \$\.name$/)
+    const redo = buttonByName(root, /^Redo \$\.name$/)
+    expect(undo.disabled).toBe(false)
+    expect(redo.disabled).toBe(true)
+    expect(buttonByName(root, /^Reset \$\.name$/).disabled).toBe(false)
+    // The edit also populates the parent node's history.
+    expect(buttonByName(root, /^Undo \$$/).disabled).toBe(false)
+
+    undo.click()
+    flushSync()
+    expect(root.textContent).toContain('"root"')
+    expect(onChange).toHaveBeenLastCalledWith(['name'], 'root')
+    expect(undo.disabled).toBe(true)
+    expect(redo.disabled).toBe(false)
+    // Undoing a child edit moves the parent node's history pointer too, so its
+    // Redo becomes available alongside the child's.
+    expect(buttonByName(root, /^Redo \$$/).disabled).toBe(false)
+
+    redo.click()
+    flushSync()
+    expect(root.textContent).toContain('"changed"')
+    expect(onChange).toHaveBeenLastCalledWith(['name'], 'changed')
+    expect(redo.disabled).toBe(true)
+    expect(buttonByName(root, /^Redo \$$/).disabled).toBe(true)
+  })
+
+  it('resets a node to its baseline value as an undoable step', () => {
+    const root = renderHistory({ name: 'root' })
+
+    buttonByName(root, /^Edit \$\.name$/).click()
+    flushSync()
+    const input = root.querySelector('input') as HTMLInputElement
+    setInputValue(input, 'changed')
+    keydown(input, 'Enter')
+    flushSync()
+    expect(root.textContent).toContain('"changed"')
+
+    const reset = buttonByName(root, /^Reset \$\.name$/)
+    expect(reset.disabled).toBe(false)
+    expect(buttonByName(root, /^Reset \$$/).disabled).toBe(false)
+    reset.click()
+    flushSync()
+    expect(root.textContent).toContain('"root"')
+    expect(root.textContent).not.toContain('"changed"')
+    // Reset stays shown once edited but disables at the baseline.
+    expect(buttonByName(root, /^Reset \$\.name$/).disabled).toBe(true)
+
+    // Reset is undoable on the node stack.
+    const undo = buttonByName(root, /^Undo \$\.name$/)
+    expect(undo.disabled).toBe(false)
+    undo.click()
+    flushSync()
+    expect(root.textContent).toContain('"changed"')
+  })
+
+  it('resets a child edit from the parent node reset and clears child history', () => {
+    const root = renderHistory({ name: 'root', nested: { value: 'child' } })
+    buttonByName(root, /expand nested/i).click()
+    flushSync()
+
+    buttonByName(root, /^Edit \$\.nested\.value$/).click()
+    flushSync()
+    const input = root.querySelector('input') as HTMLInputElement
+    setInputValue(input, 'changed')
+    keydown(input, 'Enter')
+    flushSync()
+    expect(root.textContent).toContain('"changed"')
+    expect(buttonByName(root, /^Undo \$\.nested\.value$/).disabled).toBe(false)
+
+    const resetParent = buttonByName(root, /^Reset \$\.nested$/)
+    expect(resetParent.disabled).toBe(false)
+    resetParent.click()
+    flushSync()
+    expect(root.textContent).toContain('"child"')
+    expect(root.textContent).not.toContain('"changed"')
+    expect(resetParent.disabled).toBe(true)
+    // Reset restores the subtree baseline and discards descendant histories.
+    expect(root.querySelector('button[aria-label="Undo $.nested.value"]')).toBeNull()
+    expect(root.querySelector('button[aria-label="Redo $.nested.value"]')).toBeNull()
+  })
+
+  it('undoes and redoes a child edit from the parent node history', () => {
+    const root = renderHistory({ name: 'root', nested: { value: 'child' } })
+    buttonByName(root, /expand nested/i).click()
+    flushSync()
+
+    buttonByName(root, /^Edit \$\.nested\.value$/).click()
+    flushSync()
+    const input = root.querySelector('input') as HTMLInputElement
+    setInputValue(input, 'changed')
+    keydown(input, 'Enter')
+    flushSync()
+    expect(root.textContent).toContain('"changed"')
+
+    const undoParent = buttonByName(root, /^Undo \$\.nested$/)
+    expect(undoParent.disabled).toBe(false)
+    undoParent.click()
+    flushSync()
+    expect(root.textContent).toContain('"child"')
+    expect(root.textContent).not.toContain('"changed"')
+
+    expect(buttonByName(root, /^Redo \$\.nested$/).disabled).toBe(false)
+    buttonByName(root, /^Redo \$\.nested$/).click()
+    flushSync()
+    expect(root.textContent).toContain('"changed"')
+  })
+
+  it('undoes a key rename through the parent node history', () => {
+    const root = renderHistory({ oldKey: 42 }, { onChange: vi.fn(), onRenameKey: vi.fn() })
+    const keyButton = [...root.querySelectorAll('button')].find(button => button.textContent === 'oldKey')
+    if (!keyButton) throw new Error('key rename button not found')
+    keyButton.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    flushSync()
+    const input = root.querySelector('input') as HTMLInputElement
+    setInputValue(input, 'newKey')
+    keydown(input, 'Enter')
+    flushSync()
+    expect(root.textContent).toContain('newKey')
+    expect(root.textContent).not.toContain('oldKey')
+
+    const undoRoot = buttonByName(root, /^Undo \$$/)
+    expect(undoRoot.disabled).toBe(false)
+    undoRoot.click()
+    flushSync()
+    expect(root.textContent).toContain('oldKey')
+    expect(root.textContent).not.toContain('newKey')
+  })
+
+  it('undoes, redoes, and resets a rename-only tree through onRenameKey', () => {
+    const onRenameKey = vi.fn()
+    const root = renderHistory({ oldKey: 42 }, { renameOnly: true, onRenameKey })
+    // No onChange means no value-edit action, but key renames still carry history.
+    expect(root.querySelector('button[aria-label="Edit $.oldKey"]')).toBeNull()
+    const keyButton = [...root.querySelectorAll('button')].find(button => button.textContent === 'oldKey')
+    if (!keyButton) throw new Error('key rename button not found')
+    keyButton.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    flushSync()
+    const input = root.querySelector('input') as HTMLInputElement
+    setInputValue(input, 'newKey')
+    keydown(input, 'Enter')
+    flushSync()
+    expect(root.textContent).toContain('newKey')
+    expect(root.textContent).not.toContain('oldKey')
+    expect(onRenameKey).toHaveBeenCalledWith([], 'oldKey', 'newKey')
+
+    const undo = buttonByName(root, /^Undo \$$/)
+    const redo = buttonByName(root, /^Redo \$$/)
+    const reset = buttonByName(root, /^Reset \$$/)
+    expect(undo.disabled).toBe(false)
+    undo.click()
+    flushSync()
+    expect(root.textContent).toContain('oldKey')
+    expect(root.textContent).not.toContain('newKey')
+    expect(onRenameKey).toHaveBeenLastCalledWith([], 'newKey', 'oldKey')
+    expect(redo.disabled).toBe(false)
+
+    redo.click()
+    flushSync()
+    expect(root.textContent).toContain('newKey')
+    expect(root.textContent).not.toContain('oldKey')
+    expect(onRenameKey).toHaveBeenLastCalledWith([], 'oldKey', 'newKey')
+
+    reset.click()
+    flushSync()
+    expect(root.textContent).toContain('oldKey')
+    expect(root.textContent).not.toContain('newKey')
+    expect(reset.disabled).toBe(true)
+  })
+
+  it('clears descendant histories when a key rename restructures its parent', () => {
+    const root = renderHistory({ oldKey: 'root' }, { onChange: vi.fn(), onRenameKey: vi.fn() })
+
+    buttonByName(root, /^Edit \$\.oldKey$/).click()
+    flushSync()
+    const input = root.querySelector('input') as HTMLInputElement
+    setInputValue(input, 'changed')
+    keydown(input, 'Enter')
+    flushSync()
+    expect(buttonByName(root, /^Undo \$\.oldKey$/).disabled).toBe(false)
+
+    const keyButton = [...root.querySelectorAll('button')].find(button => button.textContent === 'oldKey')
+    if (!keyButton) throw new Error('key rename button not found')
+    keyButton.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    flushSync()
+    const renameInput = root.querySelector('input') as HTMLInputElement
+    setInputValue(renameInput, 'newKey')
+    keydown(renameInput, 'Enter')
+    flushSync()
+
+    expect(root.textContent).toContain('newKey')
+    expect(root.textContent).not.toContain('oldKey')
+    // The renamed subtree's path-keyed history is cleared; the parent keeps
+    // the structural transition so the rename remains undoable.
+    expect(root.querySelector('button[aria-label="Undo $.oldKey"]')).toBeNull()
+    expect(root.querySelector('button[aria-label="Undo $.newKey"]')).toBeNull()
+    expect(buttonByName(root, /^Undo \$$/).disabled).toBe(false)
   })
 })

@@ -1,9 +1,8 @@
 import { isEmptyValue, matrixEqual, compareGridValues } from './grid-utils'
 import { createGridHistory } from './use-grid-history.svelte'
 import { createGridSerialize } from './use-grid-serialize.svelte'
-import type { HistoryListener } from './use-grid-history.svelte'
 
-export type { HistoryState, HistoryListener } from './use-grid-history.svelte'
+export type { HistoryState } from './use-grid-history.svelte'
 
 export interface GridCell {
   id: number
@@ -43,7 +42,7 @@ export function createGridModel(options: GridModelOptions) {
   let commitTimer: ReturnType<typeof setTimeout> | null = null
   const colCap = options.maxColumns
 
-  const history = createGridHistory()
+  const history = createGridHistory({ write: matrix => applyMatrix(matrix) })
 
   const columnCount = $derived(rows.length ? Math.max(...rows.map(r => r.cells.length)) : 0)
   const rowCount = $derived(rows.length)
@@ -74,7 +73,7 @@ export function createGridModel(options: GridModelOptions) {
     // Snapshot, not the caller's reference: a caller that mutates `value` in
     // place must still be re-synced on the next read.
     lastValue = input.map(row => [...row])
-    history.reset()
+    history.reset(lastValue)
   })
 
   $effect(() => {
@@ -84,42 +83,33 @@ export function createGridModel(options: GridModelOptions) {
     }
   })
 
-  let suppressHistory = false
-
   function commit() {
     const matrix = serialize.committedMatrix()
-    if (!suppressHistory && !matrixEqual(matrix, lastValue)) {
-      history.push(lastValue)
+    if (!matrixEqual(matrix, lastValue)) {
+      history.record(matrix)
     }
     lastValue = matrix
     pending = false
     options.onChange?.(matrix)
   }
 
-  function applySnapshot(snapshot: string[][]) {
-    suppressHistory = true
-    rows = snapshot.map(r => ({ id: ++rowId, cells: r.map(v => newCell(v)) }))
+  function applyMatrix(matrix: string[][]) {
+    rows = matrix.map(r => ({ id: ++rowId, cells: r.map(v => newCell(v)) }))
     normalize()
-    commit()
-    suppressHistory = false
+    const next = serialize.committedMatrix()
+    lastValue = next.map(row => [...row])
+    pending = false
+    options.onChange?.(next)
   }
 
   function undo(): boolean {
     flushCommit()
-    const snapshot = history.undo(currentMatrix())
-    if (!snapshot) return false
-    applySnapshot(snapshot)
-    history.emit()
-    return true
+    return history.undo()
   }
 
   function redo(): boolean {
     flushCommit()
-    const snapshot = history.redo(currentMatrix())
-    if (!snapshot) return false
-    applySnapshot(snapshot)
-    history.emit()
-    return true
+    return history.redo()
   }
 
   function scheduleCommit() {
@@ -393,7 +383,6 @@ export function createGridModel(options: GridModelOptions) {
     commitImmediate,
     undo,
     redo,
-    onHistory: (listener: HistoryListener) => history.onChange(listener),
     get canUndo() {
       return history.canUndo
     },

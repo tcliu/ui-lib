@@ -1,3 +1,5 @@
+import { applyHistoryOps, type HistoryPatch } from '../history'
+import { useHistory } from '../use-history.svelte'
 import { matrixEqual } from './grid-utils'
 
 export interface HistoryState {
@@ -5,78 +7,78 @@ export interface HistoryState {
   canRedo: boolean
 }
 
-export type HistoryListener = (state: HistoryState) => void
+export interface GridHistoryOptions {
+  // Replaces the model's rows from a history-restored committed matrix.
+  write: (matrix: string[][]) => void
+  limit?: number
+}
 
 const MAX_HISTORY = 100
 
-// Undo/redo history for the grid model: the two snapshot stacks, the change
-// listeners, and the snapshot cap. The model owns the row matrix; this
-// composable owns only the snapshots and hands one back for the model to apply.
-export function createGridHistory() {
-  let undoStack = $state<string[][][]>([])
-  let redoStack = $state<string[][][]>([])
-  const listeners = new Set<HistoryListener>()
+interface MatrixState {
+  matrix: string[][]
+}
 
-  const canUndo = $derived(undoStack.length > 0)
-  const canRedo = $derived(redoStack.length > 0)
+const cloneMatrix = (matrix: string[][]): string[][] => matrix.map(row => [...row])
+const emptyMatrix = (): MatrixState => ({ matrix: [] })
 
-  function currentState(): HistoryState {
-    return { canUndo: undoStack.length > 0, canRedo: redoStack.length > 0 }
-  }
+// DataGrid's history adapter: manual-mode `useHistory` over the committed
+// matrix. Each commit records a matrix transition; undo/redo replay the op
+// patch into the adapter state and hand the resulting matrix back to the model.
+// External value replacements recreate the controller to clear both stacks.
+export function createGridHistory(options: GridHistoryOptions) {
+  let state = emptyMatrix()
+  let generation = $state(0)
 
-  function emit() {
-    const state = currentState()
-    for (const listener of [...listeners]) listener(state)
-  }
+  const makeController = () =>
+    useHistory<MatrixState, string>({
+      mode: 'manual',
+      hotkeys: false,
+      limit: options.limit ?? MAX_HISTORY,
+      coalesceMs: 0,
+      read: () => state,
+      write: (patch: HistoryPatch) => {
+        applyHistoryOps(state, patch.ops, patch.direction)
+        options.write(state.matrix)
+      },
+    })
 
-  function onChange(listener: HistoryListener): () => void {
-    listeners.add(listener)
-    listener(currentState())
-    return () => listeners.delete(listener)
-  }
-
-  function reset() {
-    undoStack = []
-    redoStack = []
-    emit()
-  }
-
-  function push(snapshot: string[][]) {
-    const copy = snapshot.map(r => r.slice())
-    const top = undoStack[undoStack.length - 1]
-    if (top && matrixEqual(top, copy)) return
-    undoStack.push(copy)
-    if (undoStack.length > MAX_HISTORY) undoStack.shift()
-    redoStack = []
-    emit()
-  }
-
-  function undo(current: string[][]): string[][] | null {
-    const snapshot = undoStack.pop()
-    if (!snapshot) return null
-    redoStack.push(current)
-    return snapshot
-  }
-
-  function redo(current: string[][]): string[][] | null {
-    const snapshot = redoStack.pop()
-    if (!snapshot) return null
-    undoStack.push(current)
-    return snapshot
-  }
+  let controller = makeController()
 
   return {
     get canUndo() {
-      return canUndo
+      void generation
+      return controller.page.canUndo
     },
     get canRedo() {
-      return canRedo
+      void generation
+      return controller.page.canRedo
     },
-    onChange,
-    reset,
-    push,
-    undo,
-    redo,
-    emit,
+    // Records a committed matrix transition from the prior recorded matrix.
+    record(matrix: string[][]): boolean {
+      const next = cloneMatrix(matrix)
+      if (matrixEqual(state.matrix, next)) return false
+      controller.run(() => {
+        state.matrix = next
+      })
+      return true
+    },
+    // Clears both stacks and rebases on a replacement controlled value.
+    reset(matrix: string[][]) {
+      state = { matrix: cloneMatrix(matrix) }
+      controller.dispose()
+      controller = makeController()
+      generation += 1
+    },
+    undo(): boolean {
+      if (!controller.page.canUndo) return false
+      controller.page.undo()
+      return true
+    },
+    redo(): boolean {
+      if (!controller.page.canRedo) return false
+      controller.page.redo()
+      return true
+    },
   }
 }

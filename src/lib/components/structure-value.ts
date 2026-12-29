@@ -82,6 +82,38 @@ export function parseInputValue(input: string): unknown {
   return trimmed
 }
 
+export interface PathRead {
+  found: boolean
+  value: unknown
+}
+
+// Read a node path with own-key and bounds semantics: a sparse/out-of-range
+// array slot, a non-canonical index, an inherited property, or a path through
+// a scalar is missing rather than yielding undefined as a value.
+export function readAtPath(root: unknown, path: string[]): PathRead {
+  let current = root
+  for (const key of path) {
+    if (Array.isArray(current)) {
+      if (!/^(0|[1-9]\d*)$/.test(key)) {
+        return { found: false, value: undefined }
+      }
+      const index = Number(key)
+      if (index >= current.length || !Object.prototype.hasOwnProperty.call(current, index)) {
+        return { found: false, value: undefined }
+      }
+      current = current[index]
+    } else if (isRecord(current)) {
+      if (!Object.prototype.hasOwnProperty.call(current, key)) {
+        return { found: false, value: undefined }
+      }
+      current = current[key]
+    } else {
+      return { found: false, value: undefined }
+    }
+  }
+  return { found: true, value: current }
+}
+
 export function setAtPath(root: unknown, path: string[], value: unknown): unknown {
   if (path.length === 0) return value
   const [key, ...rest] = path

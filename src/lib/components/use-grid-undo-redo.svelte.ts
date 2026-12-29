@@ -8,7 +8,7 @@ type Selection = ReturnType<typeof createGridSelection>
 
 // The grid's undo/redo controls: the reactive history state the toolbar reads,
 // the Ctrl+Z/Y shortcut, and focus restoration after a history change. The
-// stacks themselves live in the model.
+// stacks themselves live in the model's shared history controller.
 export interface GridUndoRedoOptions {
   model: Model
   focus: SelectionFocusHooks
@@ -18,13 +18,6 @@ export interface GridUndoRedoOptions {
 
 export function createGridUndoRedo(opts: GridUndoRedoOptions) {
   const { model, focus, sel } = opts
-
-  let historyState = $state<HistoryState>({ canUndo: false, canRedo: false })
-  $effect(() => {
-    return model.onHistory(state => {
-      historyState = state
-    })
-  })
 
   function restoreFocusAfterHistoryChange() {
     const cell = sel.selectedCell
@@ -69,8 +62,8 @@ export function createGridUndoRedo(opts: GridUndoRedoOptions) {
   }
 
   return {
-    get historyState() {
-      return historyState
+    get historyState(): HistoryState {
+      return { canUndo: model.canUndo, canRedo: model.canRedo }
     },
     handleHistoryKeydown,
     undo,
