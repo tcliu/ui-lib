@@ -93,6 +93,7 @@ const CONVERTED_PAGE_SLUGS = [
   'data-grid',
   'data-table',
   'date-input',
+  'date-range',
   'form-dialog',
   'editable-text',
   'field-table',
@@ -101,11 +102,13 @@ const CONVERTED_PAGE_SLUGS = [
   'lazy-code-editor',
   'menu',
   'number-input',
+  'number-range',
   'pagination',
   'password-input',
   'resizable',
   'search-input',
   'select-dropdown',
+  'slider',
   'spinner',
   'splitter',
   'structure-tree',
@@ -115,6 +118,7 @@ const CONVERTED_PAGE_SLUGS = [
   'text-input',
   'toast',
   'tooltip',
+  'volume-control',
 ]
 
 // The converted-page list is the registry's snippet set; guard that a page

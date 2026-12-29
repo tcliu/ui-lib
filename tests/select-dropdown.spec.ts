@@ -205,6 +205,19 @@ test('showcase: the SelectDropdown variant and hideOutline cells restyle the tri
   await expect(trigger).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
 
+test('showcase: the SelectDropdown option panel sits one size-ratio gap below the trigger', async ({ page }) => {
+  await page.goto('/components/select-dropdown')
+  await page.waitForLoadState('networkidle')
+
+  const demo = showcaseDemo(page)
+  const trigger = demo.locator('button[role="combobox"]')
+  await trigger.click()
+  const panel = page.getByRole('listbox')
+  await expect(panel).toBeVisible()
+  const [triggerBox, panelBox] = await Promise.all([trigger.boundingBox(), panel.boundingBox()])
+  expect(Math.abs(panelBox!.y - (triggerBox!.y + triggerBox!.height) - 2.4)).toBeLessThanOrEqual(1)
+})
+
 test('showcase: double-clicking the filterable SelectDropdown selects the whole value', async ({ page }) => {
   await page.goto('/components/select-dropdown')
   await page.waitForLoadState('networkidle')

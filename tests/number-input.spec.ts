@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { editorContains, showCodeToggle, showcaseDemo } from './helpers'
+import {
+  editorContains,
+  openShowcaseTab,
+  showCodeToggle,
+  showcaseDemo,
+  showcaseProps,
+} from './helpers'
 
 // A stepper press must not move focus off the field. The stepper is a
 // pointer-only raw-button pair; without cancelling the press it takes focus,
@@ -54,4 +60,43 @@ test('showcase: the NumberInput steppers preset hides the steppers and outline',
   expect(await editorContains(page, 'showControls={false}')).toBe(true)
   expect(await editorContains(page, 'hideOutline')).toBe(true)
   expect(await editorContains(page, 'className')).toBe(false)
+})
+
+// An off-grid snapBase must sample the native range continuously: a numeric
+// step would quantize the pointer to the min grid (58 -> 60) before the field
+// snaps it to the snapBase grid (65 instead of 55).
+test('showcase: an off-grid snapBase slider snaps the pointer sample before quantizing', async ({
+  page,
+}) => {
+  await page.goto('/components/number-input')
+  await page.waitForLoadState('networkidle')
+  await openShowcaseTab(page, 'Props')
+  const props = showcaseProps(page)
+  const fillNumber = async (name: string, value: string) => {
+    const input = props.getByRole('textbox', { name: `${name} value`, exact: true })
+    await input.fill(value)
+    await input.blur()
+  }
+  await fillNumber('min', '0')
+  await fillNumber('max', '100')
+  await fillNumber('step', '10')
+  await fillNumber('snapBase', '5')
+  await props.getByRole('checkbox', { name: 'slider value', exact: true }).check({ force: true })
+  await openShowcaseTab(page, 'Demo')
+
+  const demo = showcaseDemo(page)
+  const slider = demo.locator('input[type="range"]')
+  await expect(slider).toHaveAttribute('step', 'any')
+  await slider.scrollIntoViewIfNeeded()
+  const box = await slider.boundingBox()
+  if (!box) {
+    throw new Error('slider box not found')
+  }
+  const x = box.x + box.width * 0.58
+  const y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y)
+  await page.mouse.up()
+  await expect(demo.getByRole('textbox')).toHaveValue('55')
 })

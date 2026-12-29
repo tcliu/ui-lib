@@ -1,12 +1,19 @@
 import { expect, test } from '@playwright/test'
-import { compileSnippet, editorContains, normalizeDemoText, replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor, snippetError } from './helpers'
+import {
+  compileSnippet,
+  editorContains,
+  normalizeDemoText,
+  replaceSnippet,
+  showCodeToggle,
+  showcaseDemo,
+  snippetEditor,
+  snippetError,
+} from './helpers'
 
 // StructureTree follows the converted showcase layout: the code toggle sits
 // beside the component title and the props table appends an editable Value
 // column. The demo tree starts from the default nodes with editing wired.
-test('showcase: StructureTree hosts its code toggle in the title row beside a Value column', async ({
-  page,
-}) => {
+test('showcase: StructureTree hosts its code toggle in the title row beside a Value column', async ({ page }) => {
   await page.goto('/components/structure-tree')
   // Hydration binds the toggle and compile handlers; wait before interacting.
   await page.waitForLoadState('networkidle')
@@ -80,6 +87,47 @@ test('showcase: editing a StructureTree leaf updates the demo in place', async (
   await expect(demo).not.toContainText('Engineer')
 })
 
+test('showcase: each StructureTree node has undo/redo after its copy action', async ({ page }) => {
+  await page.goto('/components/structure-tree')
+  await page.waitForLoadState('networkidle')
+
+  const demo = showcaseDemo(page)
+  await expect(demo).toContainText('"Engineer"')
+  const undo = demo.getByRole('button', { name: 'Undo $.role', exact: true })
+  const redo = demo.getByRole('button', { name: 'Redo $.role', exact: true })
+  const reset = demo.getByRole('button', { name: 'Reset $.role', exact: true })
+  await expect(undo).toHaveCount(0)
+  await expect(redo).toHaveCount(0)
+  await expect(reset).toHaveCount(0)
+
+  await demo.getByRole('button', { name: 'Edit $.role' }).click()
+  const input = demo.getByRole('textbox').first()
+  await input.fill('Captain')
+  await input.press('Enter')
+  await expect(demo).toContainText('"Captain"')
+  await demo.locator('[data-structure-row="$.role"]').hover()
+  await expect(undo).toBeVisible()
+  await expect(undo).toBeEnabled()
+  await expect(redo).toBeVisible()
+  await expect(redo).toBeDisabled()
+  await expect(reset).toBeEnabled()
+
+  await undo.click()
+  await expect(demo).toContainText('"Engineer"')
+  await expect(undo).toBeDisabled()
+  await expect(redo).toBeEnabled()
+  // Undoing the child also moves the root's history pointer, enabling Redo.
+  await expect(demo.getByRole('button', { name: 'Redo $', exact: true })).toBeEnabled()
+
+  await redo.click()
+  await expect(demo).toContainText('"Captain"')
+  await expect(redo).toBeDisabled()
+
+  await reset.click()
+  await expect(demo).toContainText('"Engineer"')
+  await expect(reset).toBeDisabled()
+})
+
 test('showcase: the StructureTree value eye resets to the default tree', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/components/structure-tree')
@@ -101,10 +149,7 @@ test('showcase: the StructureTree value eye resets to the default tree', async (
   await expect(demo).toContainText('Ada Lovelace')
 })
 
-test('showcase: editing a nested object through its edit dialog formats and saves', async ({
-  page,
-  context,
-}) => {
+test('showcase: editing a nested object through its edit dialog formats and saves', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/components/structure-tree')
   await page.waitForLoadState('networkidle')
@@ -122,17 +167,34 @@ test('showcase: editing a nested object through its edit dialog formats and save
   await expect(dialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
 
   // Compact JSON formats to two-space indent on Format.
-  await replaceSnippet(page, '{"city":"Paris"}', dialog)
+  await replaceSnippet(page, '{"city":"Paris","postcode":"W1 2AB"}', dialog)
   await dialog.getByRole('button', { name: 'Format' }).click()
   expect(await editorContains(page, '"city": "Paris"', dialog)).toBe(true)
 
-  // OK commits the parsed object to the node path. The node stays collapsed
-  // as object{1}, so expand it to see the saved value.
+  // OK commits the parsed object to the node path. The node stays collapsed,
+  // so expand it to see the saved values.
   await dialog.getByRole('button', { name: 'OK', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await demo.getByRole('button', { name: 'Expand address' }).click()
   await expect(demo).toContainText('Paris')
+  await expect(demo).toContainText('W1 2AB')
   await expect(demo).not.toContainText('London')
+
+  // The JSON edit also populated the changed child nodes' history. Undoing one
+  // child leaves the object in an intermediate state and still undoable.
+  const childUndo = demo.getByRole('button', { name: 'Undo $.address.city', exact: true })
+  await expect(childUndo).toBeEnabled()
+  await childUndo.click()
+  await expect(demo).toContainText('London')
+  await expect(demo).not.toContainText('Paris')
+  await expect(demo).toContainText('W1 2AB')
+
+  const objectUndo = demo.getByRole('button', { name: 'Undo $.address', exact: true })
+  await expect(objectUndo).toBeEnabled()
+  await objectUndo.click()
+  await expect(demo).toContainText('London')
+  await expect(demo).toContainText('E1 6AN')
+  await expect(demo).not.toContainText('W1 2AB')
 })
 
 test('showcase: renaming a nested object key through double-click', async ({ page }) => {
@@ -151,32 +213,29 @@ test('showcase: renaming a nested object key through double-click', async ({ pag
   await expect(demo).not.toContainText('address')
 })
 
-test('showcase: the StructureTree row class eyes apply and unapply without losing text', async ({
-  page,
-}) => {
+test('showcase: the StructureTree row class eyes apply and unapply without losing text', async ({ page }) => {
   await page.goto('/components/structure-tree')
   await page.waitForLoadState('networkidle')
 
   const demo = showcaseDemo(page)
-  // The applied override class is the demo's own marker: anchor on it instead
-  // of a DOM-nesting chain, and prove it is absent first so the later counts
-  // cannot pass vacuously.
-  const customized = demo.locator('.gap-9')
-  await expect(customized).toHaveCount(0)
+  // The root row carries the applied override class: anchor on the row hook
+  // instead of a DOM-nesting chain, and prove it is absent first.
+  const rootRow = demo.locator('[data-structure-row="$"]')
+  await expect(rootRow).not.toHaveClass(/gap-9/)
 
   // Typing a customization applies it live.
   await page
     .getByRole('textbox', { name: 'containerRowClass value', exact: true })
     .fill('gap-9 rounded py-1 hover:bg-slate-800/40')
-  await expect(customized.first()).toBeVisible()
+  await expect(rootRow).toHaveClass(/gap-9/)
 
   // Unapplying drops it from the demo while the committed text stays.
   await page.getByRole('button', { name: 'Unapply containerRowClass' }).click()
-  await expect(customized).toHaveCount(0)
+  await expect(rootRow).not.toHaveClass(/gap-9/)
 
   // Re-applying restores it without retyping.
   await page.getByRole('button', { name: 'Apply containerRowClass' }).click()
-  await expect(customized.first()).toBeVisible()
+  await expect(rootRow).toHaveClass(/gap-9/)
 })
 
 test('showcase: editing a StructureTree key or value never moves the row text', async ({ page }) => {
@@ -187,57 +246,38 @@ test('showcase: editing a StructureTree key or value never moves the row text', 
   await expect(demo).toContainText('"Engineer"')
 
   // The name-edit row keeps the value as a span, the value-edit row swaps it for
-  // the input, so the anchor is whichever exists; positions are read from the
-  // row's own children and compared across the three states.
-  const geometry = () =>
-    demo.evaluate(el => {
-      const anchor =
-        [...el.querySelectorAll('span')].find(span => span.textContent === '"Engineer"') ??
-        el.querySelector('input')
-      const row = anchor!.closest('div[class*="w-fit"]') as HTMLElement
-      const rect = row.getBoundingClientRect()
-      const spans = [...row.querySelectorAll(':scope > span')]
-      const colon = spans.find(span => span.textContent === ':')
-      const valueSpan = spans.find(span => span.textContent === '"Engineer"')
-      const input = row.querySelector('input')
-      const key = [...row.querySelectorAll(':scope > button')].find(
-        button => button.textContent === 'role',
-      )
-      const valueButton = [...row.querySelectorAll(':scope > button')].find(
-        button => button.textContent === '"Engineer"',
-      )
-      const inputRect = input?.getBoundingClientRect()
-      return {
-        rowTop: rect.top,
-        rowHeight: rect.height,
-        colonLeft: colon ? colon.getBoundingClientRect().left : null,
-        colonRight: colon ? colon.getBoundingClientRect().right : null,
-        valueLeft: valueButton
-          ? valueButton.getBoundingClientRect().left
-          : valueSpan
-            ? valueSpan.getBoundingClientRect().left
-            : (inputRect?.left ?? null),
-        valueWidth: valueButton
-          ? valueButton.getBoundingClientRect().width
-          : (valueSpan?.getBoundingClientRect().width ?? null),
-        keyWidth: key ? key.getBoundingClientRect().width : null,
-        inputWidth: inputRect?.width ?? null,
-        ringLeft: input && inputRect
-          ? inputRect.left - Number.parseFloat(getComputedStyle(input).outlineOffset)
-          : null,
-      }
-    })
+  // the input, so each part is anchored by its data hook and compared across
+  // the three states.
+  const row = demo.locator('[data-structure-row="$.role"]')
+  const geometry = async () => {
+    const rowBox = await row.boundingBox()
+    const colonBox = await row.locator('[data-structure-colon]').boundingBox()
+    const valueBox = await row.locator('[data-structure-value]').boundingBox()
+    const keyBox = await row.locator('[data-structure-key]').boundingBox()
+    const input = row.getByRole('textbox')
+    const inputBox = (await input.count()) > 0 ? await input.boundingBox() : null
+    const ringOffset = inputBox
+      ? await input.evaluate(el => Number.parseFloat(getComputedStyle(el).outlineOffset))
+      : null
+    return {
+      rowTop: rowBox?.y ?? null,
+      rowHeight: rowBox?.height ?? null,
+      colonLeft: colonBox?.x ?? null,
+      colonRight: colonBox ? colonBox.x + colonBox.width : null,
+      valueLeft: valueBox?.x ?? null,
+      valueWidth: valueBox?.width ?? null,
+      keyWidth: keyBox?.width ?? null,
+      inputWidth: inputBox?.width ?? null,
+      ringLeft: inputBox && ringOffset !== null ? inputBox.x - ringOffset : null,
+    }
+  }
 
   const before = await geometry()
 
   // Renaming the key: the input takes the key's exact box, so the colon and the
   // value behind it keep their positions and the row keeps its height.
-  await demo.evaluate(el => {
-    ;[...el.querySelectorAll('button')]
-      .find(button => button.textContent === 'role')
-      ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-  })
-  await expect(demo.locator('input')).toBeVisible()
+  await row.getByRole('button', { name: 'role', exact: true }).dblclick()
+  await expect(row.getByRole('textbox')).toBeVisible()
   const renaming = await geometry()
   expect(renaming.inputWidth).toBeCloseTo(before.keyWidth!, 0)
   expect(renaming.rowTop).toBeCloseTo(before.rowTop, 0)
@@ -256,12 +296,8 @@ test('showcase: editing a StructureTree key or value never moves the row text', 
   // Editing the value: the field lands on the displayed value's box (quotes
   // included) with no shift, and the wider colon→value spacing keeps its ring
   // clear of the colon.
-  await demo.evaluate(el => {
-    ;[...el.querySelectorAll('button')]
-      .find(button => button.textContent === '"Engineer"')
-      ?.click()
-  })
-  await expect(demo.locator('input')).toBeVisible()
+  await row.getByRole('button', { name: '"Engineer"', exact: true }).click()
+  await expect(row.getByRole('textbox')).toBeVisible()
   const editingValue = await geometry()
   expect(editingValue.rowTop).toBeCloseTo(before.rowTop, 0)
   expect(editingValue.rowHeight).toBeCloseTo(before.rowHeight, 0)
@@ -271,9 +307,7 @@ test('showcase: editing a StructureTree key or value never moves the row text', 
   expect(editingValue.inputWidth).toBeCloseTo(before.valueWidth!, 0)
 })
 
-test('showcase: double-clicking a StructureTree key or value puts the caret at the end', async ({
-  page,
-}) => {
+test('showcase: double-clicking a StructureTree key or value puts the caret at the end', async ({ page }) => {
   await page.goto('/components/structure-tree')
   await page.waitForLoadState('networkidle')
 
@@ -285,8 +319,8 @@ test('showcase: double-clicking a StructureTree key or value puts the caret at t
   // The value button enters edit on the first click, so the second click of a
   // double-click lands inside the freshly mounted field; the caret must still
   // land at the end rather than the browser selecting the word.
-  await demo.locator('button').filter({ hasText: '"Engineer"' }).first().dblclick()
-  const valueInput = demo.locator('input')
+  await demo.getByRole('button', { name: '"Engineer"', exact: true }).dblclick()
+  const valueInput = demo.getByRole('textbox')
   await expect(valueInput).toBeVisible()
   await expect
     .poll(() => valueInput.evaluate((el: HTMLInputElement) => [el.value.length, el.selectionStart, el.selectionEnd]))
@@ -301,7 +335,7 @@ test('showcase: double-clicking a StructureTree key or value puts the caret at t
   // The key rename field, mounted by the double-click itself, behaves the same.
   await page.keyboard.press('Escape')
   await demo.getByRole('button', { name: 'role', exact: true }).dblclick()
-  const nameInput = demo.locator('input')
+  const nameInput = demo.getByRole('textbox')
   await expect(nameInput).toBeVisible()
   await expect
     .poll(() => nameInput.evaluate((el: HTMLInputElement) => [el.value.length, el.selectionStart, el.selectionEnd]))
@@ -312,35 +346,22 @@ test('showcase: double-clicking a StructureTree key or value puts the caret at t
     .toEqual([0, 4])
 })
 
-test('showcase: a StructureTree row action pair sits tight and vertically centered', async ({
-  page,
-}) => {
+test('showcase: a StructureTree row action pair sits tight and vertically centered', async ({ page }) => {
   await page.goto('/components/structure-tree')
   await page.waitForLoadState('networkidle')
 
   const demo = showcaseDemo(page)
   await expect(demo).toContainText('"Engineer"')
 
-  const pair = await demo.evaluate(el => {
-    const button = (name: string) =>
-      [...el.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === name)!
-    const edit = button('Edit $.role').getBoundingClientRect()
-    const copy = button('Copy $.role').getBoundingClientRect()
-    return {
-      gap: copy.left - edit.right,
-      editCenter: edit.top + edit.height / 2,
-      copyCenter: copy.top + copy.height / 2,
-    }
-  })
-
-  expect(pair.gap).toBeGreaterThanOrEqual(0)
-  expect(pair.gap).toBeLessThanOrEqual(2)
-  expect(pair.editCenter).toBeCloseTo(pair.copyCenter, 0)
+  const edit = await demo.getByRole('button', { name: 'Edit $.role', exact: true }).boundingBox()
+  const copy = await demo.getByRole('button', { name: 'Copy $.role', exact: true }).boundingBox()
+  if (!edit || !copy) throw new Error('row action buttons not found')
+  expect(copy.x - (edit.x + edit.width)).toBeGreaterThanOrEqual(0)
+  expect(copy.x - (edit.x + edit.width)).toBeLessThanOrEqual(2)
+  expect(edit.y + edit.height / 2).toBeCloseTo(copy.y + copy.height / 2, 0)
 })
 
-test('showcase: StructureTree hints use the custom tooltip, never a native title', async ({
-  page,
-}) => {
+test('showcase: StructureTree hints use the custom tooltip, never a native title', async ({ page }) => {
   await page.goto('/components/structure-tree')
   await page.waitForLoadState('networkidle')
 
@@ -357,7 +378,7 @@ test('showcase: StructureTree hints use the custom tooltip, never a native title
 
   // The value hint carries its node path and is custom too. Its Tooltip sits
   // flush in the button, so no stray whitespace widens the row's text.
-  const value = demo.locator('button').filter({ hasText: '"Engineer"' }).first()
+  const value = demo.getByRole('button', { name: '"Engineer"', exact: true })
   expect(await value.getAttribute('title')).toBeNull()
   const valueText = await value.textContent()
   expect(valueText).toBe(valueText?.trim())

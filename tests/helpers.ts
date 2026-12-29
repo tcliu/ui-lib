@@ -39,6 +39,11 @@ export function showcaseDemoPane(page: Page): Locator {
   return showcaseBlock(page).locator('[data-tabs-pane="demo"]')
 }
 
+// The demo pane's scrollport (the Demo tab's scrolling body).
+export function showcaseDemoBody(page: Page): Locator {
+  return showcaseDemoPane(page).locator('[data-showcase-pane-body]')
+}
+
 // A phone-width component picker floats over the page and makes the main column
 // inert; close it before interacting with the demo or props table.
 export async function dismissPicker(page: Page): Promise<void> {
@@ -97,6 +102,14 @@ export async function closeSnippet(page: Page): Promise<void> {
 // from any demo-owned reset.
 export function headerReset(page: Page): Locator {
   return showcaseTitlebar(page).getByRole('button', { name: 'Reset', exact: true })
+}
+
+export function headerUndo(page: Page): Locator {
+  return showcaseTitlebar(page).getByRole('button', { name: 'Undo', exact: true })
+}
+
+export function headerRedo(page: Page): Locator {
+  return showcaseTitlebar(page).getByRole('button', { name: 'Redo', exact: true })
 }
 
 // The shell-owned code region; a portaled dialog hosts its own editor instead.

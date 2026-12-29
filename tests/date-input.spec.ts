@@ -95,91 +95,6 @@ test('showcase: the open calendar follows a value typed into the field', async (
   await expect(selectedCell.getByRole('button', { name: /March 4, 2027/ })).toBeVisible()
 })
 
-test('showcase: the range toggle turns the field into a from/to pair', async ({ page }) => {
-  await page.goto('/components/date-input')
-  await page.waitForLoadState('networkidle')
-
-  const demo = showcaseDemo(page)
-  await expect(demo.getByRole('textbox')).toHaveCount(1)
-
-  await page.getByRole('checkbox', { name: 'range value', exact: true }).check({ force: true })
-  // Two independent fields, each with its own calendar affordance.
-  await expect(demo.getByRole('textbox')).toHaveCount(2)
-  await expect(demo.getByRole('button', { name: 'From: Choose a date' })).toBeVisible()
-  // A pick in the end field writes that end only.
-  await demo.getByRole('button', { name: 'To: Choose a date' }).click()
-  await page.locator('[role="dialog"] button[aria-current="date"]').click()
-  await expect(demo).toContainText(/range: — – \d{4}-\d{2}-\d{2}/)
-})
-
-test('showcase: filling one end of the range hands the focus to the empty one', async ({ page }) => {
-  await page.goto('/components/date-input')
-  await page.waitForLoadState('networkidle')
-
-  const demo = showcaseDemo(page)
-  await page.getByRole('checkbox', { name: 'range value', exact: true }).check({ force: true })
-
-  const from = demo.getByRole('textbox').first()
-  await from.fill('2026-09-10')
-  await from.press('Enter')
-  // The empty end takes the focus and opens its own calendar.
-  await expect(demo.getByRole('textbox').nth(1)).toBeFocused()
-  await expect(page.locator('[role="dialog"]')).toBeVisible()
-  await expect(demo).toContainText('range: 2026-09-10 –')
-})
-
-test('showcase: a pick before the start becomes the start', async ({ page }) => {
-  await page.goto('/components/date-input')
-  await page.waitForLoadState('networkidle')
-
-  const demo = showcaseDemo(page)
-  await page.getByRole('checkbox', { name: 'range value', exact: true }).check({ force: true })
-
-  const from = demo.getByRole('textbox').first()
-  await from.fill('2026-09-19')
-  await from.press('Enter')
-  // The end's own calendar is open on the start's month; a pick before the
-  // start becomes the start, and the old start becomes the end.
-  await page.locator('[role="dialog"] button', { hasText: /^5$/ }).click()
-  await expect(demo).toContainText('range: 2026-09-05 – 2026-09-19')
-})
-
-test('showcase: a clock stepped past the other end swaps the ends', async ({ page }) => {
-  await page.goto('/components/date-input')
-  await page.waitForLoadState('networkidle')
-
-  const demo = showcaseDemo(page)
-  await page.getByRole('checkbox', { name: 'range value', exact: true }).check({ force: true })
-  await page.getByRole('checkbox', { name: 'time value', exact: true }).check({ force: true })
-  await page.getByRole('textbox', { name: 'from value', exact: true }).fill('2026-10-14T00:00:00')
-  await page.getByRole('textbox', { name: 'to value', exact: true }).fill('2026-10-14T00:05:00')
-
-  await demo.getByRole('button', { name: 'From: Choose a date' }).click()
-  // The start's clock steps past the end's, so the two ends exchange.
-  const hour = page.locator('[role="dialog"] input[aria-label="Hour"]')
-  await hour.focus()
-  await hour.press('ArrowUp')
-  await expect(demo).toContainText('range: 2026-10-14T00:05:00 – 2026-10-14T01:00:00')
-})
-
-test('showcase: the range highlight paints the days between the ends', async ({ page }) => {
-  await page.goto('/components/date-input')
-  await page.waitForLoadState('networkidle')
-
-  const demo = showcaseDemo(page)
-  await page.getByRole('checkbox', { name: 'range value', exact: true }).check({ force: true })
-  await page.getByRole('checkbox', { name: 'highlightRange value', exact: true }).check({ force: true })
-  await page.getByRole('textbox', { name: 'from value', exact: true }).fill('2026-09-01')
-  await page.getByRole('textbox', { name: 'to value', exact: true }).fill('2026-09-19')
-
-  await demo.getByRole('button', { name: 'From: Choose a date' }).click()
-  // The panel is portalled to document.body, so it is asserted page-wide.
-  const panel = page.locator('[role="dialog"]')
-  await expect(panel).toContainText('September 2026')
-  // The days between the ends read as one highlighted span.
-  await expect(panel.locator('button', { hasText: /^10$/ })).toHaveClass(/bg-cyan-500\/15/)
-  await expect(panel.locator('button', { hasText: /^25$/ })).not.toHaveClass(/bg-cyan-500\/15/)
-})
 
 test('showcase: the time row carries a stepped segment and rolls the date', async ({ page }) => {
   await page.goto('/components/date-input')
@@ -246,16 +161,11 @@ test('showcase: the DateInput variant and hideOutline Value cells drive each fie
   await expect(field).toHaveClass(/bg-slate-950/)
   await expect(field).not.toHaveClass(/border-slate-700/)
 
-  // Embedded hands the whole box to the caller, on both ends of a range too.
+  // Embedded hands the whole box to the caller.
   await page.getByRole('combobox', { name: 'variant value', exact: true }).click()
   await page.getByRole('option', { name: 'embedded' }).click()
   await expect(field).toHaveClass(/bg-transparent/)
   await expect(field).not.toHaveClass(/bg-slate-950/)
-
-  await page.getByRole('checkbox', { name: 'range value', exact: true }).check({ force: true })
-  for (const end of await demo.getByRole('textbox').all()) {
-    await expect(end).toHaveClass(/bg-transparent/)
-  }
 })
 
 test('showcase: the DateInput format Value cell drives the field text', async ({ page }) => {

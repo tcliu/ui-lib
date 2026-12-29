@@ -14,6 +14,8 @@ const CASES = [
   { slug: 'autocomplete', name: 'AutoComplete' },
   { slug: 'select-dropdown', name: 'SelectDropdown', control: 'button' },
   { slug: 'date-input', name: 'DateInput' },
+  { slug: 'date-range', name: 'DateRange' },
+  { slug: 'tag-input', name: 'TagInput' },
 ] as const
 
 for (const { slug, name, control } of CASES) {

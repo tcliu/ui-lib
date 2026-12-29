@@ -1,14 +1,34 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import {
   closeSnippet,
+  compileSnippet,
+  dismissPicker,
   editorContains,
   openShowcaseTab,
   openSnippet,
   replaceSnippet,
+  showcaseBlock,
   showcaseDemo,
+  showcaseDemoBody,
+  showcaseDemoPane,
   showcaseProps,
   snippetEditor,
 } from './helpers'
+
+// Body rows only: the header row stays pinned in a split header table, and it
+// carries column headers instead of cells.
+function bodyRows(scope: Locator): Locator {
+  // The inner locator is queried against each candidate row, so it must be
+  // rooted at the page rather than carrying the showcase scope's ancestor.
+  return scope.getByRole('row').filter({ has: scope.page().getByRole('cell') })
+}
+
+async function selectLayout(page: import('@playwright/test').Page, value: 'flow' | 'sticky' | 'fill') {
+  await openShowcaseTab(page, 'Props')
+  await page.getByRole('combobox', { name: 'layout value', exact: true }).click()
+  await page.getByRole('option', { name: value, exact: true }).click()
+  await openShowcaseTab(page, 'Demo')
+}
 
 test('showcase: DataTable toolbar hosts search plus column selector and reset', async ({ page }) => {
   await page.goto('/components/data-table')
@@ -28,15 +48,15 @@ test('showcase: DataTable toolbar hosts search plus column selector and reset', 
   expect(order[1]).toBeLessThan(order[2])
 
   // Searching narrows the rows; the selector hides a column; reset restores it.
-  const statusCell = section.locator('tbody td', { hasText: 'Active' }).first()
+  const statusCell = section.getByRole('cell', { name: 'Active', exact: true }).first()
   await search.fill('Viewer')
-  await expect(section.locator('tbody tr')).toHaveCount(1)
+  await expect(bodyRows(section)).toHaveCount(1)
   await search.fill('')
-  await expect(section.locator('tbody tr')).toHaveCount(20)
+  await expect(bodyRows(section)).toHaveCount(20)
   await section.getByRole('button', { name: 'Choose columns' }).click()
   // The panel is portaled to the body by positionPanel, so it is no longer a
   // descendant of the section; select it by role instead.
-  const panel = page.locator('.panel[role="group"]')
+  const panel = page.getByRole('group', { name: 'Choose columns' })
   await expect(panel).toBeVisible()
   // The panel drops below the trigger, fully inside the viewport.
   const inViewport = await panel.evaluate(el => {
@@ -44,16 +64,96 @@ test('showcase: DataTable toolbar hosts search plus column selector and reset', 
     return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth
   })
   expect(inViewport).toBe(true)
-  await panel.locator('label', { hasText: 'Status' }).click()
+  const statusToggle = panel.getByRole('checkbox', { name: 'Status', exact: true })
+  await statusToggle.focus()
+  await page.keyboard.press('Space')
   await expect(statusCell).toHaveCount(0)
   await section.getByRole('button', { name: 'Reset columns' }).click()
-  await expect(section.locator('tbody td', { hasText: 'Active' }).first()).toBeVisible()
+  await expect(section.getByRole('cell', { name: 'Active', exact: true }).first()).toBeVisible()
 
   // Resizable columns are off by default; the settings panel enables them.
   await expect(section.getByRole('button', { name: /^Resize / })).toHaveCount(0)
 
   // The row total rides at the pagination row's right edge.
   await expect(section.getByRole('navigation').getByText('75 rows')).toBeVisible()
+})
+
+test('showcase: the DataTable demo always uses the tabbed layout and fill fills its pane', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1400 })
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const block = showcaseBlock(page)
+  // Even on a tall desktop the DataTable demo stays on Demo/Props tabs.
+  await expect(block).toHaveAttribute('data-showcase-layout', 'tabs')
+  await openShowcaseTab(page, 'Demo')
+  const demo = showcaseDemo(page)
+  await expect(demo.getByRole('table')).toHaveCount(1)
+
+  await selectLayout(page, 'fill')
+  await expect(block).toHaveAttribute('data-showcase-layout', 'tabs')
+  await expect(demo.getByRole('table')).toHaveCount(2)
+  const pane = showcaseDemoPane(page)
+  const demoBox = (await demo.boundingBox())!
+  const paneBox = (await pane.boundingBox())!
+  expect(demoBox.height).toBeGreaterThan(28 * 16)
+  expect(Math.abs(demoBox.height - paneBox.height)).toBeLessThanOrEqual(2)
+
+  // Switching back to flow keeps the tabs.
+  await selectLayout(page, 'flow')
+  await expect(block).toHaveAttribute('data-showcase-layout', 'tabs')
+  await expect(demo.getByRole('table')).toHaveCount(1)
+})
+
+test('showcase: stickyPagination pins the DataTable demo footer in its scrolling Demo pane', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 520 })
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  await selectLayout(page, 'sticky')
+
+  const demo = showcaseDemo(page)
+  const band = demo.locator('[data-table-pagination]')
+  const pane = showcaseDemoBody(page)
+  const tableBody = demo.locator('[data-table-scroll]')
+  await expect(band).toHaveAttribute('data-table-pagination', 'sticky')
+  await expect(band).toHaveCSS('position', 'sticky')
+  await expect.poll(() => pane.evaluate(el => el.scrollHeight > el.clientHeight + 4)).toBe(true)
+  // Only the Demo pane scrolls: the table's own body grows with its rows.
+  await expect.poll(() => tableBody.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+  const pinned = async () => {
+    const bandBottom = await band.evaluate(el => el.getBoundingClientRect().bottom)
+    const paneBottom = await pane.evaluate(el => el.getBoundingClientRect().bottom)
+    return Math.abs(bandBottom - paneBottom) <= 2
+  }
+  await pane.evaluate(el => {
+    el.scrollTop = 0
+  })
+  await expect.poll(pinned).toBe(true)
+  // The sticky band owns its 12px bottom gap inside the pane, and the page
+  // reserves its own 12px bottom padding below the stage.
+  const navBottomGap = await demo
+    .getByRole('navigation', { name: 'Pagination' })
+    .evaluate(el => Math.round(window.innerHeight - el.getBoundingClientRect().bottom))
+  expect(navBottomGap).toBe(24)
+  await pane.evaluate(el => {
+    el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) / 2)
+  })
+  await expect.poll(pinned).toBe(true)
+})
+
+test('showcase: DataTable page-size All shows every row on one page', async ({ page }) => {
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+  await expect(bodyRows(demo)).toHaveCount(20)
+
+  await demo.getByRole('combobox', { name: 'Page size' }).click()
+  await page.getByRole('option', { name: 'All', exact: true }).click()
+  await expect(bodyRows(demo)).toHaveCount(75)
+  await expect(demo.getByRole('combobox', { name: 'Page size' })).toHaveText('All')
 })
 
 test('showcase: DataTable Value cells drive the demo table', async ({ page }) => {
@@ -65,7 +165,7 @@ test('showcase: DataTable Value cells drive the demo table', async ({ page }) =>
 
   // Pristine: search visible, no selection column.
   await expect(demo.getByRole('searchbox', { name: 'Search' })).toBeVisible()
-  await expect(demo.locator('tbody input[type="checkbox"]')).toHaveCount(0)
+  await expect(bodyRows(demo).getByRole('checkbox')).toHaveCount(0)
 
   // The selectable Value cell (default off) adds the row checkboxes. Its input
   // is clipped, so toggle from the keyboard like a keyboard user would.
@@ -74,23 +174,20 @@ test('showcase: DataTable Value cells drive the demo table', async ({ page }) =>
   await selectableBox.focus()
   await page.keyboard.press('Space')
   await openShowcaseTab(page, 'Demo')
-  await expect(demo.locator('tbody input[type="checkbox"]')).toHaveCount(20)
+  await expect(bodyRows(demo).getByRole('checkbox')).toHaveCount(20)
 
   // Clearing it back restores the pristine table.
   await openShowcaseTab(page, 'Props')
   await selectableBox.focus()
   await page.keyboard.press('Space')
   await openShowcaseTab(page, 'Demo')
-  await expect(demo.locator('tbody input[type="checkbox"]')).toHaveCount(0)
+  await expect(bodyRows(demo).getByRole('checkbox')).toHaveCount(0)
 
   // Placeholder text flows into the demo and the regenerated snippet source.
   await openShowcaseTab(page, 'Props')
   await page.getByRole('textbox', { name: 'searchPlaceholder value', exact: true }).fill('Find rows')
   await openShowcaseTab(page, 'Demo')
-  await expect(demo.getByRole('searchbox', { name: 'Search' })).toHaveAttribute(
-    'placeholder',
-    'Find rows',
-  )
+  await expect(demo.getByRole('searchbox', { name: 'Search' })).toHaveAttribute('placeholder', 'Find rows')
   await openSnippet(page)
   await expect(snippetEditor(page)).toBeVisible()
   expect(await editorContains(page, 'searchPlaceholder="Find rows"')).toBe(true)
@@ -98,10 +195,7 @@ test('showcase: DataTable Value cells drive the demo table', async ({ page }) =>
 
   // Reset returns every field to unset (the localized search placeholder).
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
-  await expect(demo.getByRole('searchbox', { name: 'Search' })).toHaveAttribute(
-    'placeholder',
-    'Search...',
-  )
+  await expect(demo.getByRole('searchbox', { name: 'Search' })).toHaveAttribute('placeholder', 'Search...')
 })
 
 test('showcase: the data-table demo stage has no resize handle', async ({ page }) => {
@@ -109,7 +203,7 @@ test('showcase: the data-table demo stage has no resize handle', async ({ page }
   await page.waitForLoadState('networkidle')
   const demo = showcaseDemo(page)
   await expect(demo).toBeVisible()
-  await expect(demo.locator('[role="separator"]')).toHaveCount(0)
+  await expect(demo.getByRole('separator')).toHaveCount(0)
 })
 
 test('showcase: the DataTable searchAriaLabel Value cell renames the search field', async ({ page }) => {
@@ -145,7 +239,7 @@ test('showcase: the DataTable searchKeys dialog feeds the snippet', async ({ pag
   await page.getByRole('button', { name: 'Edit searchKeys' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit searchKeys' })
   await expect(dialog).toBeVisible()
-  await expect(dialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
+  await expect(snippetEditor(page, dialog)).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '[\n  "name"\n]', dialog)
   await dialog.getByRole('button', { name: 'OK', exact: true }).click()
   await expect(dialog).toHaveCount(0)
@@ -163,37 +257,38 @@ test('showcase: the DataTable rows cell edits demo data through a dialog', async
   await page.waitForLoadState('networkidle')
   const demo = showcaseDemo(page)
 
-  await expect(demo.locator('tbody tr').first()).toContainText('Catalog')
+  await expect(bodyRows(demo).first()).toContainText('Catalog')
 
   // Invalid JSON blocks OK behind an inline error.
   await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Edit rows' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit rows' })
   await expect(dialog).toBeVisible()
-  await expect(dialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
+  await expect(snippetEditor(page, dialog)).toBeVisible({ timeout: 15000 })
   const ok = dialog.getByRole('button', { name: 'OK', exact: true })
   await replaceSnippet(page, 'nope', dialog)
   await expect(dialog.getByRole('alert')).toBeVisible()
   await expect(ok).toBeDisabled()
 
   // A valid list applies on OK and the demo follows it.
-  await replaceSnippet(page, '[{"id": "t1", "name": "Test row", "status": "Active", "owner": "Avery Chen", "region": "EMEA", "updated": "2026-01-01", "amount": "$1.00", "notes": "Ready"}]', dialog)
+  await replaceSnippet(
+    page,
+    '[{"id": "t1", "name": "Test row", "status": "Active", "owner": "Avery Chen", "region": "EMEA", "due": "2026-01-01", "updated": "2026-01-01T08:30:00", "amount": "$1.00", "notes": "Ready"}]',
+    dialog,
+  )
   await expect(dialog.getByRole('alert')).toHaveCount(0)
   await ok.click()
   await expect(dialog).toHaveCount(0)
   await openShowcaseTab(page, 'Demo')
-  await expect(demo.locator('tbody tr')).toHaveCount(1)
-  await expect(demo.locator('tbody tr').first()).toContainText('Test row')
+  await expect(bodyRows(demo)).toHaveCount(1)
+  await expect(bodyRows(demo).first()).toContainText('Test row')
 
   // Reset restores the default rows.
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
-  await expect(demo.locator('tbody tr').first()).toContainText('Catalog')
+  await expect(bodyRows(demo).first()).toContainText('Catalog')
 })
 
-test('showcase: the DataTable chooserColumns dialog drives column visibility', async ({
-  page,
-  context,
-}) => {
+test('showcase: the DataTable chooserColumns dialog drives column visibility', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/components/data-table')
   await page.waitForLoadState('networkidle')
@@ -203,7 +298,7 @@ test('showcase: the DataTable chooserColumns dialog drives column visibility', a
   await page.getByRole('button', { name: 'Edit chooserColumns' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit chooserColumns' })
   await expect(dialog).toBeVisible()
-  await expect(dialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
+  await expect(snippetEditor(page, dialog)).toBeVisible({ timeout: 15000 })
   const ok = dialog.getByRole('button', { name: 'OK', exact: true })
 
   // Invalid JSON blocks OK behind an inline error.
@@ -219,6 +314,7 @@ test('showcase: the DataTable chooserColumns dialog drives column visibility', a
     { key: 'status', header: 'Status', checked: true },
     { key: 'owner', header: 'Owner', checked: true },
     { key: 'region', header: 'Region', checked: true },
+    { key: 'due', header: 'Due', checked: true },
     { key: 'updated', header: 'Updated', checked: true },
     { key: 'amount', header: 'Amount', checked: true },
     { key: 'notes', header: 'Notes', checked: true },
@@ -248,33 +344,31 @@ test('showcase: the DataTable chooserColumns dialog drives column visibility', a
   await expect(demo.getByRole('columnheader', { name: 'Status' })).toBeVisible()
 })
 
-test('showcase: the DataTable sortKey and sortDirection Value cells drive sorting', async ({
-  page,
-}) => {
+test('showcase: the DataTable sortKey and sortDirection Value cells drive sorting', async ({ page }) => {
   await page.goto('/components/data-table')
   await page.waitForLoadState('networkidle')
   const demo = showcaseDemo(page)
 
   // Unset renders insertion order (Catalog first).
-  await expect(demo.locator('tbody tr').first()).toContainText('Catalog')
+  await expect(bodyRows(demo).first()).toContainText('Catalog')
 
   // sortKey=name sorts ascending (Access first); desc flips it (Workflows first).
   await openShowcaseTab(page, 'Props')
   await page.getByRole('textbox', { name: 'sortKey value', exact: true }).fill('name')
   await openShowcaseTab(page, 'Demo')
-  await expect(demo.locator('tbody tr').first()).toContainText('Access')
+  await expect(bodyRows(demo).first()).toContainText('Access')
   await openShowcaseTab(page, 'Props')
   const direction = page.getByRole('combobox', { name: 'sortDirection value' })
   await direction.press('ArrowDown')
   await page.getByRole('option', { name: 'desc' }).click()
   await openShowcaseTab(page, 'Demo')
-  await expect(demo.locator('tbody tr').first()).toContainText('Workflows')
+  await expect(bodyRows(demo).first()).toContainText('Workflows')
 
   // Clearing sortKey restores insertion order.
   await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Clear sortKey' }).click()
   await openShowcaseTab(page, 'Demo')
-  await expect(demo.locator('tbody tr').first()).toContainText('Catalog')
+  await expect(bodyRows(demo).first()).toContainText('Catalog')
 })
 
 test('showcase: the DataTable rows eye resets and the searchKeys eye omits', async ({ page, context }) => {
@@ -287,25 +381,27 @@ test('showcase: the DataTable rows eye resets and the searchKeys eye omits', asy
   await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Edit rows' }).click()
   const rowsDialog = page.getByRole('dialog', { name: 'Edit rows' })
-  await expect(rowsDialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
-  await replaceSnippet(page, '[{"id": "t1", "name": "Test row", "status": "Active", "owner": "Avery Chen", "region": "EMEA", "updated": "2026-01-01", "amount": "$1.00", "notes": "Ready"}]', rowsDialog)
+  await expect(snippetEditor(page, rowsDialog)).toBeVisible({ timeout: 15000 })
+  await replaceSnippet(
+    page,
+    '[{"id": "t1", "name": "Test row", "status": "Active", "owner": "Avery Chen", "region": "EMEA", "due": "2026-01-01", "updated": "2026-01-01T08:30:00", "amount": "$1.00", "notes": "Ready"}]',
+    rowsDialog,
+  )
   await rowsDialog.getByRole('button', { name: 'OK', exact: true }).click()
   await openShowcaseTab(page, 'Demo')
-  await expect(demo.locator('tbody tr').first()).toContainText('Test row')
+  await expect(bodyRows(demo).first()).toContainText('Test row')
 
   // Unapplying resets to the default rows.
   await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Unapply rows' }).click()
   await openShowcaseTab(page, 'Demo')
-  await expect(demo.locator('tbody tr').first()).toContainText('Catalog')
+  await expect(bodyRows(demo).first()).toContainText('Catalog')
 
   // Committing searchKeys applies the eye; unapplying omits the prop.
   await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Edit searchKeys' }).click()
-  const keysDialog = page
-    .getByRole('dialog')
-    .filter({ has: page.getByRole('heading', { name: 'Edit searchKeys' }) })
-  await expect(keysDialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
+  const keysDialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Edit searchKeys' }) })
+  await expect(snippetEditor(page, keysDialog)).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '["name"]', keysDialog)
   await keysDialog.getByRole('button', { name: 'OK', exact: true }).click()
   await page.getByRole('button', { name: 'Unapply searchKeys' }).click()
@@ -327,7 +423,7 @@ test('showcase: a DataTable column resize handle widens its column', async ({ pa
   await page.keyboard.press('Space')
   await openShowcaseTab(page, 'Demo')
   const handles = demo.getByRole('button', { name: /^Resize / })
-  await expect(handles).toHaveCount(8)
+  await expect(handles).toHaveCount(9)
 
   // The demo declares no storageKey, so the widths stay session-only.
   const handle = handles.first()
@@ -356,7 +452,6 @@ test('showcase: a DataTable column resize handle widens its column', async ({ pa
   const settled = Number.parseFloat(await firstColumn.evaluate(el => el.style.width))
   expect(settled).toBeGreaterThanOrEqual(startWidth + 30)
 })
-
 
 test('showcase: the DataTable variant Value cell switches to the docs layout', async ({ page }) => {
   await page.goto('/components/data-table')
@@ -439,18 +534,12 @@ test('showcase: DataTable sticky columns pin to both edges while scrolling', asy
   // The selection header stays at the scrollport's left edge (its border box
   // starts one pixel before the sticky edge), the ID header and body cell stay
   // right after it, and the next column moves out of view.
+  await expect.poll(async () => Math.abs((await selectHeader.boundingBox())!.x - viewportLeft)).toBeLessThanOrEqual(2)
   await expect
-    .poll(async () => Math.abs((await selectHeader.boundingBox())!.x - viewportLeft))
+    .poll(async () => Math.abs((await firstHeader.boundingBox())!.x - (viewportLeft + selectWidth)))
     .toBeLessThanOrEqual(2)
   await expect
-    .poll(async () =>
-      Math.abs((await firstHeader.boundingBox())!.x - (viewportLeft + selectWidth)),
-    )
-    .toBeLessThanOrEqual(2)
-  await expect
-    .poll(async () =>
-      Math.abs((await firstBodyCell.boundingBox())!.x - (viewportLeft + selectWidth)),
-    )
+    .poll(async () => Math.abs((await firstBodyCell.boundingBox())!.x - (viewportLeft + selectWidth)))
     .toBeLessThanOrEqual(2)
   await expect.poll(async () => (await secondHeader.boundingBox())!.x).toBeLessThan(beforeScroll)
 
@@ -471,12 +560,8 @@ test('showcase: DataTable sticky columns pin to both edges while scrolling', asy
   // The scrollport pads its scroll area by the pinned runs, so a control
   // scrolled into view (a focused header button, scrollIntoView) lands clear of
   // the pinned column instead of under it.
-  const leftPad = await scrollport.evaluate(el =>
-    Number.parseFloat(getComputedStyle(el).scrollPaddingInlineStart),
-  )
-  const rightPad = await scrollport.evaluate(el =>
-    Number.parseFloat(getComputedStyle(el).scrollPaddingInlineEnd),
-  )
+  const leftPad = await scrollport.evaluate(el => Number.parseFloat(getComputedStyle(el).scrollPaddingInlineStart))
+  const rightPad = await scrollport.evaluate(el => Number.parseFloat(getComputedStyle(el).scrollPaddingInlineEnd))
   expect(leftPad).toBeGreaterThan(selectWidth + idWidth - 2)
   expect(rightPad).toBeGreaterThan(0)
 
@@ -490,9 +575,7 @@ test('showcase: DataTable sticky columns pin to both edges while scrolling', asy
     .toBeGreaterThanOrEqual(Math.round(selectWidth + idWidth) - 2)
 })
 
-test('showcase: the DataTable scrollport is the size container for container-unit columns', async ({
-  page,
-}) => {
+test('showcase: the DataTable scrollport is the size container for container-unit columns', async ({ page }) => {
   await page.goto('/components/data-table')
   await page.waitForLoadState('networkidle')
   const scrollport = showcaseDemo(page).locator('[data-table-scroll]').first()
@@ -534,12 +617,8 @@ test('showcase: DataTable sticky columns pin in the docs layout', async ({ page 
   await scrollport.evaluate(el => {
     el.scrollLeft = 200
   })
-  await expect
-    .poll(async () => Math.abs((await firstHeader.boundingBox())!.x - viewportLeft))
-    .toBeLessThanOrEqual(2)
-  await expect
-    .poll(async () => Math.abs((await firstBodyCell.boundingBox())!.x - viewportLeft))
-    .toBeLessThanOrEqual(2)
+  await expect.poll(async () => Math.abs((await firstHeader.boundingBox())!.x - viewportLeft)).toBeLessThanOrEqual(2)
+  await expect.poll(async () => Math.abs((await firstBodyCell.boundingBox())!.x - viewportLeft)).toBeLessThanOrEqual(2)
   await expect
     .poll(async () => {
       const box = (await lastHeader.boundingBox())!
@@ -555,17 +634,14 @@ test('showcase: DataTable sticky columns pin in the docs layout', async ({ page 
 })
 
 test('showcase: DataTable sticky columns hold in the split header band', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 800 })
   await page.goto('/components/data-table')
   await page.waitForLoadState('networkidle')
   const demo = showcaseDemo(page)
 
-  // Fill height implies the fixed header band: the header lives in its own
+  // Fill layout implies the fixed header band: the header lives in its own
   // table outside the body scrollport, and the band mirrors its scroll.
-  await openShowcaseTab(page, 'Props')
-  const fillHeightBox = page.getByRole('checkbox', { name: 'fillHeight value' })
-  await fillHeightBox.focus()
-  await page.keyboard.press('Space')
-  await openShowcaseTab(page, 'Demo')
+  await selectLayout(page, 'fill')
   const tables = demo.getByRole('table')
   await expect(tables).toHaveCount(2)
 
@@ -583,19 +659,38 @@ test('showcase: DataTable sticky columns hold in the split header band', async (
   await expect(bodyNotes).toHaveCSS('position', 'sticky')
 
   const pinnedX = (await headerId.boundingBox())!.x
-  await bodyScrollport.evaluate(el => {
-    el.scrollLeft = 200
-  })
+  // The band's reserved scrollbar gutter carries the same surface as the header
+  // cells, so the strip above the body scrollbar never shows the frame color.
+  const headerBand = demo.locator('[data-table-header]')
+  await expect(headerBand).toHaveCSS(
+    'background-color',
+    await headerId.evaluate(el => getComputedStyle(el).backgroundColor),
+  )
+  const maxScroll = await bodyScrollport.evaluate(el => Math.floor(el.scrollWidth - el.clientWidth))
+  expect(maxScroll).toBeGreaterThan(10)
+  const bodyTarget = Math.floor(maxScroll / 2)
+  await bodyScrollport.evaluate((el, left) => {
+    el.scrollLeft = left
+  }, bodyTarget)
   // The header band mirrors the body's scroll, so both pinned cells keep the
   // band's left edge.
   await expect.poll(async () => Math.abs((await headerId.boundingBox())!.x - pinnedX)).toBeLessThanOrEqual(2)
   await expect.poll(async () => Math.abs((await bodyId.boundingBox())!.x - pinnedX)).toBeLessThanOrEqual(2)
+
+  // A header-band scroll (focus or scrollIntoView in the clipped wrapper)
+  // drives the body scrollport back so the two bands cannot drift apart.
+  await headerTable.evaluate(el => {
+    el.style.width = '900px'
+  })
+  const headerTarget = Math.min(20, Math.floor(maxScroll / 2))
+  await headerBand.evaluate((el, left) => {
+    el.scrollLeft = left
+  }, headerTarget)
+  await expect.poll(() => headerBand.evaluate(el => el.scrollLeft)).toBeCloseTo(headerTarget, 0)
+  await expect.poll(() => bodyScrollport.evaluate(el => el.scrollLeft)).toBeCloseTo(headerTarget, 0)
 })
 
-test('showcase: the DataTable searchKeys cell narrows the searched columns', async ({
-  page,
-  context,
-}) => {
+test('showcase: the DataTable searchKeys cell narrows the searched columns', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/components/data-table')
   await page.waitForLoadState('networkidle')
@@ -611,7 +706,7 @@ test('showcase: the DataTable searchKeys cell narrows the searched columns', asy
   await openShowcaseTab(page, 'Props')
   await page.getByRole('button', { name: 'Edit searchKeys' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit searchKeys' })
-  await expect(dialog.locator('.cm-content')).toBeVisible({ timeout: 15000 })
+  await expect(snippetEditor(page, dialog)).toBeVisible({ timeout: 15000 })
   await replaceSnippet(page, '["name"]', dialog)
   await dialog.getByRole('button', { name: 'OK', exact: true }).click()
   await openShowcaseTab(page, 'Demo')
@@ -626,16 +721,6 @@ test('showcase: DataTable column filters open from the header and narrow the dem
   await page.waitForLoadState('networkidle')
   const demo = showcaseDemo(page)
 
-  // Off by default: the demo declares filterable columns but no triggers.
-  await expect(demo.getByRole('button', { name: 'Filter Status' })).toHaveCount(0)
-
-  // The columnFilters Value cell (its input is clipped, so toggle from the
-  // keyboard) turns the triggers on.
-  await openShowcaseTab(page, 'Props')
-  const columnFiltersBox = page.getByRole('checkbox', { name: 'columnFilters value' })
-  await columnFiltersBox.focus()
-  await page.keyboard.press('Space')
-  await openShowcaseTab(page, 'Demo')
   const statusFilter = demo.getByRole('button', { name: 'Filter Status' })
   await expect(statusFilter).toBeVisible()
   await expect(demo.getByRole('button', { name: 'Filter Name' })).toBeVisible()
@@ -644,34 +729,448 @@ test('showcase: DataTable column filters open from the header and narrow the dem
   await expect(demo.getByRole('button', { name: 'Sort Name ascending' })).toBeVisible()
   await expect(demo.getByRole('button', { name: 'Sort Name descending' })).toBeVisible()
 
-  // The trigger opens a portalled panel whose input takes focus.
+  // The Status column is a multi-value filter: its panel uses TagInput and
+  // fits its content without needing to scroll. Selected tags OR within the
+  // column.
   await statusFilter.click()
-  const panel = page.locator('[role="group"]', { has: page.getByRole('combobox', { name: 'Filter Status' }) })
-  await expect(panel).toBeVisible()
-  const input = panel.getByRole('combobox', { name: 'Filter Status' })
-  await expect(input).toBeFocused()
-
-  // A custom typed value narrows the caller's pipeline and its row total.
-  await input.fill('Active')
+  const statusPanel = page.getByRole('group', { name: 'Filter Status' })
+  await expect(statusPanel).toBeVisible()
+  const statusInput = statusPanel.getByRole('combobox', { name: 'Filter Status' })
+  await expect(statusInput).toBeFocused()
+  expect(await statusPanel.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+  await statusInput.fill('Active')
+  await page.keyboard.press('Enter')
   await expect(demo.getByRole('navigation').getByText('50 rows')).toBeVisible()
-  await expect(demo.locator('tbody tr')).toHaveCount(20)
-
-  // Clearing every filter restores the full set.
-  await demo.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(bodyRows(demo)).toHaveCount(20)
+  await expect(statusPanel.getByRole('button', { name: 'Remove Active' })).toBeVisible()
+  await statusInput.fill('Draft')
+  await page.keyboard.press('Enter')
   await expect(demo.getByRole('navigation').getByText('75 rows')).toBeVisible()
+  const draftChip = statusPanel.getByRole('button', { name: 'Remove Draft' })
+  await expect(draftChip).toBeVisible()
+  // The filter panel hugs the multi-value TagInput's own fixed width (it keeps
+  // the component default, `TEXT_INPUT_RATIOS.width`).
+  // The filter inherits TagInput's fixed entry width: once the tags fill the
+  // line, the entry wraps without clipping or scrolling.
+  const statusInputRect = (await statusInput.boundingBox())!
+  const draftChipRect = (await draftChip.boundingBox())!
+  const statusBoxRect = (await statusPanel.locator('[data-tag-input-box]').boundingBox())!
+  expect(statusBoxRect.width).toBeCloseTo(178, 0)
+  expect(statusInputRect.y).toBeGreaterThan(draftChipRect.y + draftChipRect.height)
+  expect(await statusPanel.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+  await statusPanel.getByRole('button', { name: 'Clear Status' }).click()
+  await expect(statusPanel.getByRole('button', { name: 'Remove Active' })).toHaveCount(0)
+
+  // The Name column keeps the free-text filter: typing narrows the caller's
+  // pipeline and its row total, and its suggestions sit below the field.
+  await demo.getByRole('button', { name: 'Filter Name' }).click()
+  const namePanel = page.getByRole('group', { name: 'Filter Name' })
+  const nameInput = namePanel.getByRole('combobox', { name: 'Filter Name' })
+  await expect(nameInput).toBeFocused()
+  await nameInput.fill('Catalog')
+  await expect(demo.getByRole('navigation').getByText('1 rows')).toBeVisible()
+  const statusOptions = page.getByRole('listbox')
+  await expect(statusOptions).toBeVisible()
+  const [filterInputBox, optionsBox] = await Promise.all([nameInput.boundingBox(), statusOptions.boundingBox()])
+  expect(Math.abs(optionsBox!.y - (filterInputBox!.y + filterInputBox!.height) - 2.4)).toBeLessThanOrEqual(1)
 
   // The Name column suggests its own values; picking one filters to it and
   // leaves the filter panel open.
-  await demo.getByRole('button', { name: 'Filter Name' }).click()
-  const nameInput = page.locator('[role="group"]').getByRole('combobox', { name: 'Filter Name' })
-  await nameInput.click()
   await page.getByRole('option', { name: 'Catalog', exact: true }).click()
   await expect(demo.getByRole('navigation').getByText('1 rows')).toBeVisible()
-  await expect(demo.locator('tbody tr').first()).toContainText('Catalog')
+  await expect(bodyRows(demo).first()).toContainText('Catalog')
 
   // The per-column clear empties that filter only.
-  await page.locator('[role="group"]').getByRole('button', { name: 'Clear Name' }).click()
+  await namePanel.getByRole('button', { name: 'Clear Name' }).click()
   await expect(demo.getByRole('navigation').getByText('75 rows')).toBeVisible()
+
+  // Clearing every filter restores the full set.
+  await demo.getByRole('button', { name: 'Filter Status' }).click()
+  const clearPanel = page.getByRole('group', { name: 'Filter Status' })
+  const clearInput = clearPanel.getByRole('combobox', { name: 'Filter Status' })
+  await clearInput.fill('Draft')
+  await page.keyboard.press('Enter')
+  await expect(demo.getByRole('navigation').getByText('25 rows')).toBeVisible()
+  await demo.getByRole('button', { name: 'Filter Status' }).click()
+  await demo.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(demo.getByRole('navigation').getByText('75 rows')).toBeVisible()
+
+  // Clearing removes the keys instead of leaving blank defaults in the map.
+  await openShowcaseTab(page, 'Props')
+  await page.getByRole('button', { name: 'Edit filters' }).click()
+  const filtersDialog = page.getByRole('dialog', { name: 'Edit filters' })
+  await expect(snippetEditor(page, filtersDialog)).toBeVisible({ timeout: 15000 })
+  await expect
+    .poll(async () => ((await snippetEditor(page, filtersDialog).textContent()) ?? '').trim())
+    .toBe('{}')
+  await filtersDialog.getByRole('button', { name: 'Close', exact: true }).click()
+})
+
+test('showcase: hiding a filtered column drops its filter from the demo rows', async ({ page }) => {
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+
+  await demo.getByRole('button', { name: 'Filter Status' }).click()
+  const statusPanel = page.getByRole('group', { name: 'Filter Status' }).first()
+  const statusInput = statusPanel.getByRole('combobox', { name: 'Filter Status' })
+  await statusInput.fill('Active')
+  await statusInput.press('Enter')
+  await expect(demo.getByRole('navigation').getByText('50 rows')).toBeVisible()
+  await expect(demo.getByRole('button', { name: 'Clear filters' })).toBeEnabled()
+
+  await demo.getByRole('button', { name: 'Choose columns' }).click()
+  const chooser = page.getByRole('group', { name: 'Choose columns' })
+  const statusToggle = chooser.getByRole('checkbox', { name: 'Status', exact: true })
+  await statusToggle.focus()
+  await page.keyboard.press('Space')
+  await expect(demo.getByRole('columnheader', { name: 'Status' })).toHaveCount(0)
+  await expect(demo.getByRole('navigation').getByText('75 rows')).toBeVisible()
+  await expect(demo.getByRole('button', { name: 'Clear filters' })).toBeDisabled()
+
+  // Restoring the column brings its still-set filter back into effect.
+  await demo.getByRole('button', { name: 'Reset columns' }).click()
+  await expect(demo.getByRole('navigation').getByText('50 rows')).toBeVisible()
+})
+
+test('showcase: turning the filters eye off omits filter wiring from demo and Show-code', async ({ page }) => {
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+
+  // Unapply the filters prop; the eye resets the committed map and omits the
+  // prop from the demo.
+  await openShowcaseTab(page, 'Props')
+  await page.getByRole('button', { name: 'Unapply filters' }).click()
+  await expect(page.getByRole('button', { name: 'Apply filters' })).toBeVisible()
+
+  // With the prop omitted and no onFilter wiring, the table is a presenter:
+  // typing a header filter leaves the caller's row total untouched. Before the
+  // fix the live demo still emitted onFilter and narrowed the rows, while the
+  // Show-code source omitted the wiring and did not.
+  await openShowcaseTab(page, 'Demo')
+  const statusFilter = demo.getByRole('button', { name: 'Filter Status' })
+  await statusFilter.click()
+  const panel = page.getByRole('group', { name: 'Filter Status' }).first()
+  const input = panel.getByRole('combobox', { name: 'Filter Status' })
+  await input.fill('Active')
+  await input.press('Enter')
+  await expect(demo.getByRole('navigation').getByText('75 rows')).toBeVisible()
+  await expect(bodyRows(demo)).toHaveCount(20)
+
+  // The generated source omits both the binding and the callback.
+  await openSnippet(page)
+  await expect(snippetEditor(page)).toBeVisible()
+  expect(await editorContains(page, 'bind:filters')).toBe(false)
+  expect(await editorContains(page, 'filters=')).toBe(false)
+  expect(await editorContains(page, 'onFilter={handleFilter}')).toBe(false)
+  await closeSnippet(page)
+})
+
+test('showcase: a DataTable multi-value filter panel hugs its default-width TagInput', async ({
+  page,
+}) => {
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+
+  await demo.getByRole('button', { name: 'Filter Region' }).click()
+  const panel = page.getByRole('group', { name: 'Filter Region' })
+  const input = panel.getByRole('combobox', { name: 'Filter Region' })
+  for (const region of ['AMER', 'APAC', 'EMEA', 'LATAM']) {
+    await input.fill(region)
+    await input.press('Enter')
+  }
+
+  // The TagInput keeps its default width and the panel shrinks to fit it, with
+  // no leftover space after the field.
+  const panelRect = (await panel.boundingBox())!
+  const boxRect = (await panel.locator('[data-tag-input-box]').boundingBox())!
+  expect(boxRect.width).toBeCloseTo(178, 0)
+  expect(boxRect.x + boxRect.width).toBeCloseTo(panelRect.x + panelRect.width - 7, 0)
+
+  // With the filter-local gap/gutter tweak, EMEA and LATAM share row two while
+  // AMER and APAC stay on row one.
+  const chipRect = async (name: string) =>
+    (await panel.getByRole('button', { name: `Remove ${name}`, exact: true }).boundingBox())!
+  expect((await chipRect('LATAM')).y).toBeCloseTo((await chipRect('EMEA')).y, 0)
+  expect((await chipRect('EMEA')).y).toBeGreaterThan((await chipRect('AMER')).y)
+})
+
+test('showcase: DataTable Amount column filters by a NumberRange panel', async ({ page }) => {
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+
+  await demo.getByRole('button', { name: 'Filter Amount' }).click()
+  const panel = page.getByRole('group', { name: 'Filter Amount' }).first()
+  await expect(panel).toBeVisible()
+  // The wider range panel centers under its narrow funnel trigger instead of
+  // extending entirely to its right.
+  const filterTrigger = demo.getByRole('button', { name: 'Filter Amount' })
+  const [triggerBox, panelBox] = await Promise.all([
+    filterTrigger.boundingBox(),
+    panel.boundingBox(),
+  ])
+  expect(panelBox!.x + panelBox!.width / 2).toBeCloseTo(
+    triggerBox!.x + triggerBox!.width / 2,
+    0,
+  )
+  const minInput = panel.getByRole('textbox', { name: 'Filter Amount Min' })
+  const maxInput = panel.getByRole('textbox', { name: 'Filter Amount Max' })
+  await expect(minInput).toBeVisible()
+  await expect(maxInput).toBeVisible()
+  await expect(minInput).toBeFocused()
+  await expect(panel.getByRole('slider')).toHaveCount(2)
+
+  await minInput.fill('50000')
+  await maxInput.fill('60000')
+  await expect(demo.getByRole('navigation').getByText('8 rows')).toBeVisible()
+
+  // Typing bounds refits the adaptive window so min lands at 25% and max at 75%.
+  const minThumb = panel.getByRole('slider', { name: 'Filter Amount Min slider' })
+  const maxThumb = panel.getByRole('slider', { name: 'Filter Amount Max slider' })
+  await expect(minThumb).toHaveAttribute('aria-valuemin', '45000')
+  await expect(maxThumb).toHaveAttribute('aria-valuemax', '65000')
+  await expect(minThumb).toHaveAttribute('style', /left: 25%/)
+  await expect(maxThumb).toHaveAttribute('style', /left: 75%/)
+
+  // The slider's lower thumb can drag/keyboard the same bound into place.
+  await minThumb.focus()
+  await page.keyboard.press('Home')
+  await expect(demo.getByRole('navigation').getByText('48 rows')).toBeVisible()
+
+  await panel.getByRole('button', { name: 'Clear Amount' }).click()
+  await expect(demo.getByRole('navigation').getByText('75 rows')).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Clear Amount' })).toHaveCount(0)
+})
+
+test('showcase: DataTable Due column filters by an inclusive date range panel', async ({
+  page,
+}) => {
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+
+  await demo.getByRole('button', { name: 'Filter Due' }).click()
+  const panel = page.getByRole('group', { name: 'Filter Due' }).first()
+  await expect(panel).toBeVisible()
+  const initialPanelWidth = (await panel.boundingBox())!.width
+  const fromInput = panel.getByRole('textbox', { name: 'From', exact: true })
+  const toInput = panel.getByRole('textbox', { name: /^To/ })
+  await expect(fromInput).toBeFocused()
+
+  // Due and Updated render in the table's regular body font, matching the
+  // other columns rather than a monospaced date style.
+  const firstRow = demo.getByRole('row', { name: /Catalog/ })
+  const fontIn = (locator: Locator) =>
+    locator.evaluate(el => getComputedStyle(el).fontFamily)
+  const statusFont = await fontIn(firstRow.getByText('Active', { exact: true }))
+  const dueFont = await fontIn(firstRow.getByText('2026-01-01', { exact: true }))
+  const updatedFont = await fontIn(firstRow.getByText('2026-01-01T00:00:00', { exact: true }))
+  expect(dueFont).toBe(statusFont)
+  expect(updatedFont).toBe(statusFont)
+
+  await fromInput.fill('2026-12-01')
+  await fromInput.press('Enter')
+  await toInput.fill('2026-12-10')
+  await toInput.press('Enter')
+  await expect(demo.getByRole('navigation').getByText('2 rows')).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Clear Due' })).toBeVisible()
+  // The reserved clear slot keeps the panel width unchanged while clear mounts.
+  expect((await panel.boundingBox())!.width).toBeCloseTo(initialPanelWidth, 0)
+
+  // The calendar picker stays within the filter panel, and Escape closes only
+  // the date dialog first.
+  await panel.getByRole('button', { name: /^From:/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Choose a date' }).first()
+  await expect(dialog).toBeVisible()
+  await expect(panel).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(panel).toBeVisible()
+
+  await panel.getByRole('button', { name: 'Clear Due' }).click()
+  await expect(demo.getByRole('navigation').getByText('75 rows')).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Clear Due' })).toHaveCount(0)
+})
+
+test('showcase: DataTable Updated column filters by an inclusive date-time range panel', async ({
+  page,
+}) => {
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+
+  await demo.getByRole('button', { name: 'Filter Updated' }).click()
+  const panel = page.getByRole('group', { name: 'Filter Updated' }).first()
+  await expect(panel).toBeVisible()
+  const fromInput = panel.getByRole('textbox', { name: 'From', exact: true })
+  const toInput = panel.getByRole('textbox', { name: /^To/ })
+  await expect(fromInput).toBeFocused()
+
+  // The date-time range compares instants: March rows from 02:15 onward skip
+  // the 02:14 row on the 3rd and include the other six March rows.
+  await fromInput.fill('2026-03-03 02:15:00')
+  await fromInput.press('Enter')
+  await toInput.fill('2026-03-31 23:59:59')
+  await toInput.press('Enter')
+  await expect(demo.getByRole('navigation').getByText('6 rows')).toBeVisible()
+
+  // The calendar picker stays within the filter panel, and Escape closes only
+  // the date dialog first.
+  await panel.getByRole('button', { name: /^From:/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Choose a date' }).first()
+  await expect(dialog).toBeVisible()
+  await expect(panel).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(panel).toBeVisible()
+
+  await panel.getByRole('button', { name: 'Clear Updated' }).click()
+  await expect(demo.getByRole('navigation').getByText('75 rows')).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Clear Updated' })).toHaveCount(0)
+})
+
+test('showcase: DataTable date calendar opened from the keyboard closes without the filter panel', async ({
+  page,
+}) => {
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+
+  await demo.getByRole('button', { name: 'Filter Due' }).click()
+  const panel = page.getByRole('group', { name: 'Filter Due' }).first()
+  await expect(panel).toBeVisible()
+  const fromInput = panel.getByRole('textbox', { name: /^From/ })
+  const toInput = panel.getByRole('textbox', { name: /^To/ })
+  // Fill both ends so picking a day does not hand focus to an empty sibling.
+  await fromInput.fill('2026-02-01')
+  await fromInput.press('Enter')
+  await toInput.fill('2026-02-28')
+  await toInput.press('Enter')
+
+  const calendarButton = panel.getByRole('button', { name: /^From:/ })
+  await calendarButton.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Choose a date' }).first()
+  await expect(dialog).toBeVisible()
+  await expect(panel).toBeVisible()
+
+  // A day pick closes only the dialog; the filter panel stays put.
+  await dialog.getByRole('gridcell').getByRole('button').first().click()
+  await expect(dialog).toHaveCount(0)
+  await expect(panel).toBeVisible()
+
+  // Escape from a keyboard-opened dialog closes only the dialog too.
+  await calendarButton.focus()
+  await page.keyboard.press('Enter')
+  const reopened = page.getByRole('dialog', { name: 'Choose a date' }).first()
+  await expect(reopened).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(reopened).toHaveCount(0)
+  await expect(panel).toBeVisible()
+})
+
+test('showcase: DataTable filter Escape dismisses suggestions before the filter panel', async ({
+  page,
+}) => {
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+
+  await demo.getByRole('button', { name: 'Filter Name' }).click()
+  const panel = page.getByRole('group', { name: 'Filter Name' }).first()
+  const input = panel.getByRole('combobox', { name: 'Filter Name' })
+  await expect(input).toBeFocused()
+  await input.fill('Cat')
+  await expect(page.getByRole('listbox')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  await expect(panel).toBeVisible()
+  await expect(input).toHaveValue('Cat')
+
+  // The next Escape closes the panel itself.
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+})
+
+test('showcase: DataTable filter panel dismisses when focus tabs out', async ({ page }) => {
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+
+  await demo.getByRole('button', { name: 'Filter Name' }).click()
+  const panel = page.getByRole('group', { name: 'Filter Name' }).first()
+  await expect(panel.getByRole('combobox', { name: 'Filter Name' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(panel).toHaveCount(0)
+})
+
+test('showcase: DataTable filter panel dismisses when focus tabs out of a nested date calendar', async ({
+  page,
+}) => {
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+
+  await demo.getByRole('button', { name: 'Filter Due' }).click()
+  const panel = page.getByRole('group', { name: 'Filter Due' }).first()
+  await expect(panel).toBeVisible()
+  await panel.getByRole('button', { name: /^From:/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Choose a date' }).first()
+  await expect(dialog).toBeVisible()
+  const day = dialog
+    .getByRole('gridcell')
+    .getByRole('button')
+    .and(dialog.getByRole('gridcell').locator('[tabindex="0"]'))
+  await day.focus()
+  await expect(day).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(dialog).toHaveCount(0)
+  await expect(panel).toHaveCount(0)
+})
+
+test('showcase: DataTable date-time filter panel fits a phone viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  await dismissPicker(page)
+  await openShowcaseTab(page, 'Demo')
+  const demo = showcaseDemo(page)
+
+  // At phone width the pinned ID and Notes columns cover the full scrollport,
+  // so drive the Updated filter trigger from the keyboard.
+  const updatedFilter = demo.getByRole('button', { name: 'Filter Updated' })
+  await updatedFilter.focus()
+  await page.keyboard.press('Enter')
+  const panel = page.getByRole('group', { name: 'Filter Updated' }).first()
+  await expect(panel).toBeVisible()
+  const fromInput = panel.getByRole('textbox', { name: /^From/ })
+  const toInput = panel.getByRole('textbox', { name: /^To/ })
+  await expect(fromInput).toBeVisible()
+  await expect(toInput).toBeVisible()
+  const box = (await panel.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(7)
+  expect(box.x + box.width).toBeLessThanOrEqual(390 - 7)
+  for (const input of [fromInput, toInput]) {
+    const inputBox = (await input.boundingBox())!
+    expect(inputBox.x).toBeGreaterThanOrEqual(box.x - 1)
+    expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(box.x + box.width + 1)
+  }
+  const clearSlot = panel.locator('[data-filter-clear-slot]')
+  await expect(clearSlot).toBeVisible()
+  const slotBox = (await clearSlot.boundingBox())!
+  expect(slotBox.x + slotBox.width).toBeLessThanOrEqual(box.x + box.width + 1)
+
+  // Mounting the clear cross keeps the reserved slot and panel width stable.
+  await fromInput.fill('2026-03-01 00:00:00')
+  await fromInput.press('Enter')
+  await expect(panel.getByRole('button', { name: 'Clear Updated' })).toBeVisible()
+  const afterBox = (await panel.boundingBox())!
+  expect(afterBox.width).toBeCloseTo(box.width, 0)
+  expect(afterBox.x).toBeGreaterThanOrEqual(7)
+  expect(afterBox.x + afterBox.width).toBeLessThanOrEqual(390 - 7)
 })
 
 test('showcase: the pagination footer stays on screen at a phone viewport', async ({ page }) => {
@@ -690,12 +1189,9 @@ test('showcase: the pagination footer stays on screen at a phone viewport', asyn
   const scrollport = demo.locator('[data-table-scroll]').first()
   const footer = demo.getByRole('navigation', { name: 'Pagination' })
   const props = showcaseProps(page)
-  const bottomOf = (locator: typeof props) =>
-    locator.evaluate(el => Math.round(el.getBoundingClientRect().bottom))
-  const bodyHeight = () =>
-    scrollport.evaluate(el => Math.round(el.getBoundingClientRect().height))
-  const bodyScrolls = () =>
-    scrollport.evaluate(el => el.scrollHeight > el.clientHeight)
+  const bottomOf = (locator: typeof props) => locator.evaluate(el => Math.round(el.getBoundingClientRect().bottom))
+  const bodyHeight = () => scrollport.evaluate(el => Math.round(el.getBoundingClientRect().height))
+  const bodyScrolls = () => scrollport.evaluate(el => el.scrollHeight > el.clientHeight)
 
   await openShowcaseTab(page, 'Demo')
   await expect(footer).toBeVisible()
@@ -719,4 +1215,73 @@ test('showcase: the pagination footer stays on screen at a phone viewport', asyn
 
   await openShowcaseTab(page, 'Props')
   await expect.poll(() => bottomOf(props)).toBeLessThanOrEqual(667)
+})
+
+function longTableSnippet(sticky: boolean): string {
+  return [
+    '<DataTable',
+    "  rows={Array.from({ length: 60 }, (_, index) => ({ id: String(index), name: `Row ${index}`, amount: index }))}",
+    "  columns={[{ key: 'name', header: 'Name' }, { key: 'amount', header: 'Amount' }]}",
+    '  rowId={row => row.id}',
+    '  pagination={{ total: 60, pageSize: 10, currentPage: 1, onPageChange: () => {} }}',
+    ...(sticky ? ['  layout="sticky"'] : []),
+    '/>',
+  ].join('\n')
+}
+
+test('showcase: stickyPagination pins the footer while a long table scrolls', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  // A short viewport keeps the page tabbed while leaving the pane shorter than
+  // the long table, so the pane itself is the scrollport around the table.
+  await page.setViewportSize({ width: 1200, height: 520 })
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const pane = showcaseDemoBody(page)
+  const stickyBand = () => showcaseDemo(page).locator('[data-table-pagination]')
+  const paneBottom = () => pane.evaluate(el => el.getBoundingClientRect().bottom)
+  const bandBottom = () =>
+    stickyBand().evaluate(el => el.getBoundingClientRect().bottom)
+  const pinned = async () => Math.abs((await bandBottom()) - (await paneBottom())) <= 2
+
+  await openSnippet(page)
+  await replaceSnippet(page, longTableSnippet(true))
+  await compileSnippet(page)
+  await openShowcaseTab(page, 'Demo')
+  const band = stickyBand()
+  await expect(band).toHaveAttribute('data-table-pagination', 'sticky')
+  await expect(band).toHaveCSS('position', 'sticky')
+  await expect(band).toHaveCSS('padding-top', '12px')
+  await expect(band).toHaveCSS('padding-bottom', '12px')
+  expect(await band.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
+  await expect.poll(() => pane.evaluate(el => el.scrollHeight > el.clientHeight + 4)).toBe(true)
+
+  // At the top of the scrollport the sticky band is pinned at its bottom; it
+  // stays pinned through the scroll.
+  await pane.evaluate(el => {
+    el.scrollTop = 0
+  })
+  await expect.poll(async () => ({ pinned: await pinned() })).toEqual({ pinned: true })
+  await pane.evaluate(el => {
+    el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) / 2)
+  })
+  await expect.poll(async () => ({ pinned: await pinned() })).toEqual({ pinned: true })
+
+  // Disabling the prop returns the footer to normal flow below the table, so
+  // at the top of the scrollport it sits past the pane's bottom edge.
+  await openSnippet(page)
+  await replaceSnippet(page, longTableSnippet(false))
+  await compileSnippet(page)
+  await openShowcaseTab(page, 'Demo')
+  const flowBand = stickyBand()
+  await expect(flowBand).toHaveAttribute('data-table-pagination', 'flow')
+  await expect(flowBand).not.toHaveCSS('position', 'sticky')
+  await pane.evaluate(el => {
+    el.scrollTop = 0
+  })
+  await expect
+    .poll(async () => {
+      const bandBox = await flowBand.boundingBox()
+      return bandBox ? bandBox.y - (await paneBottom()) : -Infinity
+    })
+    .toBeGreaterThan(0)
 })

@@ -30,7 +30,9 @@ const CONTENT_BOUND_VIEWPORTS = [
 for (const viewport of CONTENT_BOUND_VIEWPORTS) {
   test(`showcase: a ${viewport.width}x${viewport.height} page tabs a demo that cannot fit above the table`, async ({ page }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height })
-    await page.goto('/components/data-table')
+    // A content-bound page: the Icons gallery is tall at these sizes, and the
+    // page does not opt into tabs.
+    await page.goto('/components/icons')
     await page.waitForLoadState('networkidle')
     if (viewport.floatingPicker) await dismissPicker(page)
 
@@ -79,9 +81,10 @@ test('showcase: a narrow page stacks a demo that fits', async ({ page }) => {
 
 test('showcase: a tablet stacks because the height budget is ample', async ({ page }) => {
   // The same content-bound demo that tabs on a phone fits a tall tablet, so the
-  // width of the container never decides the presentation.
+  // width of the container never decides the presentation. The DataTable page
+  // opts into tabs at every size, so this uses the Icons page.
   await page.setViewportSize({ width: 1024, height: 1366 })
-  await page.goto('/components/data-table')
+  await page.goto('/components/icons')
   await page.waitForLoadState('networkidle')
 
   await expect(showcaseBlock(page)).toHaveAttribute('data-showcase-layout', 'stacked')
@@ -115,13 +118,30 @@ test('showcase: a laptop container stacks a short demo and tabs a tall one', asy
   await expect(showcaseBlock(page)).toHaveAttribute('data-showcase-layout', 'stacked')
   await expect(showcaseProps(page)).toBeVisible()
 
-  await page.goto('/components/data-table')
+  await page.goto('/components/icons')
   await page.waitForLoadState('networkidle')
   await expect(showcaseBlock(page)).toHaveAttribute('data-showcase-layout', 'tabs')
   await expect(showcaseTab(page, 'Demo')).toHaveAttribute('aria-pressed', 'true')
   await openShowcaseTab(page, 'Props')
   await expect(showcaseProps(page)).toBeVisible()
   expect(await page.locator('main').first().evaluate(el => el.scrollHeight > el.clientHeight + 1)).toBe(false)
+})
+
+test('showcase: DataTable stays tabbed via forceTabs across sizes', async ({ page }) => {
+  // The DataTable page requests tabs for its bounded fill/sticky stage, so it
+  // stays tabbed even at sizes where a content-bound page stacks.
+  for (const viewport of [
+    { width: 390, height: 844, floatingPicker: true },
+    { width: 1024, height: 1366, floatingPicker: false },
+    { width: 1600, height: 1400, floatingPicker: false },
+  ]) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height })
+    await page.goto('/components/data-table')
+    await page.waitForLoadState('networkidle')
+    if (viewport.floatingPicker) await dismissPicker(page)
+    await expect(showcaseBlock(page)).toHaveAttribute('data-showcase-layout', 'tabs')
+    await expect(showcaseTab(page, 'Demo')).toHaveAttribute('aria-pressed', 'true')
+  }
 })
 
 test('showcase: entering tabs with the editor open lands on Snippet', async ({ page }) => {
@@ -270,7 +290,7 @@ test('showcase: without JavaScript the page keeps the stacked layout', async ({ 
   ] as const) {
     const context = await browser.newContext({ viewport, javaScriptEnabled: false, baseURL })
     const page = await context.newPage()
-    await page.goto('/components/data-table')
+    await page.goto('/components/icons')
 
     await expect(page.locator('[data-tabs-header]')).toBeHidden()
     await expect(page.getByRole('region', { name: 'Props' })).toBeVisible()

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { editorContains, replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor } from './helpers'
+import { compileSnippet, editorContains, replaceSnippet, showCodeToggle, showcaseDemo, snippetEditor } from './helpers'
 
 test('showcase: the Pagination trailing cell edits text through a dialog applied by the eye', async ({
   page,
@@ -124,11 +124,78 @@ test('showcase: the Pagination pageSize Value cell resizes the demo pages', asyn
   const demo = showcaseDemo(page)
 
   await expect(demo.getByRole('button', { name: '20', exact: true })).toBeVisible()
+  await expect(demo.getByRole('textbox', { name: 'Current page' })).toHaveValue('3')
   const pageSizeCell = page.getByRole('textbox', { name: 'pageSize value', exact: true })
   await pageSizeCell.click()
   await pageSizeCell.fill('25')
   await expect(demo.getByRole('button', { name: '20', exact: true })).toHaveCount(0)
   await expect(demo.getByRole('button', { name: '8', exact: true })).toBeVisible()
+  // A pageSize commit resets the active page to 1.
+  await expect(demo.getByRole('textbox', { name: 'Current page' })).toHaveValue('1')
+  await expect(page.getByRole('textbox', { name: 'currentPage value', exact: true })).toHaveValue('1')
+})
+
+test('showcase: selecting All updates the pageSize row and resets to page 1', async ({ page }) => {
+  await page.goto('/components/pagination')
+  await page.waitForLoadState('networkidle')
+
+  const demo = showcaseDemo(page)
+  const pageSizeCell = page.getByRole('textbox', { name: 'pageSize value', exact: true })
+  const currentPageCell = page.getByRole('textbox', { name: 'currentPage value', exact: true })
+  const pageSize = demo.getByRole('combobox', { name: 'Page size' })
+  const jump = demo.getByRole('textbox', { name: 'Current page' })
+
+  await expect(jump).toHaveValue('3')
+  await pageSize.click()
+  await page.getByRole('option', { name: 'All', exact: true }).click()
+  await expect(pageSize).toHaveText('All')
+  await expect(pageSizeCell).toHaveValue('all')
+  await expect(currentPageCell).toHaveValue('1')
+  await expect(jump).toHaveValue('1')
+  await expect(demo.getByRole('button', { name: 'Next page' })).toBeDisabled()
+
+  // Editing the row back to numbers still works and resets the page again.
+  await pageSizeCell.click()
+  await pageSizeCell.fill('25')
+  await expect(pageSize).toHaveText('25')
+  await expect(demo.getByRole('button', { name: '8', exact: true })).toBeVisible()
+  await currentPageCell.click()
+  await currentPageCell.fill('7')
+  await expect(jump).toHaveValue('7')
+  await pageSizeCell.click()
+  await pageSizeCell.fill('50')
+  await expect(jump).toHaveValue('1')
+  await expect(currentPageCell).toHaveValue('1')
+
+  // Invalid inputs (wrong case, non-integer, zero) leave the last valid size.
+  await pageSizeCell.fill('ALL')
+  await pageSizeCell.fill('2.5')
+  await pageSizeCell.fill('0')
+  await expect(pageSize).toHaveText('50')
+})
+
+test('showcase: the live Show-code preview follows an All selection', async ({ page }) => {
+  await page.goto('/components/pagination')
+  await page.waitForLoadState('networkidle')
+
+  const demo = showcaseDemo(page)
+  const pageSizeCell = page.getByRole('textbox', { name: 'pageSize value', exact: true })
+  const currentPageCell = page.getByRole('textbox', { name: 'currentPage value', exact: true })
+  await showCodeToggle(page).click()
+  await expect(snippetEditor(page)).toBeVisible({ timeout: 15000 })
+  await compileSnippet(page)
+
+  const pageSize = demo.getByRole('combobox', { name: 'Page size' })
+  await expect(pageSize).toHaveText('10')
+  await pageSize.click()
+  await page.getByRole('option', { name: 'All', exact: true }).click()
+
+  // Selecting All in the live snippet updates page state, and the scope refresh
+  // recompiles the live preview with pageSize 'all' and currentPage 1.
+  await expect(pageSize).toHaveText('All')
+  await expect(demo.getByRole('textbox', { name: 'Current page' })).toHaveValue('1')
+  await expect(pageSizeCell).toHaveValue('all')
+  await expect(currentPageCell).toHaveValue('1')
 })
 
 // A WebKit click does not focus a button, so the panel must take the arrow keys
@@ -213,6 +280,74 @@ test('showcase: the Pagination variant Value cell switches to the compact summar
   await page.getByRole('option', { name: 'numbered' }).click()
   await expect(demo.getByRole('button', { name: '20', exact: true })).toBeVisible()
   await expect(demo.getByRole('combobox', { name: 'Page size' })).toBeVisible()
+})
+
+test('showcase: pagination page controls distinguish keyboard focus from hover', async ({
+  page,
+}) => {
+  await page.goto('/components/pagination')
+  await page.waitForLoadState('networkidle')
+  // Compare settled computed colors without waiting out the transition.
+  await page.addStyleTag({ content: '* { transition-duration: 0s !important; }' })
+  const demo = showcaseDemo(page)
+  const pageButton = demo.getByRole('button', { name: '1', exact: true })
+  const jump = demo.getByRole('textbox', { name: 'Current page' })
+  const previous = demo.getByRole('button', { name: 'Previous page' })
+  const next = demo.getByRole('button', { name: 'Next page' })
+  const pageSize = demo.getByRole('combobox', { name: 'Page size' })
+  const colors = (locator: typeof pageButton) =>
+    locator.evaluate(element => {
+      const style = getComputedStyle(element)
+      return {
+        border: style.borderTopColor,
+        background: style.backgroundColor,
+        text: style.color,
+      }
+    })
+
+  const controls = [pageButton, jump, previous, next, pageSize]
+  const rest = await colors(pageButton)
+  for (const control of controls) {
+    const controlRest = await colors(control)
+    expect(controlRest.border).toBe(rest.border)
+    expect(controlRest.background).toBe(rest.background)
+    // The active jump field carries the cyan accent at rest; the page blocks
+    // and page-size select share the neutral slate label.
+    if (control === jump) {
+      expect(controlRest.text).not.toBe(rest.text)
+    } else {
+      expect(controlRest.text).toBe(rest.text)
+    }
+  }
+
+  for (const control of controls) {
+    const controlRest = await colors(control)
+    await control.hover()
+    const hover = await colors(control)
+    expect(hover.border).not.toBe(controlRest.border)
+    expect(hover.background).not.toBe(controlRest.background)
+    // Hover stays neutral: it never borrows the cyan focus text treatment.
+    expect(hover.text).toBe(controlRest.text)
+
+    await page.mouse.move(0, 0)
+    await expect.poll(async () => (await colors(control)).border).toBe(controlRest.border)
+
+    // Programmatic focus plus a Tab round-trip puts the control into keyboard
+    // focus-visible modality.
+    await control.evaluate(element => (element as HTMLElement).focus())
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Shift+Tab')
+    await expect(control).toBeFocused()
+    await expect.poll(() => control.evaluate(element => element.matches(':focus-visible'))).toBe(true)
+    const focused = await colors(control)
+    expect(focused.border).not.toBe(controlRest.border)
+    expect(focused.border).not.toBe(hover.border)
+    // The page blocks and arrows also shift their label to cyan on focus;
+    // the jump field and page-size select keep their resting text color.
+    if (control === pageButton || control === previous || control === next) {
+      expect(focused.text).not.toBe(controlRest.text)
+    }
+  }
 })
 
 test('showcase: the Pagination labels eye applies and unapplies the map', async ({ page, context }) => {
