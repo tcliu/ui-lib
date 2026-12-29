@@ -95,7 +95,7 @@ test('showcase: the ChipDropdown keeps its size when cleared', async ({ page }) 
   await page.waitForLoadState('networkidle')
 
   const demo = showcaseDemo(page)
-  const chip = demo.locator('div.relative.inline-flex').first()
+  const chip = demo.locator('[data-chip-dropdown]')
   const trigger = page.getByRole('combobox', { name: 'Set status' })
 
   // Turn on clearable via the props table.

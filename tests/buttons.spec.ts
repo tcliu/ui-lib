@@ -72,8 +72,7 @@ test('showcase: the Buttons size Value cell scales the gap and lands in the snip
   await page.goto('/components/buttons')
   await page.waitForLoadState('networkidle')
   const demo = showcaseDemo(page)
-  // The row carries `shrink-0`; nothing else in the demo does.
-  const row = demo.locator('div.shrink-0').first()
+  const row = demo.locator('[data-buttons]').first()
 
   // md = 16px dimension → the gap-2 step (8px).
   await expect(row).toHaveCSS('row-gap', '8px')
@@ -96,8 +95,7 @@ test('showcase: the Buttons size preset scales the row and its buttons', async (
   await page.goto('/components/buttons')
   await page.waitForLoadState('networkidle')
   const demo = showcaseDemo(page)
-  // The row carries `shrink-0`; nothing else in the demo does.
-  const row = demo.locator('div.shrink-0').first()
+  const row = demo.locator('[data-buttons]').first()
 
   // The preset starts on the md step.
   await expect(page.getByRole('combobox', { name: 'Size', exact: true })).toHaveValue('md')

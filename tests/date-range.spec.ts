@@ -13,7 +13,7 @@ test('showcase: DateRange renders two fields and hands focus to the empty end', 
   await from.fill('2026-09-10')
   await from.press('Enter')
   await expect(demo.getByRole('textbox').nth(1)).toBeFocused()
-  await expect(page.locator('[role="dialog"]')).toBeVisible()
+  await expect(page.getByRole('dialog')).toBeVisible()
   await expect(demo).toContainText('from: 2026-09-10 · to: —')
 })
 
@@ -27,7 +27,7 @@ test('showcase: a DateRange pick before the start becomes the start', async ({ p
   const from = demo.getByRole('textbox').first()
   await from.fill('2026-09-19')
   await from.press('Enter')
-  await page.locator('[role="dialog"] button', { hasText: /^5$/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /September 5, 2026/ }).click()
   await expect(demo).toContainText('from: 2026-09-05 · to: 2026-09-19')
 })
 
@@ -42,7 +42,7 @@ test('showcase: a DateRange clock stepped past the other end swaps the ends', as
 
   await demo.getByRole('button', { name: 'From: Choose a date' }).click()
   // The start's clock steps past the end's, so the two ends exchange.
-  const hour = page.locator('[role="dialog"] input[aria-label="Hour"]')
+  const hour = page.getByRole('dialog').getByRole('textbox', { name: 'Hour' })
   await hour.focus()
   await hour.press('ArrowUp')
   await expect(demo).toContainText('from: 2026-10-14T00:05:00 · to: 2026-10-14T01:00:00')
@@ -59,11 +59,11 @@ test('showcase: the DateRange highlight paints the days between the ends', async
 
   await demo.getByRole('button', { name: 'From: Choose a date' }).click()
   // The panel is portalled to document.body, so it is asserted page-wide.
-  const panel = page.locator('[role="dialog"]')
+  const panel = page.getByRole('dialog')
   await expect(panel).toContainText('September 2026')
   // The days between the ends read as one highlighted span.
-  await expect(panel.locator('button', { hasText: /^10$/ })).toHaveClass(/bg-cyan-500\/15/)
-  await expect(panel.locator('button', { hasText: /^25$/ })).not.toHaveClass(/bg-cyan-500\/15/)
+  await expect(panel.getByRole('button', { name: /September 10, 2026/ })).toHaveClass(/bg-cyan-500\/15/)
+  await expect(panel.getByRole('button', { name: /September 25, 2026/ })).not.toHaveClass(/bg-cyan-500\/15/)
 })
 
 test('showcase: opening DateRange slider exposes two thumbs and moves a date', async ({ page }) => {

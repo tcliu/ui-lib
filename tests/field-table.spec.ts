@@ -127,7 +127,7 @@ test('showcase: the props table filters by Prop, Type, and Default', async ({ pa
   await page.goto('/components/field-table')
   await page.waitForLoadState('networkidle')
   const props = showcaseProps(page)
-  const rows = props.locator('tbody tr')
+  const rows = props.getByRole('row').filter({ has: page.getByRole('cell') })
 
   await expect(props.getByRole('button', { name: 'Filter Prop' })).toBeVisible()
   await expect(props.getByRole('button', { name: 'Filter Type' })).toBeVisible()
@@ -205,7 +205,7 @@ test('showcase: the FieldTable ratios row drives the rendered cell padding', asy
   await page.waitForLoadState('networkidle')
 
   const demo = showcaseDemo(page)
-  const cell = demo.locator('tbody td').first()
+  const cell = demo.getByRole('cell').first()
   // md = 16px dimension: cellPadX 0.75 / cellPadY 0.5 render 12/8px padding.
   await expect(cell).toHaveCSS('padding-right', '12px')
   await expect(cell).toHaveCSS('padding-top', '8px')

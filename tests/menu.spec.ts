@@ -77,7 +77,7 @@ test('showcase: the Menu icon and item cells edit through dialogs with a reset e
   await iconOk.click()
   await expect(iconDialog).toHaveCount(0)
   const trigger = demo.getByRole('button', { name: 'More actions' })
-  const glyph = trigger.locator('svg')
+  const glyph = trigger.locator('[data-icon]')
   await expect(glyph).toHaveClass(/h-6/)
   const glyphSize = await trigger.evaluate(el =>
     getComputedStyle(el).getPropertyValue('--btn-icon-only-glyph').trim(),

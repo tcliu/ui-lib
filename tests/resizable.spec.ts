@@ -11,7 +11,7 @@ test('showcase: the resizable demo resizes from its cursor-only edges', async ({
   const section = showcaseDemo(page)
   const widthHandle = section.getByRole('separator', { name: 'Resize width', exact: true })
   const bothHandle = section.getByRole('separator', { name: 'Resize width and height', exact: true })
-  const container = widthHandle.locator('..')
+  const container = section.locator('[data-resizable]')
   await expect(container).toBeVisible()
 
   // Keyboard resizing is this page's own subject, so its handles stay in the tab
@@ -19,7 +19,7 @@ test('showcase: the resizable demo resizes from its cursor-only edges', async ({
   await expect(widthHandle).toHaveAttribute('tabindex', '0')
 
   // The handles carry no visible grip: only the resize cursor marks them.
-  await expect(widthHandle.locator('span')).toHaveCount(0)
+  await expect(widthHandle).toBeEmpty()
   await expect
     .poll(async () => widthHandle.evaluate(element => getComputedStyle(element).cursor))
     .toBe('e-resize')
@@ -47,7 +47,7 @@ test('showcase: the resizable demo resizes from its cursor-only edges', async ({
   expect(grown.width).toBeGreaterThan(dragged.width)
 
   // Widening past the row scrolls the demo wrapper instead of squeezing the box.
-  const scroller = widthHandle.locator('../..')
+  const scroller = section.locator('[data-resizable-scrollport]')
   const presses = await scroller.evaluate(
     element => Math.ceil((element.clientWidth - 320 + 50) / 16),
   )

@@ -38,15 +38,22 @@ for (const [slug, viewport] of Object.entries(TALL_DEMO_VIEWPORTS)) {
     // props table keeps its state while the demo is on screen.
     await expect(page.locator('[data-showcase-block]')).toHaveAttribute('data-showcase-layout', 'tabs')
     await expect(page.getByRole('button', { name: 'Demo', exact: true })).toHaveAttribute('aria-pressed', 'true')
-    // A closed editor lists no Snippet tab; the title-row toggle stays in the
-    // tabbed layout so the editor can be opened and closed there too.
-    await expect(page.getByRole('button', { name: 'Show code', exact: true })).toHaveCount(1)
     let tabLabels = page.getByRole('group', { name: 'Page view' }).getByRole('button')
-    await expect(tabLabels).toHaveText(['Demo', 'Props', 'Related'])
-    // Opening the editor adds the Snippet tab between Demo and Props.
-    await openSnippet(page)
-    tabLabels = page.getByRole('group', { name: 'Page view' }).getByRole('button')
-    await expect(tabLabels).toHaveText(['Demo', 'Snippet', 'Props', 'Related'])
+    if (slug === 'data-table') {
+      // The forced-tabs page always lists Snippet and omits the title-row toggle.
+      await expect(page.getByRole('button', { name: 'Show code', exact: true })).toHaveCount(0)
+      await expect(tabLabels).toHaveText(['Demo', 'Snippet', 'Props', 'Related'])
+      await openShowcaseTab(page, 'Snippet')
+      await expect(snippetEditor(page)).toBeVisible()
+    } else {
+      // A closed editor lists no Snippet tab; the title-row toggle stays in the
+      // tabbed layout so the editor can be opened and closed there too.
+      await expect(page.getByRole('button', { name: 'Show code', exact: true })).toHaveCount(1)
+      await expect(tabLabels).toHaveText(['Demo', 'Props', 'Related'])
+      // Opening the editor adds the Snippet tab between Demo and Props.
+      await openSnippet(page)
+      await expect(tabLabels).toHaveText(['Demo', 'Snippet', 'Props', 'Related'])
+    }
     await openShowcaseTab(page, 'Demo')
     // The Related chips live in a pane that is hidden on another tab, not in
     // the fixed title area.
@@ -114,6 +121,7 @@ test('showcase: a tab switch keeps the live demo and props panes mounted', async
   await page.waitForLoadState('networkidle')
   const demo = showcaseDemo(page)
   const props = showcaseProps(page)
+  const dataRows = demo.getByRole('row').filter({ has: page.getByRole('cell') })
 
   // Typed demo state plus the DOM node itself survive the round trip.
   const search = demo.getByRole('searchbox', { name: 'Search' })
@@ -121,7 +129,7 @@ test('showcase: a tab switch keeps the live demo and props panes mounted', async
   const demoNode = await demo.elementHandle()
   const propsNode = await props.elementHandle()
   await search.fill('Active')
-  await expect(demo.locator('tbody tr')).toHaveCount(20)
+  await expect(dataRows).toHaveCount(20)
   await scrollport.evaluate(el => {
     el.scrollTop = 100
   })
@@ -134,16 +142,16 @@ test('showcase: a tab switch keeps the live demo and props panes mounted', async
   expect(await demoNode!.evaluate(node => node.isConnected)).toBe(true)
   expect(await propsNode!.evaluate(node => node.isConnected)).toBe(true)
   await expect(search).toHaveValue('Active')
-  await expect(demo.locator('tbody tr')).toHaveCount(20)
+  await expect(dataRows).toHaveCount(20)
   expect(await scrollport.evaluate(el => el.scrollTop)).toBe(scrollTop)
 })
 
 test('showcase: the title-row code toggle opens and closes the Snippet tab', async ({
   page,
 }) => {
-  // A laptop-sized container presents tabs, so the snippet lives in its pane.
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/components/data-table')
+  // A short container presents tabs, so the snippet lives in its pane.
+  await page.setViewportSize({ width: 1280, height: 520 })
+  await page.goto('/components/data-grid')
   await page.waitForLoadState('networkidle')
 
   // A closed editor has no tab; the title-row toggle opens it and lands on it.

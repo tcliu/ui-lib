@@ -39,15 +39,15 @@ test('showcase: the Button icon cell applies the bare glyph through the eye', as
   await expect(dialog.getByRole('alert')).toHaveCount(0)
   await ok.click()
   await expect(dialog).toHaveCount(0)
-  await expect(demo.locator('svg')).toHaveCount(0)
+  await expect(demo.locator('[data-icon]')).toHaveCount(0)
 
   // Applying the eye renders the leading icon.
   await page.getByRole('button', { name: 'Apply icon' }).click()
-  await expect(demo.locator('svg')).toHaveCount(1)
+  await expect(demo.locator('[data-icon]')).toHaveCount(1)
 
   // Unapplying removes it again.
   await page.getByRole('button', { name: 'Unapply icon' }).click()
-  await expect(demo.locator('svg')).toHaveCount(0)
+  await expect(demo.locator('[data-icon]')).toHaveCount(0)
 })
 
 test('showcase: the Button accent eye stages the tint in Show-code', async ({ page }) => {
@@ -148,7 +148,7 @@ test('showcase: the children eye off renders a true icon-only Button', async ({ 
   await page.goto('/components/button')
   await page.waitForLoadState('networkidle')
   const demo = showcaseDemo(page)
-  const button = demo.locator('button').first()
+  const button = demo.getByRole('button').first()
   const labeled = (await button.boundingBox())!
 
   await page.getByRole('button', { name: 'Apply icon' }).click()

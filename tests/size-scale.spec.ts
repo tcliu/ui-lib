@@ -14,7 +14,13 @@ test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 const SIZES = [12, 14, 16, 18, 20]
 
 // Render a snippet in the page's live playground and wait for its instances.
-async function applySnippet(page: Page, path: string, snippet: string, count: number, selector: string): Promise<void> {
+async function applySnippet(
+  page: Page,
+  path: string,
+  snippet: string,
+  count: number,
+  target: string | Locator,
+): Promise<void> {
   await page.goto(path)
   await page.waitForLoadState('networkidle')
   await openSnippet(page)
@@ -23,7 +29,8 @@ async function applySnippet(page: Page, path: string, snippet: string, count: nu
   // The edited draft compiles into the live instance; wait for that swap so the
   // count below cannot match a transient state.
   await expect(page.locator('[data-showcase-live]')).toHaveCount(1, { timeout: 20000 })
-  await expect(showcaseDemo(page).locator(selector)).toHaveCount(count, { timeout: 20000 })
+  const targets = typeof target === 'string' ? showcaseDemo(page).locator(target) : target
+  await expect(targets).toHaveCount(count, { timeout: 20000 })
   // A tabbed page opens the Snippet tab, which hides the Demo pane; surface it so
   // every read below measures a rendered box instead of a display:none zero.
   await openShowcaseTab(page, 'Demo')
@@ -188,7 +195,7 @@ test('numeric size scales the SearchInput box and icon by a constant ratio', asy
 
   const rows = await measure(page, 'input')
   const icons = await readSettled(
-    showcaseDemo(page).locator('svg'),
+    showcaseDemo(page).locator('[data-icon]'),
     rows => rows.evaluateAll(nodes => nodes.map(node => parseFloat(node.getAttribute('width') ?? '0'))),
     values => onePerSize(values, width => width > 0),
   )
@@ -274,11 +281,10 @@ test('numeric size scales the Buttons gap by a constant ratio', async ({ page })
     ...SIZES.map(s => `  <Buttons size={${s}}><Button>a</Button><Button>b</Button></Buttons>`),
     '</div>',
   ].join('\n')
-  // The row carries `shrink-0`; nothing else in the demo does.
-  await applySnippet(page, '/components/buttons', snippet, SIZES.length, 'div.shrink-0')
+  await applySnippet(page, '/components/buttons', snippet, SIZES.length, '[data-buttons]')
 
   const gaps = await readSettled(
-    showcaseDemo(page).locator('div.shrink-0'),
+    showcaseDemo(page).locator('[data-buttons]'),
     rows => rows.evaluateAll(nodes => nodes.map(node => parseFloat(getComputedStyle(node).rowGap))),
     values => onePerSize(values, gap => Number.isFinite(gap) && gap > 0),
   )
@@ -341,11 +347,13 @@ test('numeric size scales DataTable cells by a constant ratio', async ({ page })
     ...SIZES.map(s => `  <DataTable size={${s}} rows={rows} columns={columns} rowId={r => r.id} />`),
     '</div>',
   ].join('\n')
+  // Role queries skip the hidden Demo pane while Snippet is active, so the
+  // pre-Demo count uses the CSS hook and later reads use role queries.
   await applySnippet(page, '/components/data-table', snippet, SIZES.length, 'tbody td')
 
   // One cell per table, in snippet order.
   const cells = await readSettled(
-    showcaseDemo(page).locator('tbody td'),
+    showcaseDemo(page).getByRole('cell'),
     rows =>
       rows.evaluateAll(nodes =>
         nodes.map(el => {

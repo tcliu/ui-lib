@@ -15,8 +15,7 @@ import {
   snippetEditor,
 } from './helpers'
 
-// Body rows only: the header row stays pinned in a split header table, and it
-// carries column headers instead of cells.
+// Body rows only: the header row carries column headers instead of cells.
 function bodyRows(scope: Locator): Locator {
   // The inner locator is queried against each candidate row, so it must be
   // rooted at the page rather than carrying the showcase scope's ancestor.
@@ -72,7 +71,7 @@ test('showcase: DataTable toolbar hosts search plus column selector and reset', 
   await expect(section.getByRole('cell', { name: 'Active', exact: true }).first()).toBeVisible()
 
   // Resizable columns are off by default; the settings panel enables them.
-  await expect(section.getByRole('button', { name: /^Resize / })).toHaveCount(0)
+  await expect(section.getByRole('separator', { name: /^Resize / })).toHaveCount(0)
 
   // The row total rides at the pagination row's right edge.
   await expect(section.getByRole('navigation').getByText('75 rows')).toBeVisible()
@@ -93,12 +92,16 @@ test('showcase: the DataTable demo always uses the tabbed layout and fill fills 
 
   await selectLayout(page, 'fill')
   await expect(block).toHaveAttribute('data-showcase-layout', 'tabs')
-  await expect(demo.getByRole('table')).toHaveCount(2)
+  await expect(demo.getByRole('table')).toHaveCount(1)
   const pane = showcaseDemoPane(page)
   const demoBox = (await demo.boundingBox())!
   const paneBox = (await pane.boundingBox())!
   expect(demoBox.height).toBeGreaterThan(28 * 16)
   expect(Math.abs(demoBox.height - paneBox.height)).toBeLessThanOrEqual(2)
+  const navBottomGap = await demo
+    .getByRole('navigation', { name: 'Pagination' })
+    .evaluate(el => Math.round(window.innerHeight - el.getBoundingClientRect().bottom))
+  expect(navBottomGap).toBe(8)
 
   // Switching back to flow keeps the tabs.
   await selectLayout(page, 'flow')
@@ -132,12 +135,13 @@ test('showcase: stickyPagination pins the DataTable demo footer in its scrolling
     el.scrollTop = 0
   })
   await expect.poll(pinned).toBe(true)
-  // The sticky band owns its 12px bottom gap inside the pane, and the page
-  // reserves its own 12px bottom padding below the stage.
+  // The forced-tabs Demo pane runs to the screen bottom, so the band's own
+  // shell-gap bottom padding is the whole gap below the pagination and matches
+  // its top padding and the search-to-table gap.
   const navBottomGap = await demo
     .getByRole('navigation', { name: 'Pagination' })
     .evaluate(el => Math.round(window.innerHeight - el.getBoundingClientRect().bottom))
-  expect(navBottomGap).toBe(24)
+  expect(navBottomGap).toBe(8)
   await pane.evaluate(el => {
     el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) / 2)
   })
@@ -422,7 +426,7 @@ test('showcase: a DataTable column resize handle widens its column', async ({ pa
   await resizableBox.focus()
   await page.keyboard.press('Space')
   await openShowcaseTab(page, 'Demo')
-  const handles = demo.getByRole('button', { name: /^Resize / })
+  const handles = demo.getByRole('separator', { name: /^Resize / })
   await expect(handles).toHaveCount(9)
 
   // The demo declares no storageKey, so the widths stay session-only.
@@ -633,25 +637,26 @@ test('showcase: DataTable sticky columns pin in the docs layout', async ({ page 
     .toBeLessThanOrEqual(2)
 })
 
-test('showcase: DataTable sticky columns hold in the split header band', async ({ page }) => {
+test('showcase: DataTable sticky columns hold in the fill layout scrollport', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 800 })
   await page.goto('/components/data-table')
   await page.waitForLoadState('networkidle')
   const demo = showcaseDemo(page)
 
-  // Fill layout implies the fixed header band: the header lives in its own
-  // table outside the body scrollport, and the band mirrors its scroll.
+  // Fill keeps the single-table sticky-header layout on the data variant, so
+  // the header and body share one column template and the same auto-layout
+  // column widths as flow and sticky.
   await selectLayout(page, 'fill')
   const tables = demo.getByRole('table')
-  await expect(tables).toHaveCount(2)
+  await expect(tables).toHaveCount(1)
 
-  const headerTable = tables.first()
-  const bodyTable = tables.nth(1)
+  const table = tables.first()
   const bodyScrollport = demo.locator('[data-table-scroll]').first()
-  const headerId = headerTable.getByRole('columnheader', { name: 'ID' })
-  const bodyId = bodyTable.getByRole('row').first().getByRole('cell').first()
-  const headerNotes = headerTable.getByRole('columnheader', { name: 'Notes' })
-  const bodyNotes = bodyTable.getByRole('row').first().getByRole('cell').last()
+  const headerId = table.getByRole('columnheader', { name: 'ID' })
+  const firstBodyRow = bodyRows(demo).first()
+  const bodyId = firstBodyRow.getByRole('cell').first()
+  const headerNotes = table.getByRole('columnheader', { name: 'Notes' })
+  const bodyNotes = firstBodyRow.getByRole('cell').last()
   await expect(headerId).toHaveCSS('position', 'sticky')
   await expect(bodyId).toHaveCSS('position', 'sticky')
   await expect(headerNotes).toHaveCSS('position', 'sticky')
@@ -659,35 +664,15 @@ test('showcase: DataTable sticky columns hold in the split header band', async (
   await expect(bodyNotes).toHaveCSS('position', 'sticky')
 
   const pinnedX = (await headerId.boundingBox())!.x
-  // The band's reserved scrollbar gutter carries the same surface as the header
-  // cells, so the strip above the body scrollbar never shows the frame color.
-  const headerBand = demo.locator('[data-table-header]')
-  await expect(headerBand).toHaveCSS(
-    'background-color',
-    await headerId.evaluate(el => getComputedStyle(el).backgroundColor),
-  )
   const maxScroll = await bodyScrollport.evaluate(el => Math.floor(el.scrollWidth - el.clientWidth))
   expect(maxScroll).toBeGreaterThan(10)
   const bodyTarget = Math.floor(maxScroll / 2)
   await bodyScrollport.evaluate((el, left) => {
     el.scrollLeft = left
   }, bodyTarget)
-  // The header band mirrors the body's scroll, so both pinned cells keep the
-  // band's left edge.
+  // Both pinned cells keep the scrollport's left edge while the table scrolls.
   await expect.poll(async () => Math.abs((await headerId.boundingBox())!.x - pinnedX)).toBeLessThanOrEqual(2)
   await expect.poll(async () => Math.abs((await bodyId.boundingBox())!.x - pinnedX)).toBeLessThanOrEqual(2)
-
-  // A header-band scroll (focus or scrollIntoView in the clipped wrapper)
-  // drives the body scrollport back so the two bands cannot drift apart.
-  await headerTable.evaluate(el => {
-    el.style.width = '900px'
-  })
-  const headerTarget = Math.min(20, Math.floor(maxScroll / 2))
-  await headerBand.evaluate((el, left) => {
-    el.scrollLeft = left
-  }, headerTarget)
-  await expect.poll(() => headerBand.evaluate(el => el.scrollLeft)).toBeCloseTo(headerTarget, 0)
-  await expect.poll(() => bodyScrollport.evaluate(el => el.scrollLeft)).toBeCloseTo(headerTarget, 0)
 })
 
 test('showcase: the DataTable searchKeys cell narrows the searched columns', async ({ page, context }) => {
@@ -1250,8 +1235,8 @@ test('showcase: stickyPagination pins the footer while a long table scrolls', as
   const band = stickyBand()
   await expect(band).toHaveAttribute('data-table-pagination', 'sticky')
   await expect(band).toHaveCSS('position', 'sticky')
-  await expect(band).toHaveCSS('padding-top', '12px')
-  await expect(band).toHaveCSS('padding-bottom', '12px')
+  await expect(band).toHaveCSS('padding-top', '8px')
+  await expect(band).toHaveCSS('padding-bottom', '8px')
   expect(await band.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
   await expect.poll(() => pane.evaluate(el => el.scrollHeight > el.clientHeight + 4)).toBe(true)
 

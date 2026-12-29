@@ -165,6 +165,16 @@ export function normalizeDemoText(text: string | null): string {
   return (text ?? '').replace(/\s+/g, ' ').trim()
 }
 
+// Wait for Web Animations API animations (Svelte transitions, CSS animations)
+// on an element and its subtree to finish, so geometry reads a settled frame.
+export async function waitForAnimations(locator: Locator): Promise<void> {
+  await locator.evaluate(async element => {
+    await Promise.all(
+      element.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => undefined)),
+    )
+  })
+}
+
 // CodeMirror virtualizes long buffers, so only the visible lines are in the
 // DOM. Scroll the scroller in steps until the text is rendered, then report
 // whether it was found. `section` selects a dialog's editor; the shell's code
@@ -179,10 +189,10 @@ export async function editorContains(page: Page, text: string, section?: Locator
   const steps = 30
   for (let index = 0; index <= steps; index += 1) {
     if (((await content.textContent()) ?? '').includes(text)) return true
-    await scroller.evaluate((element, ratio) => {
+    await scroller.evaluate(async (element, ratio) => {
       element.scrollTop = (element.scrollHeight - element.clientHeight) * ratio
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
     }, index / steps)
-    await page.waitForTimeout(30)
   }
   return ((await content.textContent()) ?? '').includes(text)
 }

@@ -87,7 +87,7 @@ test('showcase: hovering a column shows its tip through the shared Tooltip', asy
 
 test('showcase: a theme switch recolours the chart tones', async ({ page }) => {
   const { demo } = await openChart(page)
-  const swatch = demo.getByText('Sessions 51', { exact: true }).locator('i')
+  const swatch = demo.locator('[data-chart-swatch="Sessions"]')
   const before = await swatch.evaluate(el => getComputedStyle(el).backgroundColor)
   await page.getByRole('button', { name: 'Theme' }).click()
   // Sepia remaps cyan to amber; the light themes deliberately leave grade-500

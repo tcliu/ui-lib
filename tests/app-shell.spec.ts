@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { compileSnippet, editorContains, headerReset, normalizeDemoText, openShowcaseTab, openSnippet, replaceSnippet, showcaseBlock, showcaseDemo, snippetEditor, snippetError } from './helpers'
+import { compileSnippet, editorContains, headerReset, normalizeDemoText, openShowcaseTab, openSnippet, replaceSnippet, showcaseBlock, showcaseDemo, snippetEditor, snippetError, waitForAnimations } from './helpers'
 
 // AppShell follows the shared presentation rule: the page tabs once the demo
 // leaves the props table less than its floor, and stacks otherwise. This case
@@ -159,31 +159,48 @@ test('showcase: the AppShell slide clips the pane body instead of squeezing it',
     wrapper: number
   }
 
-  // Arm a frame sampler first, then toggle, so the run covers the whole 200ms
-  // slide; each frame records the wrapper (the animated box) and the pane body.
+  // Arm a frame sampler first, then toggle, so the run covers the whole slide;
+  // each frame records the wrapper (the animated box) and the pane body. The
+  // sampler resolves once the drawer's slide animation has finished.
   const sampleToggle = async (): Promise<Sample[]> => {
     await page.evaluate(() => {
-      const samples: { body: number; wrapper: number }[] = []
-      ;(window as unknown as { __slideSamples?: typeof samples }).__slideSamples = samples
-      const started = performance.now()
+      const state: {
+        samples: { body: number; wrapper: number }[]
+        sawAnimation: boolean
+        done: boolean
+      } = { samples: [], sawAnimation: false, done: false }
+      ;(window as unknown as { __slideSamples?: typeof state }).__slideSamples = state
       const tick = () => {
         const wrapper = document.querySelector('[data-showcase-demo] [data-drawer-presentation]')
         const body = wrapper instanceof HTMLElement ? wrapper.querySelector('aside') : null
         if (wrapper instanceof HTMLElement && body instanceof HTMLElement) {
-          samples.push({
+          state.samples.push({
             body: Math.round(body.getBoundingClientRect().width),
             wrapper: Math.round(wrapper.getBoundingClientRect().width),
           })
         }
-        if (performance.now() - started < 400) requestAnimationFrame(tick)
+        const animations = wrapper instanceof HTMLElement ? wrapper.getAnimations() : []
+        if (animations.some(animation => animation.playState === 'running')) {
+          state.sawAnimation = true
+        }
+        const animating = animations.some(
+          animation => animation.playState === 'running' || animation.playState === 'pending',
+        )
+        if (state.sawAnimation && !animating) {
+          state.done = true
+          return
+        }
+        requestAnimationFrame(tick)
       }
       requestAnimationFrame(tick)
     })
     await toggle.click()
-    await page.waitForTimeout(450)
+    await page.waitForFunction(
+      () => (window as unknown as { __slideSamples?: { done: boolean } }).__slideSamples?.done === true,
+    )
     return page.evaluate(
       () =>
-        (window as unknown as { __slideSamples?: { body: number; wrapper: number }[] }).__slideSamples ?? [],
+        (window as unknown as { __slideSamples?: { samples: Sample[] } }).__slideSamples?.samples ?? [],
     )
   }
 
@@ -222,9 +239,10 @@ test('showcase: the AppShell demo opens a floating right drawer', async ({ page,
   await expect(rightPane()).toBeVisible()
   await expect(demo.locator('[data-drawer-presentation="docked"]')).toHaveCount(2)
 
-  // Let the docked pane's slide-in finish so every measurement below is the
-  // settled layout, not a mid-transition frame.
-  await page.waitForTimeout(400)
+  // Wait for the docked pane's slide-in to finish so every measurement below
+  // is the settled layout, not a mid-transition frame.
+  const rightWrapper = demo.locator('[data-drawer-presentation="docked"]').last()
+  await waitForAnimations(rightWrapper)
 
   // The right pane is anchored to the row's right edge, so its splitter sits
   // on the pane's left edge and drags the width the opposite way from a left
@@ -233,7 +251,6 @@ test('showcase: the AppShell demo opens a floating right drawer', async ({ page,
   // trigger down the page, so scroll the handle back into view first —
   // otherwise the synthetic mouse events land outside the viewport and the
   // drag never starts.
-  const rightWrapper = demo.locator('[data-drawer-presentation="docked"]').last()
   const rightHandle = rightWrapper.getByRole('separator')
   await rightHandle.scrollIntoViewIfNeeded()
   await expect(rightHandle).toBeVisible()
@@ -245,15 +262,13 @@ test('showcase: the AppShell demo opens a floating right drawer', async ({ page,
   await page.mouse.down()
   await page.mouse.move(handleBox!.x - 80, handleBox!.y + handleBox!.height / 2, { steps: 8 })
   await page.mouse.up()
-  await page.waitForTimeout(200)
+  await expect.poll(paneLeft).toBeLessThan(beforeLeft - 40)
   const widenedLeft = await paneLeft()
-  expect(widenedLeft).toBeLessThan(beforeLeft - 40)
 
   // Arrow keys move the handle the way the key points, not merely the value.
   await rightHandle.focus()
   await page.keyboard.press('ArrowRight')
-  await page.waitForTimeout(200)
-  expect(await paneLeft()).toBeGreaterThan(widenedLeft + 5)
+  await expect.poll(paneLeft).toBeGreaterThan(widenedLeft + 5)
 
   // Home/End jump to the track's ends: for the right pane Home widens it (the
   // handle moves to the row's left edge) and End narrows it, mirroring the
@@ -261,12 +276,10 @@ test('showcase: the AppShell demo opens a floating right drawer', async ({ page,
   await rightHandle.focus()
   const beforeHome = await paneLeft()
   await page.keyboard.press('Home')
-  await page.waitForTimeout(200)
+  await expect.poll(paneLeft).toBeLessThan(beforeHome - 5)
   const homeLeft = await paneLeft()
-  expect(homeLeft).toBeLessThan(beforeHome - 5)
   await page.keyboard.press('End')
-  await page.waitForTimeout(200)
-  expect(await paneLeft()).toBeGreaterThan(homeLeft + 5)
+  await expect.poll(paneLeft).toBeGreaterThan(homeLeft + 5)
 
   // Pinning floating mode overlays both drawers behind one backdrop.
   await openShowcaseTab(page, 'Props')
@@ -500,7 +513,7 @@ test('showcase: the AppShell rail pane shows a compact rail variant', async ({ p
   // The rail variant drops the label and keeps the icon, so nothing spills
   // across the splitter; overflow stays as the containment backstop.
   await expect(pane.getByText('Components', { exact: true })).toBeHidden()
-  await expect(pane.locator('svg').first()).toBeVisible()
+  await expect(pane.locator('[data-icon]').first()).toBeVisible()
   await expect
     .poll(
       async () =>

@@ -39,7 +39,7 @@ test('showcase: a chip remove press keeps the tag field focused', async ({ page 
   await page.waitForLoadState('networkidle')
 
   const demo = showcaseDemo(page)
-  const input = demo.locator('input').first()
+  const input = demo.getByRole('combobox')
   await input.click()
   await expect(input).toBeFocused()
   await input.evaluate(element => {

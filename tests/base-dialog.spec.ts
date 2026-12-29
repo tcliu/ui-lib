@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { compileSnippet, replaceSnippet, snippetEditor } from './helpers'
+import { compileSnippet, replaceSnippet, snippetEditor, waitForAnimations } from './helpers'
 
 test('showcase: BaseDialog page opens the dialog with content', async ({ page }) => {
   await page.goto('/components/base-dialog')
@@ -145,14 +145,13 @@ test('showcase: the picker toggle hides and shows the component pane', async ({ 
 test('showcase: the component pane floats above content on narrow viewports', async ({ page }) => {
   await page.setViewportSize({ width: 500, height: 800 })
   await page.goto('/components/base-dialog')
-  // Hydration binds the drawer handlers; the docked slide-in (200ms) must
-  // also settle before measuring boxes.
   await page.waitForLoadState('networkidle')
-  await page.waitForTimeout(400)
   const search = page.getByRole('searchbox', { name: 'Search components' })
   const backdrop = page.getByRole('button', { name: 'Close pane' })
   await expect(search).toBeVisible()
   await expect(backdrop).toBeVisible()
+  // Let any pane slide settle before measuring boxes.
+  await waitForAnimations(page.locator('[data-drawer-presentation="floating"]'))
   // The floating overlay contains focus: the main column is inert behind it.
   await expect(page.locator('main')).toHaveAttribute('inert', '')
   // The overlay's own surface is opaque, so content behind the pane never
@@ -188,11 +187,13 @@ test('showcase: the component pane docks beside content on wide viewports', asyn
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/components/base-dialog')
   await page.waitForLoadState('networkidle')
-  await page.waitForTimeout(400)
   await expect(page.getByRole('searchbox', { name: 'Search components' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Close pane' })).toHaveCount(0)
   // The pane is docked in the flow, not overlaying.
-  await expect(page.locator('[data-drawer-presentation="docked"]')).toHaveCount(1)
+  const docked = page.locator('[data-drawer-presentation="docked"]')
+  await expect(docked).toHaveCount(1)
+  // Let any pane slide settle before measuring boxes.
+  await waitForAnimations(docked)
 
   // Docked shares the row: the pane ends where the main column begins.
   const paneBox = await page.getByRole('complementary', { name: 'Left pane' }).boundingBox()
@@ -203,7 +204,7 @@ test('showcase: the component pane docks beside content on wide viewports', asyn
   // The wrapper owns the explicit pane width, so the fixed-size aside can
   // never overflow it (content-dependent intrinsic sizing once let the
   // aside's border cross into the main column on narrower font metrics).
-  const wrapperBox = await page.locator('[data-drawer-presentation="docked"]').boundingBox()
+  const wrapperBox = await docked.boundingBox()
   expect(wrapperBox).not.toBeNull()
   expect(Math.abs(wrapperBox!.width - paneBox!.width)).toBeLessThanOrEqual(1)
 })

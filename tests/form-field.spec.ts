@@ -55,7 +55,7 @@ test('showcase: the FormField children editor and eye toggle round-trip', async 
   // Eye toggle off omits the children from the demo and the seed; back on
   // restores them.
   await showcaseProps(page).getByRole('button', { name: 'Unapply children' }).click()
-  await expect(demo.locator('input')).toHaveCount(0)
+  await expect(demo.getByRole('textbox')).toHaveCount(0)
   expect(await editorContains(page, '<TextInput')).toBe(false)
   await showcaseProps(page).getByRole('button', { name: 'Apply children' }).click()
   await expect(demo.locator('input#demo-id')).toBeVisible()
