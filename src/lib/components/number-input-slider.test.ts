@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushSync } from 'svelte'
 import { numberInputFixture } from './number-input.harness'
+import type { NumberInputRatioOverrides } from './NumberInput.svelte'
 
 const fixture = numberInputFixture()
 const { mountInput } = fixture
@@ -23,6 +24,57 @@ describe('NumberInput slider', () => {
 
     await mountInput({ value: '5', slider: true })
     expect(range().getAttribute('aria-label')).toBe('qty slider')
+  })
+
+  it('uses the shared NumberRange track bar and round thumb style', async () => {
+    await mountInput({ value: '5', min: 0, max: 10, step: 1, slider: true })
+    const slider = range()
+    expect(slider.className).toContain('appearance-none')
+    expect(slider.className).not.toContain('accent-cyan-500')
+    expect(slider.parentElement!.className).not.toContain('opacity-40')
+    expect(fixture.target.querySelector('.bg-slate-700')).not.toBeNull()
+    const fill = fixture.target.querySelector<HTMLElement>('.bg-cyan-500')
+    expect(fill).not.toBeNull()
+    expect(fill!.className).toContain('left-0')
+    expect(fill!.getAttribute('style')).toContain('* 0.5')
+    const thumb = fixture.target.querySelector<HTMLElement>('.bg-cyan-400')
+    expect(thumb).not.toBeNull()
+    expect(thumb!.className).toContain('peer-focus-visible:ring-2')
+    expect(thumb!.getAttribute('style')).toContain('* 0.5')
+  })
+
+  it('dims track, fill, and thumb together and ignores input while disabled or read-only', async () => {
+    for (const flag of ['disabled', 'readonly'] as const) {
+      const oninput = vi.fn()
+      const input = await mountInput({
+        value: '5',
+        min: 0,
+        max: 10,
+        step: 1,
+        slider: true,
+        [flag]: true,
+        oninput,
+      })
+      const slider = range()
+      expect(slider.parentElement!.className).toContain('opacity-40')
+      expect(slider.parentElement!.querySelector('.bg-slate-700')).not.toBeNull()
+      expect(slider.parentElement!.querySelector('.bg-cyan-500')).not.toBeNull()
+      const thumb = slider.parentElement!.querySelector<HTMLElement>('.bg-cyan-400')!
+      expect(thumb.className).not.toContain('peer-disabled:opacity-40')
+      expect(slider.disabled).toBe(true)
+
+      slider.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      flushSync()
+      slider.value = '8'
+      slider.dispatchEvent(new Event('input', { bubbles: true }))
+      flushSync()
+      slider.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }),
+      )
+      flushSync()
+      expect(input.value).toBe('5')
+      expect(oninput).not.toHaveBeenCalled()
+    }
   })
 
   it('doubles the track from the current value', async () => {
@@ -396,5 +448,107 @@ describe('NumberInput slider', () => {
 
     expect(Number(range().min)).toBe(0)
     expect(Number(range().max)).toBe(100)
+  })
+
+  it('accepts numeric overrides of the shared slider ratios', async () => {
+    const ratios: NumberInputRatioOverrides = { trackHeight: 1, thumb: 0.5 }
+    await mountInput({ value: '5', min: 0, max: 10, step: 1, slider: true, ratios })
+    const root = fixture.target.firstElementChild as HTMLElement
+    const style = root.getAttribute('style') ?? ''
+    expect(style).not.toMatch(/--num-slider-height:/)
+    expect(style).not.toMatch(/--num-slider-track-height:/)
+    expect(style).not.toMatch(/--num-slider-thumb:/)
+    const sliderStyle = range().parentElement!.getAttribute('style') ?? ''
+    expect(sliderStyle).toMatch(/--slider-track-area:\s*8px/)
+    expect(sliderStyle).toMatch(/--slider-track-height:\s*16px/)
+    expect(sliderStyle).toMatch(/--slider-thumb:\s*8px/)
+  })
+
+  it('snaps pointer input and unmodified arrows on snapBase', async () => {
+    const input = await mountInput({
+      value: '25',
+      min: 0,
+      max: 100,
+      step: 10,
+      snapBase: 5,
+      slider: true,
+    })
+    const slider = range()
+    dragTo(33)
+    expect(input.value).toBe('35')
+
+    slider.dispatchEvent(new Event('focus', { bubbles: true }))
+    flushSync()
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    flushSync()
+    expect(input.value).toBe('45')
+
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    flushSync()
+    expect(input.value).toBe('35')
+  })
+
+  it('samples an off-grid snapBase pointer continuously before snapping', async () => {
+    const input = await mountInput({
+      value: '25',
+      min: 0,
+      max: 100,
+      step: 10,
+      snapBase: 5,
+      slider: true,
+    })
+    const slider = range()
+    expect(slider.getAttribute('step')).toBe('any')
+    // Simulate the browser's native range sanitization: a numeric step would
+    // quantize 58 to 60 on the min grid before the field snaps it to 65.
+    const stepAttr = slider.getAttribute('step')
+    const step = stepAttr && stepAttr !== 'any' ? Number(stepAttr) : null
+    const raw = 58
+    const sanitized =
+      step && Number.isFinite(step) && step > 0
+        ? Number(slider.min) + Math.round((raw - Number(slider.min)) / step) * step
+        : raw
+    slider.value = String(sanitized)
+    slider.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(input.value).toBe('55')
+  })
+
+  it('handles Home/End and Page keys on an off-grid snapBase slider', async () => {
+    const input = await mountInput({
+      value: '25',
+      min: 0,
+      max: 100,
+      step: 10,
+      snapBase: 5,
+      slider: true,
+    })
+    const slider = range()
+    slider.dispatchEvent(new Event('focus', { bubbles: true }))
+    flushSync()
+    const press = (key: string) => {
+      slider.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      flushSync()
+    }
+    press('PageUp')
+    expect(input.value).toBe('100')
+    press('PageDown')
+    expect(input.value).toBe('0')
+    press('End')
+    expect(input.value).toBe('100')
+    press('Home')
+    expect(input.value).toBe('0')
+  })
+
+  it('keeps an exact off-grid bound on a slider step', async () => {
+    const input = await mountInput({ value: '90', min: 0, max: 100, step: 30, slider: true })
+    const slider = range()
+    slider.dispatchEvent(new Event('focus', { bubbles: true }))
+    flushSync()
+    slider.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }),
+    )
+    flushSync()
+    expect(input.value).toBe('100')
   })
 })

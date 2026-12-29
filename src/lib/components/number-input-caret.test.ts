@@ -4,9 +4,9 @@ import { numberInputFixture } from './number-input.harness'
 const fixture = numberInputFixture()
 const { mountInput } = fixture
 
-// The focus handler defers the caret move one microtask so it lands after the
-// browser's own placement.
-const settle = () => Promise.resolve()
+// The caret fix lands on the next animation frame through the shared
+// `useCaretAtEnd` helper.
+const settle = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
 
 function click(element: HTMLElement, detail = 1): void {
   element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))
@@ -30,6 +30,7 @@ describe('NumberInput caret placement', () => {
     // moves the caret off the clicked position.
     input.setSelectionRange(0, 0)
     click(input)
+    await settle()
     expect(input.selectionStart).toBe(3)
     expect(input.selectionEnd).toBe(3)
   })

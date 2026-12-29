@@ -1,25 +1,33 @@
 <script module lang="ts">
   import { TEXT_INPUT_RATIOS } from './text-input-metrics'
+  import { SLIDER_GAP_RATIO, SLIDER_RATIOS } from './slider-ratios'
 
-  // The field's ratios plus the stepper column's own metrics, so one partial
-  // object tunes the whole control.
+  // The field's ratios plus the stepper column's and slider's own metrics, so
+  // one partial object tunes the whole control. The stepper column shares the
+  // field's right corner (`radius`) and the slider uses the standalone
+  // Slider's `trackHeight`/`thumb` vocabulary, so one role has one key.
   export const NUMBER_INPUT_RATIOS = {
     ...TEXT_INPUT_RATIOS,
     // The stepper column needs a narrower box than the plain text field: keep
-    // a compact 10 × size (160px at md) while the shared text-field width sits
-    // at 11.1375.
-    width: 10,
+    // 1.2× a NumberRange field (6.75 × size → 8.1 × size at md), while the
+    // shared text-field width sits at 11.1375.
+    width: 8.1,
     stepperIcon: 0.6,
     stepperGutter: 1.25,
-    stepperRadius: 0.375,
-    sliderHeight: 0.75,
-    sliderGap: 0.25,
+    ...SLIDER_RATIOS,
+    // Keep the slider close under the field with the root hugging the thumb
+    // (0.64px at md).
+    sliderGap: SLIDER_GAP_RATIO,
   }
   export type NumberInputRatios = typeof NUMBER_INPUT_RATIOS
   export type NumberInputRatioOverrides = Partial<NumberInputRatios>
+  // Context key: a composite that keeps out-of-domain drafts editable until
+  // commit (NumberRange) provides it so its inner fields defer typing clamps.
+  export const NUMBER_INPUT_DEFER_CLAMP = Symbol('number-input-defer-clamp')
 </script>
 
 <script lang="ts">
+  import { getContext } from 'svelte'
   import ChevronUpIcon from '#lib/icons/ChevronUpIcon.svelte'
   import ChevronDownIcon from '#lib/icons/ChevronDownIcon.svelte'
   import TextInput from './TextInput.svelte'
@@ -28,13 +36,22 @@
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
   import type { ClearableProps } from './clearable-props'
   import type { FieldChromeProps, TextEntryProps } from './field-props'
+  import { decimalPlaces, snapSliderValue } from './slider-core'
+  import Slider from './Slider.svelte'
+  import { stepMultiplier } from './step-multiplier'
   import { createNumberInputSlider } from './use-number-input-slider.svelte'
+  import { useCaretAtEnd } from './use-caret-at-end.svelte'
   const i18n = getI18nContext()
+  const deferInputClamp = getContext<boolean>(NUMBER_INPUT_DEFER_CLAMP) ?? false
 
   interface Props extends ClearableProps, FieldChromeProps<NumberInputRatioOverrides>, TextEntryProps {
     min?: number
     max?: number
     step?: number
+    // Step-grid origin; defaults to `min` when omitted, so an explicit base
+    // wins. Without either, an unbounded field does not snap on blur or
+    // stepping. `min`/`max` stay clamps regardless of the snap base.
+    snapBase?: number
     disabled?: boolean
     // Replaces the whole input class string (the override owns the metrics).
     inputClass?: string
@@ -87,6 +104,7 @@
     min,
     max,
     step = 1,
+    snapBase,
     placeholder,
     disabled = false,
     inputClass,
@@ -136,8 +154,9 @@
       padRight: resolvedRatios.stepperGutter,
       width: resolvedRatios.width,
       gap: resolvedRatios.padX * STEPPER_GAP_SHARE,
-      radius: resolvedRatios.stepperRadius,
-      sliderHeight: resolvedRatios.sliderHeight,
+      // The stepper column shares the field's right corner so the frame stays
+      // one rounded shape when a caller retunes the field radius.
+      radius: resolvedRatios.radius,
       sliderGap: resolvedRatios.sliderGap,
     }),
   )
@@ -203,71 +222,40 @@
   // once per gesture instead of racing through values, while a single mouse
   // notch (100px) steps once.
   const WHEEL_DELTA_THRESHOLD = 50
-  // One modifier turns an Arrow, wheel, or stepper gesture into ten steps, two
-  // into a hundred, and all three into a thousand, so a long range is reachable
-  // without repeating it. The nudge is internal: every field steps the same way,
-  // and the accelerated value keeps the single step's clamp, snapping, and
-  // decimals.
-  const STEP_MULTIPLIER = 10
-  const DOUBLE_STEP_MULTIPLIER = STEP_MULTIPLIER * 10
-  const MAX_STEP_MULTIPLIER = DOUBLE_STEP_MULTIPLIER * 10
-
-  function stepMultiplier(event: {
-    ctrlKey: boolean
-    altKey: boolean
-    shiftKey: boolean
-  }): number {
-    const modifiers =
-      Number(event.ctrlKey) + Number(event.altKey) + Number(event.shiftKey)
-    if (modifiers >= 3) return MAX_STEP_MULTIPLIER
-    if (modifiers === 2) return DOUBLE_STEP_MULTIPLIER
-    return modifiers === 1 ? STEP_MULTIPLIER : 1
-  }
-
   export function focus() {
     inputRef?.focus()
   }
 
-  function handleFocus(event: FocusEvent) {
+  const caret = useCaretAtEnd({
+    element: () => inputRef,
+    focused: () => focused,
+  })
+
+  function handleFocus() {
     focused = true
     if (caretAtEnd) {
-      const input = event.currentTarget as HTMLInputElement
-      // Deferred so it lands after the browser's own caret placement on a
-      // pointer press while still covering a keyboard focus (no click).
-      queueMicrotask(() => {
-        if (focused) placeCaretAtEnd(input)
-      })
+      caret.placeCaretAtEnd()
       return
     }
-    moveCaretToEndIfKeyboardFocus(event)
-  }
-
-  function placeCaretAtEnd(input: HTMLInputElement) {
-    const end = input.value.length
-    input.setSelectionRange(end, end)
+    moveCaretToEndIfKeyboardFocus()
   }
 
   // A click on an already-focused field fires no focus event, so the caret is
-  // placed here too; the click runs after the browser's caret placement, so it
-  // wins over the clicked position. Only a plain single click moves the caret:
-  // a double/triple click or a drag-select leaves its selection intact.
+  // placed here too; the deferred fix backs off a double/triple click or drag
+  // selection. Only a plain single click moves the caret.
   function handleClick(event: MouseEvent) {
     if (!caretAtEnd || event.detail !== 1) return
     const input = event.currentTarget as HTMLInputElement
     if (input.selectionStart !== input.selectionEnd) return
-    placeCaretAtEnd(input)
+    caret.placeCaretAtEnd()
   }
 
-  function moveCaretToEndIfKeyboardFocus(event: FocusEvent) {
-    const input = event.currentTarget as HTMLInputElement
+  function moveCaretToEndIfKeyboardFocus() {
     if (pointerFocused) {
       pointerFocused = false
       return
     }
-    queueMicrotask(() => {
-      if (!focused) return
-      placeCaretAtEnd(input)
-    })
+    caret.placeCaretAtEnd()
   }
 
   // A caller may show a grouped value (`25,291.00`). `parseFloat` stops at the
@@ -280,17 +268,15 @@
   const currentValue = $derived(parseValue(value))
   const isAtMax = $derived(max !== undefined && !Number.isNaN(currentValue) && currentValue >= max)
   const isAtMin = $derived(min !== undefined && !Number.isNaN(currentValue) && currentValue <= min)
-  const inputType = $derived(step !== undefined && !Number.isInteger(step) ? 'decimal' : 'numeric')
+  function isFractional(value: number | undefined): boolean {
+    return value !== undefined && Number.isFinite(value) && !Number.isInteger(value)
+  }
+  const inputType = $derived(
+    [step, snapBase, min, max].some(isFractional) ? 'decimal' : 'numeric',
+  )
 
   function stepDecimals() {
-    if (step === undefined) return 0
-    const s = String(step)
-    if (s.includes('e-')) {
-      const parts = s.split('e-')
-      return Number(parts[1] ?? 0)
-    }
-    const dot = s.indexOf('.')
-    return dot === -1 ? 0 : s.length - dot - 1
+    return decimalPlaces(step)
   }
 
   // Decimal places the field's own text carries, so writing a value back never
@@ -300,22 +286,40 @@
     return dot === -1 ? 0 : text.length - dot - 1
   }
 
-  // A value the field writes keeps `max(step, value)` decimals: the step pads a
-  // coarser value (`1` with `0.5` renders `1.0`) and a finer value keeps its
-  // digits (`1.25` stepped by `0.5` renders `1.75`) instead of rounding to the
-  // step. `toFixed` caps at 100 places.
+  function formatDecimals(num: number, decimals: number): string {
+    const places = Math.min(100, decimals)
+    return places > 0 ? num.toFixed(places) : String(num)
+  }
+
+  // The step grid's origin: an explicit `snapBase` wins, otherwise the field
+  // falls back to `min` (and without either it does not snap).
+  function gridOrigin(): number | undefined {
+    return snapBase ?? min
+  }
+
+  // A value the field writes keeps at least `max(step, value)` decimals, plus
+  // the grid origin's or a written bound's precision so a snap or clamp stays
+  // exact: a clamp or snap pads a coarser value (`1` with `0.5` renders `1.0`),
+  // a finer value keeps its digits (`1.25` stepped by `0.5` renders `1.75`),
+  // and clamping to a fractional bound keeps that bound. `toFixed` caps at 100
+  // places.
   function formatValue(num: number, current: string): string {
-    const decimals = Math.min(100, Math.max(stepDecimals(), textDecimals(current)))
-    return decimals > 0 ? num.toFixed(decimals) : String(num)
+    const origin = gridOrigin()
+    const decimals = Math.max(
+      stepDecimals(),
+      origin === undefined ? 0 : decimalPlaces(origin),
+      min !== undefined && num === min ? decimalPlaces(min) : 0,
+      max !== undefined && num === max ? decimalPlaces(max) : 0,
+      textDecimals(current),
+    )
+    return formatDecimals(num, decimals)
   }
 
   function snapToStep(val: number): number {
-    if (step === undefined || min === undefined) return val
-    const decimals = stepDecimals()
-    const steps = Math.round((val - min) / step)
-    const snapped = min + steps * step
-    const clampedSnap = max !== undefined ? Math.min(max, Math.max(min, snapped)) : snapped
-    return Number(clampedSnap.toFixed(decimals))
+    if (step === undefined) return val
+    const base = gridOrigin()
+    if (base === undefined) return val
+    return snapSliderValue(val, { min, max, step, base })
   }
 
   // A typed entry clamps as soon as another digit could not bring it back into
@@ -334,11 +338,11 @@
   }
 
   function handleInput(event: Event) {
-    if (readonly) return
+    if (disabled || readonly) return
     const input = event.target as HTMLInputElement
     let newValue = input.value.replace(/[^0-9.-]/g, '')
 
-    if (min !== undefined && min >= 0) {
+    if (!deferInputClamp && min !== undefined && min >= 0) {
       newValue = newValue.replace(/-/g, '')
     }
 
@@ -351,7 +355,9 @@
       newValue = newValue.replace(/-/g, '')
     }
 
-    newValue = clampTyped(newValue)
+    if (!deferInputClamp) {
+      newValue = clampTyped(newValue)
+    }
     input.value = newValue
     value = newValue
   }
@@ -359,7 +365,8 @@
   function handleBlur(event: FocusEvent) {
     focused = false
     wheelDelta = 0
-    if (readonly) {
+    caret.cancel()
+    if (disabled || readonly) {
       onblur?.(event)
       return
     }
@@ -377,7 +384,16 @@
     if (max !== undefined && clamped > max) {
       clamped = max
     }
-    const next = formatValue(snapToStep(clamped), text)
+    const snapped = snapToStep(clamped)
+    // A valid in-range entry that needs no clamp or snap keeps its own decimal
+    // precision instead of padding to the step, so focus/blur alone never turns
+    // an untouched `1` into `1.00`; the field still canonicalizes separators
+    // (e.g. grouped `25,291.00` loses its commas). Only a value the field
+    // actually changes is written back with the step's decimal precision.
+    const next =
+      clamped === numValue && snapped === clamped
+        ? formatDecimals(snapped, textDecimals(text))
+        : formatValue(snapped, text)
     if (next !== text) {
       input.value = next
       value = next
@@ -390,7 +406,7 @@
       return
     }
     const current = parseValue(value)
-    const base = Number.isNaN(current) ? (min ?? 0) : current
+    const base = Number.isNaN(current) ? (gridOrigin() ?? 0) : current
     let next = base + direction * step * multiplier
     if (min !== undefined && next < min) {
       next = min
@@ -400,11 +416,12 @@
     }
     next = snapToStep(next)
     const nextStr = formatValue(next, value)
-    value = nextStr
     if (inputRef) {
       inputRef.value = nextStr
       inputRef.dispatchEvent(new Event('input', { bubbles: true }))
       inputRef.focus()
+    } else {
+      value = nextStr
     }
   }
 
@@ -442,13 +459,37 @@
   // Commit a slider value through the text field so a caller's `oninput` sees
   // it; the native range re-renders from the bound value in the same pass.
   function writeSliderValue(next: number) {
-    if (readonly) return
+    if (disabled || readonly) return
     const text = formatValue(next, value)
     value = text
     if (inputRef) {
       inputRef.value = text
       inputRef.dispatchEvent(new Event('input', { bubbles: true }))
     }
+  }
+
+  function sliderInteractive(): boolean {
+    return !disabled && !readonly
+  }
+
+  function handleSliderValues(next: number[]) {
+    if (!sliderInteractive()) return
+    const value = next[0]
+    if (value !== undefined) sliderState.onInputValue(value)
+  }
+
+  function handleSliderKeydown(event: KeyboardEvent) {
+    if (!sliderInteractive()) return
+    sliderState.onKeydown(event)
+  }
+
+  function handleSliderFreeze() {
+    if (!sliderInteractive()) return
+    sliderState.freeze()
+  }
+
+  function handleSliderRelease() {
+    sliderState.release()
   }
 
   // The track's frozen window, remembered open range, and all slider math live
@@ -461,12 +502,15 @@
       max: () => max,
       step: () => step,
     },
-    parse: parseValue,
     snap: snapToStep,
     multiplier: stepMultiplier,
     write: writeSliderValue,
   })
   const resolvedSliderLabel = $derived(`${ariaLabel} ${i18n.t('number.slider')}`)
+  const sliderRatios = $derived({
+    trackHeight: resolvedRatios.trackHeight,
+    thumb: resolvedRatios.thumb,
+  })
 </script>
 
 {#snippet steppers()}
@@ -559,22 +603,21 @@
       onblur={handleBlur}
       onkeydown={handleKeydown} />
     {#if slider}
-      <input
-        type="range"
-        aria-label={resolvedSliderLabel}
+      <Slider
         min={sliderState.bounds.min}
         max={sliderState.bounds.max}
-        {step}
-        value={sliderState.thumb}
-        disabled={disabled || readonly}
-        oninput={sliderState.onInput}
-        onpointerdown={sliderState.freeze}
-        onfocus={sliderState.freeze}
-        onkeydown={sliderState.onKeydown}
-        onpointerup={sliderState.release}
-        onpointercancel={sliderState.release}
-        onblur={sliderState.release}
-        class="block h-[var(--num-slider-height)] w-full cursor-pointer accent-cyan-500 opacity-45 transition-opacity outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:cursor-not-allowed motion-reduce:transition-none" />
+        step={step}
+        snapBase={snapBase}
+        values={[sliderState.thumb]}
+        size={size}
+        ratios={sliderRatios}
+        disabled={disabled}
+        readonly={readonly}
+        ariaLabel={resolvedSliderLabel}
+        onValuesChange={handleSliderValues}
+        onKeydown={handleSliderKeydown}
+        onInteractionStart={handleSliderFreeze}
+        onInteractionEnd={handleSliderRelease} />
     {/if}
   </div>
 </div>

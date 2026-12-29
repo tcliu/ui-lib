@@ -12,8 +12,6 @@ export interface NumberInputSliderOptions {
   // Whether the field renders a slider; the whole domain no-ops while false.
   enabled: () => boolean
   domain: NumberInputSliderDomain
-  // Strip a grouped value's separators before reading it.
-  parse: (text: string) => number
   // Snap a stepped value onto the field's step grid.
   snap: (value: number) => number
   // The acceleration factor for a keydown's held modifiers.
@@ -29,7 +27,7 @@ export interface NumberInputSlider {
   freeze: () => void
   release: () => void
   onKeydown: (event: KeyboardEvent) => void
-  onInput: (event: Event) => void
+  onInputValue: (raw: number) => void
 }
 
 /**
@@ -39,7 +37,7 @@ export interface NumberInputSlider {
  * domain change (bounds or step) discards the remembered window.
  */
 export function createNumberInputSlider(options: NumberInputSliderOptions): NumberInputSlider {
-  const { enabled, domain, parse, snap, multiplier, write } = options
+  const { enabled, domain, snap, multiplier, write } = options
 
   let frozen = $state<SliderWindow | null>(null)
   let remembered = $state<SliderWindow | null>(null)
@@ -119,27 +117,30 @@ export function createNumberInputSlider(options: NumberInputSliderOptions): Numb
     return snap(next)
   }
 
-  // A modified arrow accelerates a slider step like a stepper click; an
-  // unmodified arrow keeps the range input's native behavior.
+  // Arrow keys always step through `stepped()` so the field's grid origin
+  // (including an explicit `snapBase`) and its acceleration apply instead of
+  // the native range input's min-anchored stepping. Home/End and Page keys
+  // mirror the native range when the track renders continuous (`step="any"`).
   function onKeydown(event: KeyboardEvent): void {
     freeze()
-    const direction =
-      event.key === 'ArrowUp' || event.key === 'ArrowRight'
-        ? 1
-        : event.key === 'ArrowDown' || event.key === 'ArrowLeft'
-          ? -1
-          : 0
-    if (direction === 0) {
-      return
-    }
-    const factor = multiplier(event)
-    if (factor === 1) {
+    const key = event.key
+    const current = domain.value()
+    const { min, max } = domainSnapshot()
+    let next: number
+    if (key === 'ArrowUp' || key === 'ArrowRight' || key === 'ArrowDown' || key === 'ArrowLeft') {
+      const direction = key === 'ArrowUp' || key === 'ArrowRight' ? 1 : -1
+      next = stepped(current, direction, multiplier(event))
+    } else if (key === 'PageUp' || key === 'PageDown') {
+      const direction = key === 'PageUp' ? 1 : -1
+      next = stepped(current, direction, multiplier(event) * 10)
+    } else if (key === 'Home') {
+      next = snap(min ?? bounds.min)
+    } else if (key === 'End') {
+      next = snap(max ?? bounds.max)
+    } else {
       return
     }
     event.preventDefault()
-    const input = event.currentTarget as HTMLInputElement
-    const current = parse(input.value)
-    const next = stepped(current, direction, factor)
     if (frozen) {
       const grown = grownWindow(frozen, next, domainSnapshot())
       if (grown.min !== frozen.min || grown.max !== frozen.max) {
@@ -150,8 +151,7 @@ export function createNumberInputSlider(options: NumberInputSliderOptions): Numb
     write(next)
   }
 
-  function onInput(event: Event): void {
-    const raw = parse((event.currentTarget as HTMLInputElement).value)
+  function onInputValue(raw: number): void {
     if (Number.isNaN(raw)) {
       return
     }
@@ -163,7 +163,7 @@ export function createNumberInputSlider(options: NumberInputSliderOptions): Numb
     if (max !== undefined && next > max) {
       next = max
     }
-    write(next)
+    write(snap(next))
   }
 
   return {
@@ -179,6 +179,6 @@ export function createNumberInputSlider(options: NumberInputSliderOptions): Numb
     freeze,
     release,
     onKeydown,
-    onInput,
+    onInputValue,
   }
 }

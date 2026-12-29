@@ -24,6 +24,12 @@ describe('NumberInput slider window math', () => {
     expect(grownWindow(window, -5, { step: 1 })).toEqual({ min: -20, max: 10 })
   })
 
+  it('re-centers an unbounded window when the value reaches either edge', () => {
+    const window = { min: 0, max: 10 }
+    expect(grownWindow(window, 0, { step: 1 })).toEqual({ min: -10, max: 10 })
+    expect(grownWindow(window, 10, { step: 1 })).toEqual({ min: 0, max: 20 })
+  })
+
   it('doubles only the open side of a one-sided window', () => {
     expect(grownWindow({ min: 0, max: 10 }, 15, { min: 0, step: 1 })).toEqual({ min: 0, max: 30 })
     expect(grownWindow({ min: -20, max: 50 }, -30, { max: 50, step: 1 })).toEqual({
