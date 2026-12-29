@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import Button from '#lib/components/Button.svelte'
   import { positionPanel } from '#lib/position-panel.svelte.js'
   import { dragCloseDown } from '#lib/actions/drag-close-down.js'
   import CloseIcon from '#lib/icons/CloseIcon.svelte'
@@ -63,20 +64,22 @@
         isEnabled: () => true,
         onDragUpdate,
         onClose,
+        ignoreSelector: '[data-drag-ignore], .phone-sheet-close, .phone-sheet-close *',
       }}>
       <div aria-hidden="true" class="absolute top-2 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-slate-700">
       </div>
       <h2 id={sheetTitleId} class="pt-3 text-base font-semibold tracking-tight text-slate-100">
         {phoneSheetTitle}
       </h2>
-      <button
-        type="button"
-        aria-label={sheetCloseLabel}
-        data-drag-ignore
-        onclick={onClose}
-        class="relative shrink-0 rounded-md p-2.5 text-slate-500 transition outline-none before:absolute before:-inset-1.5 before:content-[''] hover:text-slate-100 focus-visible:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-500 motion-reduce:transition-none">
-        <CloseIcon className="pointer-events-none" />
-      </button>
+      <Button
+        variant="ghost"
+        ariaLabel={sheetCloseLabel}
+        onClick={onClose}
+        className="phone-sheet-close relative shrink-0">
+        {#snippet icon()}
+          <CloseIcon className="pointer-events-none" />
+        {/snippet}
+      </Button>
     </div>
     <div
       id={panelId}

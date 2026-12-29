@@ -195,6 +195,7 @@
         <span class="inline-flex items-center">
           <i
             class={`mr-[var(--chart-swatch-gap)] inline-block h-[var(--chart-swatch)] w-[var(--chart-swatch)] rounded-[var(--chart-swatch-radius)] ${TONE_CLASS[row.tone].fill}`}
+            data-chart-swatch={row.label}
             aria-hidden="true"></i>
           {row.label} {format(row.total)}
         </span>

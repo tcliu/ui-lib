@@ -255,7 +255,7 @@
         if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
       }}
       ondblclick={handleTextDoubleClick}>
-      {text}<Tooltip>{i18n.t('edit.doubleClickToEdit')}</Tooltip>
+      {text}<Tooltip {size}>{i18n.t('edit.doubleClickToEdit')}</Tooltip>
     </button>
     <span
       bind:this={editBtn}

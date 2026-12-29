@@ -80,6 +80,9 @@ export const zhCN = {
     suggestions: '标签建议',
     remove: '移除 {name}',
   },
+  autoComplete: {
+    suggestions: '建议',
+  },
   kebab: {
     label: '更多操作',
   },
@@ -115,6 +118,7 @@ export const zhCN = {
     undo: '撤销',
     redo: '重做',
     spreadsheet: '电子表格',
+    columnHeaders: '列标题',
     selectAll: '全选',
     noContent: '暂无可预览内容',
     addRow: '添加行',

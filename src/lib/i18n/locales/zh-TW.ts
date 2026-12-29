@@ -80,6 +80,9 @@ export const zhTW = {
     suggestions: '標籤建議',
     remove: '移除 {name}',
   },
+  autoComplete: {
+    suggestions: '建議',
+  },
   kebab: {
     label: '更多操作',
   },
@@ -115,6 +118,7 @@ export const zhTW = {
     undo: '復原',
     redo: '重做',
     spreadsheet: '試算表',
+    columnHeaders: '欄標題',
     selectAll: '全選',
     noContent: '暫無可預覽內容',
     addRow: '新增列',

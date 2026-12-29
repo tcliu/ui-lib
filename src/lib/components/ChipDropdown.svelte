@@ -50,6 +50,7 @@
   import { handleListboxNavKey } from '#lib/actions/listbox-keynav.js'
   import { positionPanel } from '#lib/position-panel.svelte.js'
   import Button from '#lib/components/Button.svelte'
+  import TextInput from '#lib/components/TextInput.svelte'
   import ChevronDownIcon from '#lib/icons/ChevronDownIcon.svelte'
   import CloseIcon from '#lib/icons/CloseIcon.svelte'
   import type { DropdownPanelProps } from '#lib/dropdown-chrome.js'
@@ -172,6 +173,12 @@
     }),
   )
   const panelStyle = $derived(sizeVarStyle('chip-panel', panelMetrics))
+  const filterRatios = $derived({
+    font: resolvedRatios.panelFont,
+    padX: resolvedRatios.panelSearchPadX,
+    padY: resolvedRatios.panelSearchPadY,
+    radius: resolvedRatios.panelSearchRadius,
+  })
 
   const resolvedButtonClass = $derived(
     buttonClass ?? `${CHIP_TRIGGER_BASE} ${VARIANT_CHIP[variant] ?? VARIANT_CHIP.violet}`,
@@ -404,6 +411,7 @@
   class="relative inline-flex"
   style={chipStyle}
   bind:this={containerRef}
+  data-chip-dropdown
   data-escape-capture={open ? '' : null}>
   {#snippet triggerButton()}
     <button
@@ -454,12 +462,14 @@
         class={resolvedPanelClass}
         style={panelStyle}>
         <div class="shrink-0 bg-slate-900/95 p-[var(--chip-panel-pad)]">
-          <input
-            bind:this={inputRef}
-            type="text"
+          <TextInput
+            bind:inputRef={inputRef}
             bind:value={filterText}
+            {size}
+            fullWidth
+            ratios={filterRatios}
             placeholder={resolvedFilterPlaceholder}
-            aria-label={resolvedFilterLabel}
+            ariaLabel={resolvedFilterLabel}
             role="combobox"
             aria-haspopup="listbox"
             aria-expanded={open}
@@ -468,7 +478,7 @@
               ? `${panelId}-option-${listbox.selection.index}`
               : undefined}
             onkeydown={handleFilterKeydown}
-            class="w-full rounded-[var(--chip-panel-search-radius)] border border-slate-700 bg-slate-950 px-[var(--chip-panel-search-pad-x)] py-[var(--chip-panel-search-pad-y)] text-[length:var(--chip-panel-font)] leading-[var(--chip-panel-line)] text-slate-100 outline-none placeholder:text-slate-500 focus-visible:border-sky-500" />
+            inputStyle="line-height:var(--chip-panel-line)" />
         </div>
         <div id={panelId} role="listbox" aria-label={ariaLabel} tabindex="-1" class="min-h-0 flex-1 overflow-y-auto p-[var(--chip-panel-pad)]">
           {@render optionList()}

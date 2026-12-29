@@ -201,7 +201,7 @@
     style={view.boxStyle}
     class={`rounded-[var(--tag-radius)] border border-slate-700 bg-slate-950 px-[var(--tag-pad-x)] py-[var(--tag-pad-y)] transition outline-none focus-within:border-cyan-500 motion-reduce:transition-none${fullWidth ? ' w-full min-w-0' : ''}${view.insideField ? ' relative' : ''}`}>
     <div class="flex flex-wrap items-center gap-[var(--tag-gap)]">
-      {#each value as tag, index (tag.toLowerCase())}
+      {#each value as tag, index (`${tag.toLowerCase()}-${index}`)}
         {@render tagChip(tag, index)}
       {/each}
       <TextInput

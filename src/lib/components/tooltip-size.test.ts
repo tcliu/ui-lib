@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushSync, mount, unmount } from 'svelte'
 import Button from './Button.svelte'
 import Chip from './Chip.svelte'
+import EditableText from './EditableText.svelte'
 import Harness from './tooltip.harness.svelte'
 import { SIZE_PX, type SizeInput } from '#lib/size-scale.js'
 
@@ -90,6 +91,15 @@ describe('Tooltip scale forwarding', () => {
 
   it('follows a Chip size', async () => {
     await mountInto(Chip, { label: 'tag', tooltip: 'tip', size: 'lg' }, () => target.firstElementChild as HTMLElement)
+    expect(metric(tipStyle(), 'font')).toBeCloseTo(SIZE_PX.lg * 0.75)
+  })
+
+  it('follows an EditableText size', async () => {
+    await mountInto(
+      EditableText,
+      { text: 'Name', onChange: () => {}, size: 'lg' },
+      () => target.querySelector('button'),
+    )
     expect(metric(tipStyle(), 'font')).toBeCloseTo(SIZE_PX.lg * 0.75)
   })
 })

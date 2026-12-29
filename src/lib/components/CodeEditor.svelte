@@ -315,5 +315,5 @@
 </script>
 
 <div class={containerClass} style={`--editor-frame-radius:${editorMetrics(size, resolvedRatios).frameRadius}px`}>
-  <div bind:this={editorContainerRef} role="textbox" aria-label={editorAriaLabel} class={editorClass}></div>
+  <div bind:this={editorContainerRef} class={editorClass}></div>
 </div>

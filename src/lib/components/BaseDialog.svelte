@@ -30,6 +30,7 @@
 <script lang="ts">
   import { browser } from '#lib/app-environment.js'
   import { onDestroy, onMount, tick } from 'svelte'
+  import Button from '#lib/components/Button.svelte'
   import CloseIcon from '#lib/icons/CloseIcon.svelte'
   import { positionPanel } from '#lib/position-panel.svelte.js'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
@@ -254,16 +255,16 @@
       aria-label={header || title ? undefined : (ariaLabel ?? i18n.t('common.dialog'))}
       tabindex="-1"
       class={`relative flex max-h-[90vh] flex-col overflow-y-auto rounded-xl border border-slate-800 bg-slate-900/95 shadow-2xl shadow-slate-950/60 backdrop-blur outline-none @max-md:h-dvh @max-md:max-h-full @max-md:w-full @max-md:max-w-none @max-md:rounded-none @max-md:border-x-0 ${sizeClass} ${className}`}>
-      <button
-        type="button"
-        aria-label={resolvedCloseLabel}
-        aria-disabled={dismissDisabled || undefined}
-        onclick={handleCancelRequest}
-        class={`absolute top-4 right-4 flex items-center justify-center p-1.5 text-slate-500 transition outline-none before:absolute before:-inset-1.5 before:content-[''] focus:text-slate-200 focus-visible:ring-2 focus-visible:ring-cyan-500 motion-reduce:transition-none ${dismissDisabled
-          ? 'cursor-not-allowed opacity-40'
-          : 'hover:text-slate-200'}`}>
-        <CloseIcon />
-      </button>
+      <Button
+        variant="ghost"
+        ariaLabel={resolvedCloseLabel}
+        disabled={dismissDisabled}
+        onClick={handleCancelRequest}
+        className="absolute top-4 right-4">
+        {#snippet icon()}
+          <CloseIcon />
+        {/snippet}
+      </Button>
       {#if header || title}
         <div id={titleId} class="pt-5.5 pr-12 pl-5.5 text-2xl font-semibold tracking-tight text-slate-100">
           {#if header}

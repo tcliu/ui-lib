@@ -217,7 +217,14 @@
       return
     }
     const trigger = resolveTrigger()
+    const tooltip = tooltipEl
     const reposition = () => place()
+    const resizeObserver =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => reposition())
+    if (resizeObserver) {
+      if (trigger) resizeObserver.observe(trigger)
+      if (tooltip) resizeObserver.observe(tooltip)
+    }
     const hideWhenAway = (event: PointerEvent) => {
       if (!trigger || (event.target instanceof Node && trigger.contains(event.target))) {
         return
@@ -231,6 +238,7 @@
     window.addEventListener('pointerdown', hideWhenAway, true)
     window.addEventListener('blur', hideOnBlur)
     return () => {
+      resizeObserver?.disconnect()
       window.removeEventListener('scroll', reposition, true)
       window.removeEventListener('resize', reposition)
       window.removeEventListener('pointermove', hideWhenAway, true)

@@ -446,7 +446,7 @@
     beside the eye), so short rows keep today's height and the eye never
     spills into the next column. -->
   <div
-    class="flex items-start gap-[var(--ftb-gap)]"
+    class="flex min-w-0 flex-1 items-start gap-[var(--ftb-gap)]"
     style={`--ftb-cell-pad-y:${fieldMetrics.cellPadY}px;--ftb-gap:${fieldMetrics.gap}px;--area-right:${areaRightInset(field)}px`}>
     <div aria-hidden="true" class="min-w-0 flex-1" style="min-height:{areaFloor()}px"></div>
     <TextArea
@@ -458,6 +458,7 @@
       inputClass={AREA_FILL_CLASS}
       oninput={event => field.onChange?.((event.target as HTMLTextAreaElement).value)} />
     {@render applyEye(field)}
+    {@render historyActions(field)}
   </div>
 {/snippet}
 
@@ -565,82 +566,66 @@
 {#snippet valueEditor(field: FieldConfig)}
   {#if value}
     {@render value(field)}
+    {@render historyActions(field)}
   {:else if field.editor === 'text' || field.editor === 'textarea'}
     {#if field.editor === 'textarea' || isLongText(field)}
       {@render textAreaEditor(field)}
-    {:else if field.toggle}
-      <div class="flex flex-wrap items-center" style={`gap:${fieldMetrics.gap}px`}>
-        {@render textEditor(field)}
-        {@render applyEye(field)}
-      </div>
     {:else}
-      {@render textEditor(field)}
+      <div class="min-w-[var(--ftb-editor-min)]">{@render textEditor(field)}</div>
+      {@render applyEye(field)}
+      {@render historyActions(field)}
     {/if}
   {:else if field.editor === 'number'}
+    <!-- The number editor keeps its own compact default width, so the eye
+      follows it instead of hanging at the cell edge. Its outside clear slot
+      is reserved inside the field even while empty, keeping the input the
+      same width whether the cross shows or not; while the slot is empty the
+      eye shifts over it with a `transform` — paint-only, so the layout (and
+      the input width) never moves. -->
+    <div class="min-w-[var(--ftb-editor-min)]">{@render numberEditor(field)}</div>
     {#if field.toggle}
-      <!-- The number editor keeps its own compact default width, so the eye
-        follows it instead of hanging at the cell edge. Its outside clear slot
-        is reserved inside the field even while empty, keeping the input the
-        same width whether the cross shows or not; while the slot is empty the
-        eye shifts over it with a `transform` — paint-only, so the layout (and
-        the input width) never moves. -->
-      <div class="flex flex-wrap items-center" style={`gap:${fieldMetrics.gap}px`}>
-        {@render numberEditor(field)}
-        <span style={numberSlotEmpty(field) ? `transform:translateX(-${numberEyePull()}px)` : undefined}>
-          {@render applyEye(field)}
-        </span>
-      </div>
-    {:else}
-      {@render numberEditor(field)}
+      <span style={numberSlotEmpty(field) ? `transform:translateX(-${numberEyePull()}px)` : undefined}>
+        {@render applyEye(field)}
+      </span>
     {/if}
+    {@render historyActions(field)}
   {:else if field.editor === 'enum' || field.editor === 'size'}
-    {#if field.toggle}
-      <!-- A select trigger carries its own `min-width`, so this row wraps the
-        eye under the select when a narrow cell (a phone, or a visible clear
-        cross) leaves no room, instead of painting it over the Note column. -->
-      <div class="flex flex-wrap items-center" style={`gap:${fieldMetrics.gap}px`}>
-        {@render enumEditor(field)}
-        {@render applyEye(field)}
-      </div>
-    {:else}
-      {@render enumEditor(field)}
-    {/if}
+    <!-- A select trigger carries its own `min-width`, so this row wraps the
+      eye under the select when a narrow cell (a phone, or a visible clear
+      cross) leaves no room, instead of painting it over the Note column. -->
+    <div class="min-w-[var(--ftb-editor-min)]">{@render enumEditor(field)}</div>
+    {@render applyEye(field)}
+    {@render historyActions(field)}
   {:else if field.editor === 'boolean'}
-    {#if field.toggle}
-      <div class="flex flex-wrap items-center" style={`gap:${fieldMetrics.gap}px`}>
-        {@render checkboxEditor(field)}
-        {@render applyEye(field)}
-      </div>
-    {:else}
-      {@render checkboxEditor(field)}
-    {/if}
+    {@render checkboxEditor(field)}
+    {@render applyEye(field)}
+    {@render historyActions(field)}
   {:else if field.editor === 'options-json' || field.editor === 'snippet'}
-    <div class="flex flex-wrap items-center" style={`gap:${fieldMetrics.gap}px`}>
-      <Button
-        variant="ghost"
-        {size}
-        icon={editIcon}
-        ariaLabel={i18n.t('table.edit', { name: field.name })}
-        tooltip={i18n.t('table.edit', { name: field.name })}
-        onClick={() => openDialog(field)} />
-      {@render applyEye(field)}
-    </div>
+    <Button
+      variant="ghost"
+      {size}
+      icon={editIcon}
+      ariaLabel={i18n.t('table.edit', { name: field.name })}
+      tooltip={i18n.t('table.edit', { name: field.name })}
+      onClick={() => openDialog(field)} />
+    {@render applyEye(field)}
+    {@render historyActions(field)}
   {:else}
     <span class="text-slate-500">—</span>
   {/if}
 {/snippet}
 
 {#snippet valueCell(field: FieldConfig)}
-  <!-- Non-area editors let the history group wrap beneath the editor when a
-    narrow cell cannot fit both; the area editor keeps the history inline
-    because its absolute textarea reserves their width through `--area-right`. -->
+  <!-- Every row renders the editor, then its apply eye, then the per-prop
+    history actions in one wrapping row, so the history group follows the eye
+    instead of hanging at the cell's far edge. Non-area rows wrap the controls
+    beneath the editor when a narrow cell cannot fit them all; the area editor
+    keeps the eye and history inline because its absolute textarea reserves
+    their width through `--area-right`. -->
   <div
     class={`flex min-w-0 ${usesAreaEditor(field) ? 'items-start' : 'flex-wrap items-center'}`}
     style={`--ftb-editor-min:${editorMinWidth}px;gap:${fieldMetrics.gap}px`}>
-    <div class={usesAreaEditor(field) ? 'min-w-0 flex-1' : 'flex-1 min-w-[var(--ftb-editor-min)]'}>
-      {@render valueEditor(field)}
-    </div>
-    {@render historyActions(field)}
+    {@render valueEditor(field)}
   </div>
 {/snippet}
 

@@ -79,4 +79,27 @@ describe('EditableText edit field', () => {
     expect(onChange).toHaveBeenCalledWith('next')
     expect(target.querySelector('input')).toBeNull()
   })
+
+  it('cancels with Escape without committing', () => {
+    const onChange = vi.fn(() => true)
+    enterEditMode(onChange)
+    type('next')
+    press('Escape')
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(target.querySelector('input')).toBeNull()
+    expect(target.querySelector('button')!.textContent).toContain('hi')
+  })
+
+  it('keeps editing and restores the previous text when onChange rejects', () => {
+    const onChange = vi.fn(() => false)
+    enterEditMode(onChange)
+    type('next')
+    press('Enter')
+
+    expect(onChange).toHaveBeenCalledWith('next')
+    const input = target.querySelector('input')
+    expect(input).toBeInstanceOf(HTMLInputElement)
+    expect((input as HTMLInputElement).value).toBe('hi')
+  })
 })

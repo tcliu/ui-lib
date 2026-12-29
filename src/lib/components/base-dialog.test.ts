@@ -79,4 +79,16 @@ describe('BaseDialog dismissDisabled', () => {
     flushSync()
     expect(onCancel).toHaveBeenCalledTimes(1)
   })
+
+  it('disables the close control while dismissDisabled', () => {
+    const onCancel = vi.fn()
+    const dialog = open({ title: 'Working', onCancel, dismissDisabled: true })
+    const close = [...dialog.querySelectorAll('button')].find(
+      button => button.getAttribute('aria-label') === 'Close dialog',
+    )
+    expect(close?.disabled).toBe(true)
+    close?.click()
+    flushSync()
+    expect(onCancel).not.toHaveBeenCalled()
+  })
 })

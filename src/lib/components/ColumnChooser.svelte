@@ -66,7 +66,7 @@
   let containerRef = $state<HTMLSpanElement | null>(null)
   let triggerRef = $state<HTMLButtonElement | null>(null)
   let panelRef = $state<HTMLDivElement | null>(null)
-  let firstCheckboxRef = $state<HTMLInputElement | null>(null)
+  let checkboxRefs = $state<(HTMLInputElement | null)[]>([])
 
   function close(focusTrigger = false) {
     open = false
@@ -75,13 +75,14 @@
 
   function openPanel() {
     open = true
+    checkboxRefs = columns.map(() => null)
     // The panel portals to the end of `document.body`, so leaving focus on the
     // trigger would let Tab walk the page DOM before reaching the checkboxes.
     // Move focus into the panel after it mounts, for keyboard and pointer opens
     // alike; fall back to the panel itself when there are no columns.
     void tick().then(() => {
       if (!open) return
-      ;(firstCheckboxRef ?? panelRef)?.focus()
+      ;(checkboxRefs[0] ?? panelRef)?.focus()
     })
   }
 
@@ -146,20 +147,12 @@
       aria-label={triggerLabel}>
       {#each columns as column, index (column.key)}
         <div class="chooser-row rounded-[var(--colchooser-row-radius)] px-[var(--colchooser-row-pad-x)] py-[var(--colchooser-row-pad-y)] whitespace-nowrap hover:bg-slate-800">
-          {#if index === 0}
-            <Checkbox
-              checked={column.checked}
-              label={column.header}
-              size={size}
-              bind:inputRef={firstCheckboxRef}
-              onChange={checked => onToggle(column.key, checked)} />
-          {:else}
-            <Checkbox
-              checked={column.checked}
-              label={column.header}
-              size={size}
-              onChange={checked => onToggle(column.key, checked)} />
-          {/if}
+          <Checkbox
+            checked={column.checked}
+            label={column.header}
+            size={size}
+            bind:inputRef={checkboxRefs[index]}
+            onChange={checked => onToggle(column.key, checked)} />
         </div>
       {/each}
     </div>

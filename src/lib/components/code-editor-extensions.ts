@@ -36,8 +36,9 @@ export function isDarkEditorTheme(theme: string): boolean {
 }
 
 export function colorThemeExtensions(theme: string, metrics: EditorMetrics = editorMetrics('md')): Extension[] {
+  const dark = isDarkEditorTheme(theme)
   return [
-    isDarkEditorTheme(theme) ? githubDark : githubLight,
+    dark ? githubDark : githubLight,
     EditorView.theme({
       '&': {
         height: '100%',
@@ -92,8 +93,9 @@ export function colorThemeExtensions(theme: string, metrics: EditorMetrics = edi
       '.cm-selectionDisabled': {
         userSelect: 'none',
       },
-      '.cm-focused': {
-        outline: 'none',
+      '&.cm-focused': {
+        outline: `2px solid ${dark ? 'var(--cm-focus, rgb(34 211 238))' : 'var(--cm-focus, rgb(8 145 178))'}`,
+        outlineOffset: '-2px',
       },
     }),
   ]

@@ -98,8 +98,8 @@
   // carries no field clear/trailer keys, so those stay out of the subset.
   const fieldRatios: TextInputRatioOverrides = $derived(fieldOverrides(resolvedRatios))
 
-  let grid = $state.raw<ReturnType<typeof createCalendarGrid>>(undefined as never)
-  let field = $state.raw<ReturnType<typeof createDateTextField>>(undefined as never)
+  let grid = $state.raw<ReturnType<typeof createCalendarGrid> | null>(null)
+  let field = $state.raw<ReturnType<typeof createDateTextField> | null>(null)
 
   const fieldState = useDateFieldState({
     value: () => value,
@@ -117,14 +117,18 @@
     onChange: next => onChange?.(next),
     onClear: () => onClear,
     getInputRef: () => inputRef,
-    anchorView: day => grid.anchorView(day),
-    focusDayNode: day => grid.focusDayNode(day),
-    setFocusDay: day => grid.setFocusDay(day),
+    anchorView: day => grid?.anchorView(day),
+    focusDayNode: day => grid?.focusDayNode(day),
+    setFocusDay: day => grid?.setFocusDay(day),
     clearPreview: () => {
-      field.previewDay = ''
+      if (field) {
+        field.previewDay = ''
+      }
     },
     setDraft: text => {
-      field.draft = text
+      if (field) {
+        field.draft = text
+      }
     },
   })
 
@@ -148,7 +152,7 @@
     getSingle: () => fieldState.single,
     getOpen: () => fieldState.open,
     onChange: next => fieldState.commitValue(next),
-    previewTo: day => grid.anchorView(day),
+    previewTo: day => grid?.anchorView(day),
     openPanel: () => fieldState.openPanel(),
   })
 
@@ -159,7 +163,7 @@
   // glyph it sits beside.
   const clearIconSize = $derived(metrics.icon * 0.8)
 
-  const isSelected = (day: string) => day === (field.previewDay || fieldState.single)
+  const isSelected = (day: string) => day === (field?.previewDay || fieldState.single)
 
   // Take the focus and open the panel: the pair's other end hands the focus
   // here once this field is filled, so the calendar opens where the range
@@ -211,6 +215,7 @@
   </span>
 {/snippet}
 
+{#if grid && field}
 <div
   class="relative min-w-0 max-w-full{fullWidth ? ' w-full' : ''}"
   bind:this={fieldState.containerRef}>
@@ -388,3 +393,4 @@
     </div>
   {/if}
 </div>
+{/if}

@@ -162,6 +162,26 @@ describe('AutoComplete value model', () => {
     expect(text('typed')).toBe('')
     expect(text('value')).toBe('')
   })
+
+  it('reports the cleared value through onInput when a custom onClear owns the clear', () => {
+    const onClear = vi.fn()
+    const onInput = vi.fn()
+    instance = mount(Harness, { target, props: { onClear, onInput } })
+    flushSync()
+    combobox().focus()
+    flushSync()
+    type('Atlantis')
+    onInput.mockClear()
+    const clear = document.querySelector('button[aria-label="Clear"]')
+    if (!(clear instanceof HTMLButtonElement)) {
+      throw new Error('clear button not found')
+    }
+    clear.click()
+    flushSync()
+    expect(onClear).toHaveBeenCalledOnce()
+    expect(onInput).toHaveBeenCalledWith('')
+    expect(text('value')).toBe('')
+  })
 })
 
 describe('AutoComplete ratios', () => {
@@ -305,5 +325,29 @@ describe('AutoComplete native id', () => {
     expect(combobox().id).toBe('country')
     expect(combobox().name).toBe('country')
     expect(combobox().required).toBe(true)
+  })
+})
+
+describe('AutoComplete accessible name', () => {
+  it('names the listbox from the default dictionary when ariaLabel is omitted', () => {
+    instance = mount(AutoComplete, {
+      target,
+      props: { value: '', options: ['a'], id: 'country' },
+    })
+    flushSync()
+    combobox().focus()
+    flushSync()
+    expect(document.querySelector('[role=listbox]')?.getAttribute('aria-label')).toBe('Suggestions')
+  })
+
+  it('reuses ariaLabel for the listbox when set', () => {
+    instance = mount(AutoComplete, {
+      target,
+      props: { value: '', options: ['a'], ariaLabel: 'Country' },
+    })
+    flushSync()
+    combobox().focus()
+    flushSync()
+    expect(document.querySelector('[role=listbox]')?.getAttribute('aria-label')).toBe('Country')
   })
 })

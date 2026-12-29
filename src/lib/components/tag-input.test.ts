@@ -187,6 +187,11 @@ describe('TagInput editing', () => {
     expect(input().disabled).toBe(true)
   })
 
+  it('renders externally supplied case-variant tags without duplicate keys', () => {
+    render({ value: ['A', 'a'], options: [] })
+    expect(chipSpans().map(el => el.textContent?.trim())).toEqual(['A', 'a'])
+  })
+
   it('places the caret after the draft on focus and a single click', async () => {
     render({ value: ['svelte'], options: [] })
     const el = input()

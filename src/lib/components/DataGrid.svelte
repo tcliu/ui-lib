@@ -251,6 +251,30 @@
     return parts.join(';')
   }
 
+  // A multiline header editor grows the same overlay as a body cell, so the
+  // sticky header band must temporarily stop clipping while it is open.
+  const headerEditorExpanded = $derived(
+    showHeaders &&
+      (model.rows[0]?.cells.some(
+        (cell, ci) => editor.isCellEditing(0, ci) && cell.value.includes('\n'),
+      ) ??
+        false),
+  )
+
+  function columnResizeValue(ci: number): number {
+    return Math.round(columns.renderedColumnWidths[ci] ?? gridMetrics.columnFloor)
+  }
+
+  // Adjacent splitters re-partition a fixed combined width, so the right edge
+  // is bounded; the trailing splitter grows the table edge without a maximum.
+  function columnResizeMax(ci: number): number | undefined {
+    if (ci >= model.columnCount - 1) return undefined
+    return Math.max(
+      columnResizeValue(ci),
+      columnResizeValue(ci) + columnResizeValue(ci + 1) - gridMetrics.columnFloor,
+    )
+  }
+
   function handleWindowMouseUp() {
     sel.endDrag()
     autoScroll.stop()
@@ -293,10 +317,14 @@
     onRedo={undoRedo.redo} />
 
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--grid-root-radius)]" bind:this={rootEl}>
-    <div class="flex-none overflow-hidden" bind:this={headerWrapper}>
+    <!-- Keep the horizontal clip for scroll sync, but let an expanded header
+         editor overlay paint over the rows below instead of being clipped. -->
+    <div
+      class="flex-none {headerEditorExpanded ? 'relative z-40 overflow-visible' : 'overflow-hidden'}"
+      bind:this={headerWrapper}>
       <table
         role="grid"
-        aria-label={i18n.t('grid.spreadsheet')}
+        aria-label={i18n.t('grid.columnHeaders')}
         aria-rowcount={model.rowCount + 1}
         aria-colcount={model.columnCount}
         class="border-separate border-spacing-0 border-t border-l border-slate-800 text-[length:var(--grid-font)] leading-[var(--grid-line)]"
@@ -377,15 +405,25 @@
                     </span>
                   </span>
                   {#if editable}
-                    <button
-                      type="button"
+                    <!-- Focusable `role="separator"` is an ARIA widget with a
+                         value; the two noninteractive suppressions are the
+                         documented resize-handle false positives. -->
+                    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+                    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                    <div
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label={i18n.t('grid.resizeColumn', { index: ci + 1 })}
+                      aria-valuenow={columnResizeValue(ci)}
+                      aria-valuemin={gridMetrics.columnFloor}
+                      aria-valuemax={columnResizeMax(ci)}
+                      tabindex="0"
                       class="absolute top-0 right-0 z-10 h-full w-[var(--grid-resize-w)] cursor-col-resize border-0 bg-transparent p-0 outline-none hover:bg-cyan-500/40 focus-visible:bg-cyan-500/40 {ci <
                       model.columnCount - 1
                         ? 'translate-x-1/2'
                         : ''}"
-                      aria-label={i18n.t('grid.resizeColumn', { index: ci + 1 })}
                       onmousedown={event => columns.resize.startColumnResize(event, ci)}
-                      onkeydown={event => columns.resize.handleResizeKeydown(event, ci)}></button>
+                      onkeydown={event => columns.resize.handleResizeKeydown(event, ci)}></div>
                   {/if}
                 </th>
               {/each}
@@ -397,6 +435,9 @@
                   class="sticky top-[var(--grid-label-row-h)] left-0 z-30 w-[var(--grid-row-number-w)] border-r border-b border-r-slate-500 border-b-slate-600 bg-slate-900 p-0 text-center font-normal"
                   style="min-width:{gridMetrics.rowNumberW}px;max-width:{gridMetrics.rowNumberW}px;{rowNumberBorderStyle(sel.isCellSelected(0, 0))}"></th>
                 {#each model.rows[0].cells as cell, ci (cell.id)}
+                  {@const lineCount = cell.value.split('\n').length}
+                  {@const expanded = editor.isCellEditing(0, ci) && lineCount > 1}
+                  {@const editorLines = Math.min(lineCount, EDITOR_MAX_LINES)}
                   <th
                     use:cellRefs.cellBoxRef={{ ri: 0, ci }}
                     role="columnheader"
@@ -413,7 +454,7 @@
                         sel.isCellSelected(0, ci + 1),
                         sel.isCellSelected(1, ci),
                       ),
-                      false,
+                      expanded,
                     )}
                     tabindex="-1"
                     onmousedown={event => sel.handleCellMousedown(event, 0, ci)}
@@ -425,9 +466,12 @@
                       use:cellRefs.cellInputRef={{ ri: 0, ci }}
                       data-row={0}
                       data-col={ci}
-                      rows={editor.isCellEditing(0, ci) && cell.value.includes('\n') ? 2 : 1}
+                      rows={expanded ? editorLines : 1}
                       wrap="off"
                       class="block w-full resize-none overflow-hidden border-0 bg-transparent px-[var(--grid-pad-x)] py-[var(--grid-pad-y)] text-slate-200 outline-none focus:bg-slate-800"
+                      style={expanded
+                        ? EDITOR_OVERLAY_STYLE + (lineCount > EDITOR_MAX_LINES ? EDITOR_OVERLAY_SCROLL_STYLE : '')
+                        : ''}
                       value={cell.value}
                       readonly={!editable}
                       oninput={event => editable && model.setValue(0, ci, event.currentTarget.value)}

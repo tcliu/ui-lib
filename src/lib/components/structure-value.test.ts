@@ -7,6 +7,7 @@ import {
   isContainer,
   jsonPath,
   parseInputValue,
+  readAtPath,
   renameKeyAtPath,
   setAtPath,
   valueClass,
@@ -84,5 +85,25 @@ describe('structure-value', () => {
     expect(renameKeyAtPath(source, ['b'], 'c', 'd')).toEqual({ a: 1, b: { d: 2 } })
     expect(renameKeyAtPath(source, [], 'a', 'a')).toBe(source)
     expect(renameKeyAtPath(source, [], 'missing', 'z')).toBe(source)
+  })
+
+  it('rejects non-canonical array indices across path operations', () => {
+    const list = [1, 2, 3]
+    expect(readAtPath(list, ['1'])).toEqual({ found: true, value: 2 })
+    expect(readAtPath(list, ['01'])).toEqual({ found: false, value: undefined })
+    expect(readAtPath(list, ['2abc'])).toEqual({ found: false, value: undefined })
+
+    expect(setAtPath(list, ['2abc'], 9)).toBe(list)
+    expect(setAtPath(list, ['01'], 9)).toBe(list)
+    expect(setAtPath(list, ['1'], 9)).toEqual([1, 9, 3])
+
+    const source = { list }
+    expect((setAtPath(source, ['list', '01'], 9) as { list: number[] }).list).toBe(list)
+    expect(setAtPath(source, ['list', '1'], 9)).toEqual({ list: [1, 9, 3] })
+
+    const nodes = [{ a: 1 }]
+    expect(renameKeyAtPath(nodes, ['01'], 'a', 'b')).toBe(nodes)
+    expect(renameKeyAtPath(nodes, ['2abc'], 'a', 'b')).toBe(nodes)
+    expect(renameKeyAtPath(nodes, ['0'], 'a', 'b')).toEqual([{ b: 1 }])
   })
 })

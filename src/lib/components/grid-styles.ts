@@ -4,8 +4,9 @@
 // palette and layout knowledge.
 
 // The selection-outline color, shared by the border helpers below and the grid's
-// multiline-editor overlay.
-export const RANGE_COLOR = 'rgba(34, 211, 238, 0.6)'
+// multiline-editor overlay. Derived from the theme's cyan token so it follows
+// theme palette overrides instead of pinning one palette's color.
+export const RANGE_COLOR = 'color-mix(in srgb, var(--color-cyan-400) 60%, transparent)'
 
 export function gridCellClass(base: string, selected: boolean): string {
   return selected ? `${base} bg-slate-800 outline-none` : base

@@ -227,7 +227,11 @@ export function useTagInputController(options: TagInputControllerOptions) {
         suggestions.length > 0 &&
         (navigated || !options.draft().trim())
       ) {
-        addSuggestion(suggestions[listbox.selection.index] ?? suggestions[0]!)
+        const selected = suggestions[listbox.selection.index] ?? suggestions[0]
+        if (selected === undefined) {
+          return
+        }
+        addSuggestion(selected)
         return
       }
       commitDraft()

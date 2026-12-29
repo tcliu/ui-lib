@@ -209,17 +209,17 @@ describe('FieldTable', () => {
     expect(outer.className).toContain('items-center')
     expect(outer.style.getPropertyValue('--ftb-editor-min')).toBe(`${16 * SELECT_RATIOS.minW}px`)
     const editor = outer.firstElementChild as HTMLElement
-    expect(editor.className).toContain('flex-1')
     expect(editor.className).toContain('min-w-[var(--ftb-editor-min)]')
     const history = undo.closest('div.shrink-0') as HTMLElement
     expect(history).not.toBeNull()
     expect(history.parentElement).toBe(outer)
-    // The enum row wraps its eye beneath the trigger instead of painting it
-    // over the history group or the Note column.
-    const trigger = table.querySelector('[aria-label="variant value"]') as HTMLElement
-    const toggleRow = trigger.closest('.flex-wrap') as HTMLElement
-    expect(toggleRow.className).toContain('items-center')
-    expect(toggleRow).not.toBe(outer)
+    // The history group follows the toggle eye in the same row, and the
+    // editor keeps its floor so the controls wrap instead of overflowing the
+    // Note column when a narrow cell cannot fit them all.
+    const eye = table.querySelector('button[aria-label="Unapply variant"]') as HTMLButtonElement
+    const eyeWrap = eye.parentElement as HTMLElement
+    expect(eyeWrap.parentElement).toBe(outer)
+    expect(eyeWrap.nextElementSibling).toBe(history)
   })
 
   it('appends per-prop Undo, Redo, and Reset controls inside the Value cell only for editable rows', () => {
@@ -820,7 +820,8 @@ describe('FieldTable', () => {
       // The editor keeps its own compact default width in both states, so the
       // input width is stable and the eye follows the field.
       const shift = eye.parentElement?.parentElement as HTMLElement
-      const editor = shift.previousElementSibling as HTMLElement
+      const editorBox = shift.previousElementSibling as HTMLElement
+      const editor = editorBox.firstElementChild as HTMLElement
       expect(editor.className).toContain('group')
       expect(editor.getAttribute('style')).toContain('width: var(--num-width)')
       if (value === '0') {

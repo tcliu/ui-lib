@@ -30,6 +30,7 @@
 
 <script lang="ts">
   import { tick } from 'svelte'
+  import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import { useListbox } from '#lib/actions/use-listbox.svelte.js'
   import { useListboxSelectionSync } from '#lib/actions/use-listbox-selection-sync.svelte.js'
   import { createComboboxEntry } from '#lib/actions/combobox-entry.js'
@@ -102,6 +103,7 @@
     textAlign,
   }: Props = $props()
 
+  const i18n = getI18nContext()
   let baseId = $props.id()
   const panelId = `${baseId}-panel`
 
@@ -160,6 +162,7 @@
 
   const resolvedPanelClass = $derived(panelClass ?? DEFAULT_PANEL_CLASS)
   const resolvedOptionRowClass = $derived(`${SELECT_BOX_UTILITIES} ${OPTION_BASE}`)
+  const panelAriaLabel = $derived(ariaLabel ?? i18n.t('autoComplete.suggestions'))
 
   let open = $state(false)
   // The panel hides when nothing matches: no listbox, no empty row.
@@ -238,8 +241,8 @@
       onClear()
     } else {
       value = defaultValue ?? ''
-      onInput?.(value)
     }
+    onInput?.(value)
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -322,7 +325,7 @@
     <ListboxPanel
       bind:panelEl={panelRef}
       id={panelId}
-      ariaLabel={ariaLabel}
+      ariaLabel={panelAriaLabel}
       panelClass={`fixed top-0 left-0 z-40 will-change-transform ${resolvedPanelClass}`}
       panelStyle={panelStyle}
       gap={panelBoxMetrics.panelGap}

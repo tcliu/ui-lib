@@ -214,7 +214,7 @@
 
   function commitName() {
     const key = editName.key
-    if (key === null || !onRenameKey) {
+    if (key === null || !onRenameKey || Array.isArray(value)) {
       editName.cancel()
       return
     }
@@ -418,7 +418,7 @@
               {editable}
               {history} />
           </div>
-        {:else if editName.key === entry.key && onRenameKey && editable}
+        {:else if editName.key === entry.key && onRenameKey && editable && !Array.isArray(value)}
           <div
             class={`${STRUCTURE_ROW_BASE_CLASS} ${leafRowClass || DEFAULT_LEAF_ROW_CLASS}`}
             data-structure-row={jsonPath(entryPath(entry))}>
@@ -460,7 +460,7 @@
             class={`${STRUCTURE_ROW_BASE_CLASS} ${leafRowClass || DEFAULT_LEAF_ROW_CLASS}`}
             data-structure-row={jsonPath(entryPath(entry))}>
             <span class="w-[var(--tree-gutter)] shrink-0"></span>
-            {#if onRenameKey && editable}
+            {#if onRenameKey && editable && !Array.isArray(value)}
               <button
                 type="button"
                 data-structure-key=""

@@ -85,8 +85,8 @@ export function columnLetter(ci: number): string {
 export function compareGridValues(a: string, b: string): number {
   const na = Number(a)
   const nb = Number(b)
-  const aNum = a.trim() !== '' && !Number.isNaN(na)
-  const bNum = b.trim() !== '' && !Number.isNaN(nb)
+  const aNum = a.trim() !== '' && Number.isFinite(na)
+  const bNum = b.trim() !== '' && Number.isFinite(nb)
   if (aNum && bNum) return na - nb
   return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
 }

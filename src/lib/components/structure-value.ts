@@ -3,6 +3,12 @@ export interface StructureEntry {
   value: unknown
 }
 
+const ARRAY_INDEX = /^(0|[1-9]\d*)$/
+
+export function parseArrayIndex(key: string): number | null {
+  return ARRAY_INDEX.test(key) ? Number(key) : null
+}
+
 export function isContainer(value: unknown): value is object {
   return value !== null && typeof value === 'object'
 }
@@ -55,7 +61,7 @@ export function jsonPath(path: string[]): string {
   if (path.length === 0) return '$'
   let out = '$'
   for (const seg of path) {
-    if (/^(0|[1-9]\d*)$/.test(seg)) {
+    if (parseArrayIndex(seg) !== null) {
       out += `[${seg}]`
     } else if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(seg)) {
       out += `.${seg}`
@@ -94,10 +100,10 @@ export function readAtPath(root: unknown, path: string[]): PathRead {
   let current = root
   for (const key of path) {
     if (Array.isArray(current)) {
-      if (!/^(0|[1-9]\d*)$/.test(key)) {
+      const index = parseArrayIndex(key)
+      if (index === null) {
         return { found: false, value: undefined }
       }
-      const index = Number(key)
       if (index >= current.length || !Object.prototype.hasOwnProperty.call(current, index)) {
         return { found: false, value: undefined }
       }
@@ -118,7 +124,8 @@ export function setAtPath(root: unknown, path: string[], value: unknown): unknow
   if (path.length === 0) return value
   const [key, ...rest] = path
   if (Array.isArray(root)) {
-    const index = parseInt(key, 10)
+    const index = parseArrayIndex(key)
+    if (index === null) return root
     const next = [...root]
     next[index] = setAtPath(root[index], rest, value)
     return next
@@ -160,7 +167,8 @@ export function renameKeyAtPath(root: unknown, path: string[], oldKey: string, n
   }
   const [head, ...rest] = path
   if (Array.isArray(root)) {
-    const index = parseInt(head, 10)
+    const index = parseArrayIndex(head)
+    if (index === null) return root
     const next = [...root]
     next[index] = renameKeyAtPath(root[index], rest, oldKey, newKey)
     return next

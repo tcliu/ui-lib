@@ -148,6 +148,15 @@ describe('TextArea clearable', () => {
     expect(areaEl().value).toBe('hi')
   })
 
+  it('keeps focus on the editor across a pointer press on the clear cross', async () => {
+    await remount({ value: 'hi', clearable: true })
+    areaEl().focus()
+    const pointerDown = new MouseEvent('pointerdown', { bubbles: true, cancelable: true })
+    clearEl()!.dispatchEvent(pointerDown)
+    expect(pointerDown.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(areaEl())
+  })
+
   it('hides the cross while the value matches the default', async () => {
     await remount({ value: 'hi', defaultValue: 'hi', clearable: true })
     expect(clearEl()).toBeUndefined()

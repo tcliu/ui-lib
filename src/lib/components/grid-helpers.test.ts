@@ -9,11 +9,12 @@ import {
   matrixEqual,
   rectOfKeys,
 } from './grid-utils'
+import { RANGE_COLOR, rangeHighlightStyle } from './grid-styles'
 import { dimensionMetrics, iconPadRatio, resolveSize, sizeVarStyle } from './size-metrics'
 
-// The grid's pure helpers and the history stack carry the behaviour the grid
-// composable only wires up: cell keys, value comparison, the size metrics every
-// sized control derives, and the undo/redo snapshots.
+// The grid's pure helpers carry the behaviour the grid composable only wires
+// up: cell keys, value comparison, and the size metrics every sized control
+// derives.
 
 describe('grid-utils', () => {
   it('keys a cell by row and column', () => {
@@ -53,6 +54,20 @@ describe('grid-utils', () => {
     expect(compareGridValues('2', '10')).toBeLessThan(0)
     expect(compareGridValues('apple', 'Banana')).toBeLessThan(0)
     expect(compareGridValues('same', 'same')).toBe(0)
+  })
+
+  it('treats non-finite numeric text as text instead of returning NaN', () => {
+    const result = compareGridValues('Infinity', 'Infinity')
+    expect(Number.isNaN(result)).toBe(false)
+    expect(result).toBe(0)
+  })
+})
+
+describe('grid-styles', () => {
+  it('derives the selection outline from the theme cyan token', () => {
+    expect(RANGE_COLOR).toContain('var(--color-cyan-400)')
+    expect(RANGE_COLOR).not.toMatch(/^rgba?\(/)
+    expect(rangeHighlightStyle(true, false, true)).toBe(`border-right-color:${RANGE_COLOR}`)
   })
 })
 

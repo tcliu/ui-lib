@@ -261,6 +261,13 @@ describe('StructureTree', () => {
     expect(keyNames.find(name => name?.startsWith('object'))).toBeUndefined()
   })
 
+  it('does not offer rename for scalar entries inside an array', () => {
+    const root = render([1, 2], { onRenameKey: vi.fn(), onChange: vi.fn() })
+    expect(root.querySelectorAll('button[data-structure-key]')).toHaveLength(0)
+    const keys = [...root.querySelectorAll('span[data-structure-key]')].map(span => span.textContent)
+    expect(keys).toEqual(expect.arrayContaining(['0', '1']))
+  })
+
   it('renders the built-in row classes by default', () => {
     const root = render({ nested: { a: 1 } }, { onChange: vi.fn() })
     const header = buttonByName(root, /^Edit \$\.nested$/).closest('div')

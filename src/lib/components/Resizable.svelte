@@ -150,6 +150,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
   bind:this={rootEl}
+  data-resizable
   class={`relative ${className}${boundClass}`}
   style={`width:${width}px;height:${height}px`}>
   {@render children()}

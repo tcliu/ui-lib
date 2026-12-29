@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushSync, mount, unmount } from 'svelte'
+import { flushSync, mount, tick, unmount } from 'svelte'
 import Harness from './data-grid-size.harness.svelte'
 import { SIZE_ORDER, SIZE_PX } from '#lib/size-scale.js'
 
@@ -131,6 +131,82 @@ describe('DataGrid cell ratios', () => {
     expect(target.querySelector('[data-col-selector="0"]')?.className).toContain(
       'h-[var(--grid-label-row-h)]',
     )
+  })
+})
+
+describe('DataGrid accessibility', () => {
+  it('gives the header and body grids distinct accessible names', () => {
+    mountGrid()
+    const grids = Array.from(target.querySelectorAll('[role="grid"]')) as HTMLElement[]
+    expect(grids).toHaveLength(2)
+    const names = grids.map(grid => grid.getAttribute('aria-label'))
+    expect(names).toEqual(['Column headers', 'Spreadsheet'])
+    expect(new Set(names).size).toBe(2)
+    expect(grids.every(grid => grid.getAttribute('aria-colcount') === '2')).toBe(true)
+  })
+
+  it('exposes column resize handles as ARIA separators with keyboard updates', () => {
+    mountGrid({ initialColumnWidths: ['200', '100'] })
+    const handles = Array.from(target.querySelectorAll('[role="separator"]')) as HTMLElement[]
+    expect(handles).toHaveLength(2)
+    expect(handles[0]?.getAttribute('aria-orientation')).toBe('vertical')
+    expect(handles[0]?.getAttribute('aria-label')).toBe('Resize column 1')
+    expect(handles[0]?.getAttribute('aria-valuenow')).toBe('200')
+    expect(handles[0]?.getAttribute('aria-valuemin')).toBe('60')
+    expect(handles[0]?.getAttribute('aria-valuemax')).toBe('200')
+    expect(handles[0]?.getAttribute('tabindex')).toBe('0')
+    expect(handles[1]?.getAttribute('aria-valuenow')).toBe('60')
+    expect(handles[1]?.hasAttribute('aria-valuemax')).toBe(false)
+
+    handles[0]?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }),
+    )
+    flushSync()
+    expect(handles[0]?.getAttribute('aria-valuenow')).toBe('190')
+    expect(handles[1]?.getAttribute('aria-valuenow')).toBe('70')
+  })
+})
+
+describe('DataGrid header editing', () => {
+  async function editHeader(value: string) {
+    mountGrid()
+    const header = target.querySelector('textarea[data-row="0"][data-col="0"]') as HTMLTextAreaElement
+    header.value = value
+    header.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    header.focus()
+    flushSync()
+    await tick()
+    flushSync()
+    const th = header.closest('th') as HTMLElement
+    const wrapper = th.closest('table')?.parentElement as HTMLElement
+    return { header, th, wrapper }
+  }
+
+  it('routes a multiline header editor through the body-cell overlay and clip escape', async () => {
+    const { header, th, wrapper } = await editHeader('Line one\nLine two')
+    expect(header.getAttribute('rows')).toBe('2')
+    expect(header.style.position).toBe('absolute')
+    expect(th.style.position).toBe('relative')
+    expect(wrapper.className).toContain('overflow-visible')
+    expect(wrapper.className).not.toContain('overflow-hidden')
+    expect(header.selectionStart).toBe(header.value.length)
+  })
+
+  it('caps a tall header editor at the shared maximum and scrolls it', async () => {
+    const { header } = await editHeader('a\nb\nc\nd\ne\nf')
+    expect(header.getAttribute('rows')).toBe('5')
+    expect(header.style.overflowY).toBe('auto')
+  })
+
+  it('restores the sticky header clip once header editing ends', async () => {
+    const { header, wrapper } = await editHeader('Line one\nLine two')
+    header.blur()
+    flushSync()
+    expect(header.getAttribute('rows')).toBe('1')
+    expect(header.style.position).toBe('')
+    expect(wrapper.className).toContain('overflow-hidden')
+    expect(wrapper.className).not.toContain('overflow-visible')
   })
 })
 

@@ -79,4 +79,18 @@ describe('ChipDropdown size', () => {
     expect(row?.getAttribute('class')).toContain('min-w-[var(--chip-panel-min-w)]')
     expect(document.querySelector('[role=listbox]')?.getAttribute('class')).toContain('w-max max-w-xs')
   })
+
+  it('scales the filter field through the shared field metrics', () => {
+    mountChip({ size: 20, filterable: true })
+    const trigger = [...target.querySelectorAll('button')].find(button => !button.hasAttribute('role'))
+    trigger!.click()
+    flushSync()
+    const input = document.querySelector<HTMLInputElement>('input[role=combobox]')
+    expect(input?.className).toContain('border-slate-700')
+    expect(input?.getAttribute('aria-label')).toBe('Search')
+    expect(input?.getAttribute('style')).toContain('--input-font: 15px')
+    expect(input?.getAttribute('style')).toContain('--input-pad-x: 10px')
+    expect(input?.getAttribute('style')).toContain('--input-radius: 7.5px')
+    expect(input?.getAttribute('style')).toContain('line-height: var(--chip-panel-line)')
+  })
 })

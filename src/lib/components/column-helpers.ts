@@ -1,4 +1,5 @@
 export const CSS_LENGTH_RE = /^\d+(\.\d+)?(px|rem|em|ch|vw|vh|fr)$/
+export const PERCENT_RE = /^\d+(\.\d+)?%$/
 
 export function invalidWidth(key: string, value: string | number, property: 'width' | 'min-width'): void {
   console.error(
@@ -47,11 +48,7 @@ export function resolveColumnWidths<
   },
 >(columns: T[]): ResolvedColumn<T>[] {
   const pctWidthColumns = columns.filter(
-    c =>
-      c.widthClass === undefined &&
-      typeof c.width === 'string' &&
-      c.width.endsWith('%') &&
-      !Number.isNaN(Number.parseFloat(c.width)),
+    c => c.widthClass === undefined && typeof c.width === 'string' && PERCENT_RE.test(c.width),
   )
   const pctSum = pctWidthColumns.reduce((sum, c) => sum + Number.parseFloat(c.width as string), 0)
   const rebaseFactor = pctSum > 0 ? 100 / pctSum : 1
@@ -65,13 +62,9 @@ export function resolveColumnWidths<
         } else {
           invalidWidth(column.key, column.width, 'width')
         }
-      } else if (column.width.endsWith('%')) {
+      } else if (PERCENT_RE.test(column.width)) {
         const pct = Number.parseFloat(column.width)
-        if (Number.isNaN(pct)) {
-          invalidWidth(column.key, column.width, 'width')
-        } else {
-          widthStyle = `width: ${(pct * rebaseFactor).toFixed(2)}%`
-        }
+        widthStyle = `width: ${(pct * rebaseFactor).toFixed(2)}%`
       } else if (CSS_LENGTH_RE.test(column.width)) {
         widthStyle = `width: ${column.width}`
       } else {
@@ -85,7 +78,7 @@ export function resolveColumnWidths<
         minWidthStyle = `min-width: ${column.minWidth}px`
       } else if (
         typeof column.minWidth === 'string' &&
-        (column.minWidth.endsWith('%') || CSS_LENGTH_RE.test(column.minWidth))
+        (PERCENT_RE.test(column.minWidth) || CSS_LENGTH_RE.test(column.minWidth))
       ) {
         minWidthStyle = `min-width: ${column.minWidth}`
       } else {

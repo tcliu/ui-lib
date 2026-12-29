@@ -46,6 +46,6 @@
   )
 </script>
 
-<div class={resolvedClassName} style={rowStyle}>
+<div data-buttons class={resolvedClassName} style={rowStyle}>
   {@render children?.()}
 </div>

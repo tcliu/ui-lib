@@ -80,6 +80,9 @@ export const en = {
     suggestions: 'Tag suggestions',
     remove: 'Remove {name}',
   },
+  autoComplete: {
+    suggestions: 'Suggestions',
+  },
   kebab: {
     label: 'More actions',
   },
@@ -115,6 +118,7 @@ export const en = {
     undo: 'Undo',
     redo: 'Redo',
     spreadsheet: 'Spreadsheet',
+    columnHeaders: 'Column headers',
     selectAll: 'Select all',
     noContent: 'No content to preview',
     addRow: 'Add row',
