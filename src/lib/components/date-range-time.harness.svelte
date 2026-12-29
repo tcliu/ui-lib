@@ -1,5 +1,5 @@
 <script lang="ts">
-  import DateInput from './DateInput.svelte'
+  import DateRange from './DateRange.svelte'
 
   // A range pair with a time row, so a test can drive the hour/minute/second
   // segments and read the pair's values back. The seed is read inside the
@@ -15,11 +15,10 @@
   })
 </script>
 
-<DateInput
-  range
+<DateRange
   time
   from={fromValue}
   to={toValue}
-  onFrom={value => (fromValue = value)}
-  onTo={value => (toValue = value)} />
+  onFrom={value => (fromValue = value ?? '')}
+  onTo={value => (toValue = value ?? '')} />
 <span data-range>{fromValue} – {toValue}</span>

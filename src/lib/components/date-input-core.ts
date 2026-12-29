@@ -207,6 +207,19 @@ export function dayAtTime(day: string, source: Dayjs | null): Dayjs {
   return source ? picked.hour(source.hour()).minute(source.minute()).second(source.second()) : picked
 }
 
+// A value in the canonical `valueFormat` when it parses strictly under that
+// format, else undefined: an invalid default or external end reads as unset
+// rather than poisoning comparisons or writing an unparseable string back.
+export function normalizeDateValue(
+  value: string | undefined,
+  valueFormat: string,
+  locale: string,
+): string | undefined {
+  if (!value) return undefined
+  const parsed = parsePattern(value, valueFormat, locale)
+  return parsed ? parsed.format(valueFormat) : undefined
+}
+
 // The committed day of a value under a value format (`YYYY-MM-DD`, or the date
 // of a date-time), or '' when the value is unset or does not parse strictly —
 // so an invalid value reads as unset rather than poisoning a comparison.
@@ -312,6 +325,12 @@ export function setTimeSegment(value: string, unit: TimeUnit, entered: number): 
 // its calendar (optionally on a given day).
 export interface DateFieldHandle {
   focusAndOpen: (day?: string) => void
+}
+
+// A field component instance a pair controls directly, adding the draft reset
+// used when a clear leaves this end's committed value unchanged.
+export interface DateFieldInstance extends DateFieldHandle {
+  resetDraft: () => void
 }
 
 // The pair's other end, as a field sees it: the day it holds ('' when unset)

@@ -1,9 +1,12 @@
 <script lang="ts">
-  import DateInput from './DateInput.svelte'
+  import { untrack } from 'svelte'
+  import DateRange from './DateRange.svelte'
 
-  let from = $state('')
-  let to = $state('')
+  let { slider = false, from: initialFrom = '', to: initialTo = '' }: { slider?: boolean; from?: string; to?: string } =
+    $props()
+  let from = $state<string | undefined>(untrack(() => initialFrom))
+  let to = $state<string | undefined>(untrack(() => initialTo))
 </script>
 
-<DateInput range {from} {to} onFrom={value => (from = value)} onTo={value => (to = value)} />
-<span data-range>{from} – {to}</span>
+<DateRange {from} {to} {slider} onFrom={value => (from = value)} onTo={value => (to = value)} />
+<span data-range>{from ?? ''} – {to ?? ''}</span>

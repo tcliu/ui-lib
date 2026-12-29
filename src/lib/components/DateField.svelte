@@ -4,47 +4,35 @@
   // opens the panel; typed text is filtered to the characters the `format`
   // pattern can contain and parsed strictly on commit (filter and revert, never
   // an error state). With `time`, the panel gains an hour/minute row and the
-  // value carries a time. `DateInput` composes one field for a single date, or
-  // two for a range pair, so the calendar lives here once.
-  import { tick } from 'svelte'
-  import { createFocusoutClose } from '#lib/actions/use-focusout-close.js'
-  import { useDropdown } from '#lib/actions/use-dropdown.svelte.js'
+  // value carries a time. `DateInput` composes one field for a single date and
+  // `DateRange` two for a range pair, so the calendar lives here once.
   import { positionPanel } from '#lib/position-panel.svelte.js'
   import CalendarIcon from '#lib/icons/CalendarIcon.svelte'
   import CaretLeftIcon from '#lib/icons/CaretLeftIcon.svelte'
   import CaretRightIcon from '#lib/icons/CaretRightIcon.svelte'
   import CloseIcon from '#lib/icons/CloseIcon.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
+  import type { ClearableProps } from './clearable-props'
   import type { FieldChromeProps } from './field-props'
   import Button from './Button.svelte'
   import NumberInput from './NumberInput.svelte'
   import TextInput from './TextInput.svelte'
   import { dimensionMetrics, sizeVarAction } from './size-metrics'
-  import {
-    DATETIME_VALUE_FORMAT,
-    DEFAULT_DATE_FORMAT,
-    dayAtTime,
-    formatDate,
-    parsePattern,
-    patternWidth,
-    todayIso,
-    valueDay,
-    type DateFieldSibling,
-    type DateSpan,
-  } from './date-input-core'
-  import { PICKER_RATIOS, type DateInputTheme, type PickerRatioOverrides } from './date-input-metrics'
+  import type { DateFieldSibling, DateSpan } from './date-input-core'
+  import { resolvePickerRatios, type DateInputTheme, type PickerRatioOverrides } from './date-input-metrics'
   import { fieldOverrides, withLine, type TextInputRatioOverrides } from './text-input-metrics'
   import { createCalendarGrid } from './use-calendar-grid.svelte'
   import { createDateTextField } from './use-date-text-field.svelte'
   import { createTimeSegments } from './use-time-segments.svelte'
+  import { useDateFieldState } from './use-date-field-state.svelte'
 
   const i18n = getI18nContext()
 
-  interface Props extends FieldChromeProps<PickerRatioOverrides> {
+  interface Props extends ClearableProps, FieldChromeProps<PickerRatioOverrides> {
     value?: string
     onChange?: (value: string) => void
     // Display pattern, and the pattern the typed text is parsed against
-    // (`DateInput` resolves the default from `time` and passes it here).
+    // (`DateInput`/`DateRange` resolve the default from `time` and pass it here).
     format: string
     // Edit a date-time: the panel gains an hour/minute row and the value is
     // serialized as `${date}T${HH:mm:ss}`.
@@ -95,9 +83,14 @@
     closeOnSelect = true,
     sibling,
     highlight,
+    defaultValue,
+    clearable = false,
+    clearLabel,
+    clearPlacement,
+    onClear,
   }: Props = $props()
 
-  const resolvedRatios = $derived({ ...PICKER_RATIOS, ...ratios })
+  const resolvedRatios = $derived(resolvePickerRatios(ratios))
   // The picker's line box follows its font, so a font retune carries the panel
   // rows and the field's calendar affordance with it.
   const metrics = $derived(dimensionMetrics(size, withLine(resolvedRatios)))
@@ -105,138 +98,80 @@
   // carries no field clear/trailer keys, so those stay out of the subset.
   const fieldRatios: TextInputRatioOverrides = $derived(fieldOverrides(resolvedRatios))
 
-  // A value that does not parse strictly under `valueFormat` reads as unset
-  // rather than poisoning comparisons.
-  const valueFormat = $derived(time ? DATETIME_VALUE_FORMAT : DEFAULT_DATE_FORMAT)
-  const committed = $derived(parsePattern(value, valueFormat, i18n.locale))
-  const single = $derived(committed ? committed.format(DEFAULT_DATE_FORMAT) : '')
-  // A value carrying a time means a pick keeps that time when only the day
-  // changes.
-  const hasTime = $derived(/[Hhms]/.test(valueFormat))
-  const hasValue = $derived(!!committed)
-  // The day the closed or freshly opened grid anchors on: the field's own
-  // value, else the pair's other end (the calendar opens on the month the
-  // range already sits in), else today.
-  const anchorDay = $derived(single || sibling?.day || todayIso())
-  // The highlighted span: the two bounds and the days between them.
-  const spanStart = $derived(highlight?.from ?? '')
-  const spanEnd = $derived(highlight?.to ?? '')
-  // The rendered text for the committed value, used by the field and the summary.
-  const committedText = $derived(committed ? formatDate(value, format, i18n.locale) : '')
+  let grid = $state.raw<ReturnType<typeof createCalendarGrid>>(undefined as never)
+  let field = $state.raw<ReturnType<typeof createDateTextField>>(undefined as never)
 
-  let open = $state(false)
-  let containerRef = $state<HTMLDivElement | null>(null)
-  let panelRef = $state<HTMLDivElement | null>(null)
+  const fieldState = useDateFieldState({
+    value: () => value,
+    format: () => format,
+    time: () => time,
+    locale: () => i18n.locale,
+    label: () => label,
+    ariaLabel: () => ariaLabel,
+    highlight: () => highlight,
+    clearable: () => clearable,
+    clearPlacement: () => clearPlacement,
+    defaultValue: () => defaultValue,
+    sibling: () => sibling,
+    closeOnSelect: () => closeOnSelect,
+    onChange: next => onChange?.(next),
+    onClear: () => onClear,
+    getInputRef: () => inputRef,
+    anchorView: day => grid.anchorView(day),
+    focusDayNode: day => grid.focusDayNode(day),
+    setFocusDay: day => grid.setFocusDay(day),
+    clearPreview: () => {
+      field.previewDay = ''
+    },
+    setDraft: text => {
+      field.draft = text
+    },
+  })
 
   // The month grid: view cursor, roving focus, day nodes, and the re-anchor
   // rules that keep it on the committed value.
-  const grid = createCalendarGrid({
-    getOpen: () => open,
-    getSingle: () => single,
-    getAnchorDay: () => anchorDay,
+  grid = createCalendarGrid({
+    getOpen: () => fieldState.open,
+    getSingle: () => fieldState.single,
+    getAnchorDay: () => fieldState.anchorDay,
     getLocale: () => i18n.locale,
   })
 
   // The editable field: its draft text and the filter/parse/revert commit.
-  const field = createDateTextField({
+  field = createDateTextField({
     getValue: () => value,
-    getValueFormat: () => valueFormat,
+    getValueFormat: () => fieldState.valueFormat,
     getFormat: () => format,
     getLocale: () => i18n.locale,
-    getCommittedText: () => committedText,
-    getHasValue: () => hasValue,
-    getSingle: () => single,
-    getOpen: () => open,
-    onChange: next => commitValue(next),
+    getCommittedText: () => fieldState.committedText,
+    getHasValue: () => fieldState.hasValue,
+    getSingle: () => fieldState.single,
+    getOpen: () => fieldState.open,
+    onChange: next => fieldState.commitValue(next),
     previewTo: day => grid.anchorView(day),
-    openPanel: () => openPanel(),
+    openPanel: () => fieldState.openPanel(),
   })
 
-  // The field's own text (also the panel summary), and its accessible name: the
-  // in-field name, plus the committed text once there is one.
-  const fieldText = $derived(committedText || label)
-  const fieldLabel = $derived(ariaLabel ?? label)
-  const fieldAriaLabel = $derived(committedText ? `${fieldLabel}: ${committedText}` : fieldLabel)
   const panelAriaLabel = $derived(i18n.t('date.calendar'))
-  const clearLabel = $derived(i18n.t('date.clear'))
+  const panelClearLabel = $derived(i18n.t('date.clear'))
   // The footer's clear cross rides a trimmed share of the icon slot (the share
   // the other affordance glyphs take), so it reads lighter than the calendar
   // glyph it sits beside.
   const clearIconSize = $derived(metrics.icon * 0.8)
-  // The field hugs its own text rather than growing to fill the row: the
-  // pattern's width in `ch` (of the input's own font) plus the chrome the input
-  // actually carries — its own horizontal padding, the calendar icon, and the
-  // wider value→icon gap — so the value sits close to the affordance with
-  // breathing room instead of pressing against the icon.
-  const fieldWidth = $derived(
-    `calc(${patternWidth(format)}ch + var(--input-pad-x) + var(--pick-pad-x) + var(--pick-icon) + var(--pick-icon-gap) + 2px)`,
-  )
 
-  const isSelected = (day: string) => day === (field.previewDay || single)
-  // The span's own ends read as the selected days; the days between them read
-  // as one highlighted range.
-  const isSpanEnd = (day: string) => !!spanStart && !!spanEnd && (day === spanStart || day === spanEnd)
-  const inSpan = (day: string) => !!spanStart && !!spanEnd && day > spanStart && day < spanEnd
-  // The whole highlighted span: its two bounds and the days between them. AT
-  // reads every one of them as a selected cell, so the range is not carried by
-  // the tint alone.
-  const isRangeDay = (day: string) => isSpanEnd(day) || inSpan(day)
-
-  function close(restoreFocus = false) {
-    if (!open) return
-    open = false
-    // A draft is not a value: dropping the preview restores the value's highlight.
-    field.previewDay = ''
-    if (restoreFocus) void tick().then(() => inputRef?.focus())
-  }
-
-  function openPanel() {
-    const anchor = anchorDay
-    grid.anchorView(anchor)
-    open = true
-    // The panel is rendered after the flush; focus the selected (or today's)
-    // day once its button exists.
-    void tick().then(() => grid.focusDayNode(anchor))
-  }
+  const isSelected = (day: string) => day === (field.previewDay || fieldState.single)
 
   // Take the focus and open the panel: the pair's other end hands the focus
   // here once this field is filled, so the calendar opens where the range
-  // continues. The anchor day is the one the pair hands over (the end that was
-  // filled), else this field's own value, else today.
+  // continues.
   export function focusAndOpen(day?: string) {
-    grid.anchorView(day || anchorDay)
-    open = true
-    // The panel is rendered after the flush; the focus stays in the field, so
-    // the user can keep typing into it.
-    void tick().then(() => inputRef?.focus())
+    fieldState.focusAndOpen(day)
   }
 
-  // Commit a value. A field that is filled while the pair's other end is still
-  // empty hands the focus over to it: the range continues in the next field.
-  function commitValue(next: string, handOff = true) {
-    onChange?.(next)
-    if (!handOff || !next || !sibling || sibling.day) return
-    // The calendar goes with the focus, so only one panel stays open.
-    close()
-    sibling.focusAndOpen(valueDay(next, valueFormat, i18n.locale))
-  }
-
-  function toggle() {
-    if (open) close()
-    else openPanel()
-  }
-
-  function selectDay(day: string) {
-    // A field whose value carries a time keeps it when only the day changes.
-    // A pick that keeps the panel open (the time row) does not hand the focus
-    // over: the user is still working in this field.
-    commitValue(dayAtTime(day, hasTime ? committed : null).format(valueFormat), closeOnSelect)
-    if (closeOnSelect) close(true)
-    else grid.setFocusDay(day)
-  }
-
-  function clear() {
-    onChange?.('')
+  // Drop an uncommitted draft back to this field's committed text: a pair
+  // clear that leaves this end's value unchanged calls it.
+  export function resetDraft() {
+    fieldState.resetDraft()
   }
 
   // The time row (rendered in the panel when `time`): the committed value's own
@@ -246,21 +181,12 @@
     next => onChange?.(next),
   )
 
-  const handleFocusOut = createFocusoutClose(
-    () => open,
-    () => ({ container: containerRef, panel: panelRef }),
-    () => close(),
-  )
-
-  useDropdown(() => ({
-    isOpen: () => open,
-    container: () => containerRef,
-    onOutsideClick: () => close(),
-    onEscape: () => {
-      close(true)
-    },
-    panel: () => panelRef,
-  }))
+  function handleSegmentInput(unit: 'hour' | 'minute' | 'second', event: Event): void {
+    const target = event.currentTarget
+    if (target instanceof HTMLInputElement) {
+      timeSegments.setSegment(unit, target.value)
+    }
+  }
 </script>
 
 {#snippet calendarGlyph()}
@@ -281,23 +207,25 @@
       icon={calendarGlyph}
       ariaLabel={actionLabel}
       preventFocusSteal
-      onClick={toggle} />
+      onClick={() => fieldState.toggle()} />
   </span>
 {/snippet}
 
-<div class="relative{fullWidth ? ' w-full min-w-0' : ''}" bind:this={containerRef} onfocusout={handleFocusOut}>
+<div
+  class="relative min-w-0 max-w-full{fullWidth ? ' w-full' : ''}"
+  bind:this={fieldState.containerRef}>
   <!-- The field is the shared text field (its own `--input-*` chrome), with the
        calendar icon inside it and its text validated against `format` on
-       commit. `DateInput` supplies the `--pick-*` set this gutter reads, and the
+       commit. `DateInput`/`DateRange` supply the `--pick-*` set this gutter reads, and the
        field hugs the pattern's own text unless `fullWidth` hands its width to
        the container.
   -->
   <TextInput
     bind:inputRef
     bind:value={field.draft}
-    ariaLabel={fieldAriaLabel}
+    ariaLabel={fieldState.fieldAriaLabel}
     aria-haspopup="dialog"
-    aria-expanded={open}
+    aria-expanded={fieldState.open}
     autocomplete="off"
     placeholder={label}
     {size}
@@ -305,30 +233,37 @@
     {variant}
     {hideOutline}
     {fullWidth}
-    inputStyle={fullWidth ? 'width:100%' : `width:${fieldWidth}`}
+    inputStyle={fullWidth ? 'width:100%' : `width:${fieldState.fieldWidth}`}
     {inputClass}
     className={[
-      'pr-[calc(var(--pick-pad-x)+var(--pick-icon)+var(--pick-icon-gap))]',
+      'max-w-full pr-[calc(var(--pick-pad-x)+var(--pick-icon)+var(--pick-icon-gap))]',
       className,
     ].filter(Boolean).join(' ')}
     trailing={calendarButton}
+    {clearable}
+    {clearLabel}
+    {clearPlacement}
+    defaultValue={fieldState.defaultText}
+    onClear={fieldState.handleClear}
+    wrapperStyle={fieldState.clearWrapperStyle}
     oninput={field.onFieldInput}
     onblur={field.commitFieldText}
     onkeydown={field.onFieldKeydown} />
 
-  {#if open}
+  {#if fieldState.open}
     <!-- The panel is portalled to `document.body` by `positionPanel`, so it
          cannot inherit the root's `--pick-*` set; `sizeVarAction` writes the
          same variables onto the panel itself, so it resizes with `size`. -->
     <div
-      bind:this={panelRef}
+      bind:this={fieldState.panelRef}
       role="dialog"
       aria-label={panelAriaLabel}
       use:positionPanel={() => ({
         getTrigger: () => inputRef,
-        getOpen: () => open,
+        getOpen: () => fieldState.open,
         align: 'left',
         autoPlace: true,
+        gap: metrics.panelGap,
       })}
       use:sizeVarAction={{ prefix: 'pick', metrics }}
       class="fixed top-0 left-0 z-40 w-[var(--pick-panel-width)] max-w-[calc(100vw-1rem)] rounded-[var(--pick-panel-radius)] border border-slate-700 bg-slate-900/95 p-[var(--pick-panel-pad)] shadow-2xl shadow-slate-950/60 backdrop-blur">
@@ -355,7 +290,7 @@
         class="grid grid-cols-7 gap-[var(--pick-tight-gap)]"
         role="grid"
         aria-label={panelAriaLabel}
-        aria-multiselectable={highlight ? 'true' : undefined}>
+        aria-multiselectable={fieldState.spanStart && fieldState.spanEnd ? 'true' : undefined}>
         <div class="contents" role="row">
           {#each grid.weekdayLabels as label}
             <div
@@ -370,26 +305,30 @@
             {#each week as cell, ci (cell.day ?? `blank-${ci}`)}
               <div
                 role="gridcell"
-                aria-selected={cell.day ? isSelected(cell.day) || isRangeDay(cell.day) : undefined}
+                aria-selected={cell.day ? isSelected(cell.day) || fieldState.isRangeDay(cell.day) : undefined}
                 class="flex justify-center">
                 {#if cell.day}
                   {@const selected = isSelected(cell.day)}
-                  {@const spanBound = isSpanEnd(cell.day)}
-                  {@const between = inSpan(cell.day)}
+                  {@const spanBound = fieldState.isSpanEnd(cell.day)}
+                  {@const between = fieldState.inSpan(cell.day)}
                   <button
                     type="button"
                     use:grid.dayRef={cell.day}
                     tabindex={cell.day === grid.focusDay ? 0 : -1}
                     aria-label={cell.aria}
-                    aria-current={cell.day === todayIso() ? 'date' : undefined}
-                    onclick={() => selectDay(cell.day as string)}
-                    onkeydown={event => grid.onDayKeydown(event, cell.day as string)}
+                    aria-current={fieldState.isToday(cell.day) ? 'date' : undefined}
+                    onclick={() => {
+                      if (cell.day) fieldState.selectDay(cell.day)
+                    }}
+                    onkeydown={event => {
+                      if (cell.day) grid.onDayKeydown(event, cell.day)
+                    }}
                     class={`flex h-[var(--pick-cell-size)] w-[var(--pick-cell-size)] items-center justify-center rounded-[var(--pick-radius)] text-[length:var(--pick-sm-font)] transition outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 motion-reduce:transition-none ${
                       selected || spanBound
                         ? 'bg-cyan-500 font-semibold text-onaccent'
                         : between
                             ? `underline decoration-dotted underline-offset-2 ${theme.rangeSpan ?? 'bg-cyan-500/15 text-cyan-100'}`
-                            : cell.day === todayIso()
+                            : fieldState.isToday(cell.day)
                                 ? `font-semibold ${theme.today ?? 'text-cyan-300'} hover:bg-slate-800`
                                 : 'text-slate-300 hover:bg-slate-800 hover:text-slate-100'
                     }`}>
@@ -414,26 +353,26 @@
             {size}
             ratios={fieldRatios}
             ariaLabel={i18n.t('time.hour')}
-            oninput={event => timeSegments.setSegment('hour', (event.target as HTMLInputElement).value)} />
+            oninput={event => handleSegmentInput('hour', event)} />
           <span aria-hidden="true" class="text-[length:var(--pick-sm-font)] text-slate-500">:</span>
           <NumberInput
             value={timeSegments.minuteText}
             {size}
             ratios={fieldRatios}
             ariaLabel={i18n.t('time.minute')}
-            oninput={event => timeSegments.setSegment('minute', (event.target as HTMLInputElement).value)} />
+            oninput={event => handleSegmentInput('minute', event)} />
           <span aria-hidden="true" class="text-[length:var(--pick-sm-font)] text-slate-500">:</span>
           <NumberInput
             value={timeSegments.secondText}
             {size}
             ratios={fieldRatios}
             ariaLabel={i18n.t('time.second')}
-            oninput={event => timeSegments.setSegment('second', (event.target as HTMLInputElement).value)} />
+            oninput={event => handleSegmentInput('second', event)} />
         </div>
       {/if}
 
       <div class="mt-[var(--pick-block-gap)] flex items-center justify-between gap-[var(--pick-tight-gap)] border-t border-slate-800 pt-[var(--pick-block-gap)]">
-        <span class={`min-w-0 truncate text-[length:var(--pick-sm-font)] ${theme.metaText ?? 'text-slate-500'}`}>{fieldText}</span>
+        <span class={`min-w-0 truncate text-[length:var(--pick-sm-font)] ${theme.metaText ?? 'text-slate-500'}`}>{fieldState.fieldText}</span>
         <!-- The clear affordance is the field's own cross (the shared icon-only
              `Button`), not a text label: it reads as "clear" anywhere in the
              suite, and its accessible name still spells it out. -->
@@ -441,10 +380,10 @@
           variant="ghost"
           size={clearIconSize}
           icon={clearGlyph}
-          ariaLabel={clearLabel}
-          tooltip={clearLabel}
-          disabled={!hasValue}
-          onClick={clear} />
+          ariaLabel={panelClearLabel}
+          tooltip={panelClearLabel}
+          disabled={!fieldState.hasValue}
+          onClick={() => fieldState.clear()} />
       </div>
     </div>
   {/if}

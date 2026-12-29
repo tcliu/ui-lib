@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushSync, mount, unmount } from 'svelte'
 import DateInput from './DateInput.svelte'
-import RangeHarness from './date-range.harness.svelte'
-import RangeTimeHarness from './date-range-time.harness.svelte'
 import ValueHarness from './date-value.harness.svelte'
 import { todayIso } from './date-input-core'
-import { PICKER_RATIOS } from './date-input-metrics'
+import { dayOrdinal } from './date-range-core'
+import { PICKER_RATIOS, resolvePickerRatios } from './date-input-metrics'
 
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
@@ -26,7 +25,7 @@ afterEach(async () => {
 
 function openTrigger(): void {
   // A field renders exactly one button while its panel is closed: its calendar
-  // affordance (the first field's, in a range pair).
+  // affordance.
   const trigger = target.querySelector('button') as HTMLButtonElement
   trigger.click()
   flushSync()
@@ -140,7 +139,10 @@ describe('DateInput', () => {
     instance = mount(DateInput, { target, props: { value: '' } })
     flushSync()
     const root = target.firstElementChild as HTMLElement
+    expect(resolvePickerRatios().iconGap).toBe(0.6)
+    expect(resolvePickerRatios({ gap: 1 }).iconGap).toBeCloseTo(1.2)
     expect(root.getAttribute('style')).toContain(`--pick-font: ${16 * PICKER_RATIOS.font}px`)
+    expect(root.getAttribute('style')).toContain('--pick-icon-gap: 9.6px')
     expect(root.getAttribute('style')).toContain('--pick-panel-width: 272px')
     expect(root.getAttribute('style')).toContain('--pick-cell-size: 32px')
   })
@@ -172,6 +174,28 @@ describe('DateInput', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull()
   })
 
+  it('keeps the calendar open when focus moves between day buttons', async () => {
+    let next = ''
+    instance = mount(DateInput, { target, props: { value: '', onChange: (v: string) => (next = v) } })
+    flushSync()
+    openTrigger()
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] [role="gridcell"] button')]
+    const from = buttons[0]!
+    const to = buttons[1]!
+    // A pointer press records the owned surface before the focus hand-off.
+    to.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    from.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: to }))
+    await Promise.resolve()
+    flushSync()
+    // The focus hand-off within the portalled panel does not dismiss it
+    // before the click lands.
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    to.click()
+    to.dispatchEvent(new Event('pointerup', { bubbles: true }))
+    flushSync()
+    expect(next).not.toBe('')
+  })
+
   it('clears the committed value from the panel footer', () => {
     let next = 'x'
     instance = mount(DateInput, { target, props: { value: '2026-09-19', onChange: (v: string) => (next = v) } })
@@ -181,6 +205,113 @@ describe('DateInput', () => {
     clear.click()
     flushSync()
     expect(next).toBe('')
+  })
+
+  it('clears a value through the clearable cross and hides it at the default', () => {
+    instance = mount(ValueHarness, {
+      target,
+      props: { initialValue: '2026-09-19', clearable: true },
+    })
+    flushSync()
+    const clear = target.querySelector('button[aria-label="Clear"]') as HTMLButtonElement
+    expect(clear).toBeTruthy()
+    expect(clear.parentElement?.className).toContain('items-center')
+    // The default cross sits outside the field, like NumberInput's: it is a
+    // sibling of the field frame, not an overlay inside it.
+    const input = field()
+    expect(input.parentElement?.contains(clear)).toBe(false)
+    clear.click()
+    flushSync()
+    expect(field().value).toBe('')
+    expect(target.querySelector('[data-value]')?.textContent).toBe('')
+    expect(target.querySelector('button[aria-label="Clear"]')).toBeNull()
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('resets to defaultValue and hides the cross while at it', () => {
+    instance = mount(ValueHarness, {
+      target,
+      props: { initialValue: '2026-09-19', clearable: true, defaultValue: '2026-09-01' },
+    })
+    flushSync()
+    const clear = target.querySelector('button[aria-label="Clear"]') as HTMLButtonElement
+    clear.click()
+    flushSync()
+    expect(field().value).toBe('2026-09-01')
+    expect(target.querySelector('[data-value]')?.textContent).toBe('2026-09-01')
+    expect(target.querySelector('button[aria-label="Clear"]')).toBeNull()
+  })
+
+  it('delegates clearing to onClear and honors clearLabel and clearPlacement', () => {
+    const onClear = vi.fn()
+    instance = mount(ValueHarness, {
+      target,
+      props: {
+        initialValue: '2026-09-19',
+        clearable: true,
+        clearLabel: 'Reset date',
+        clearPlacement: 'inside',
+        onClear,
+      },
+    })
+    flushSync()
+    const clear = target.querySelector('button[aria-label="Reset date"]') as HTMLButtonElement
+    expect(clear).toBeTruthy()
+    // The explicit inside clear sits left of the calendar affordance instead of
+    // covering it; the offset custom property rides the TextInput frame.
+    const input = field()
+    const frame = input.parentElement as HTMLElement
+    expect(frame.getAttribute('style')).toMatch(
+      /--input-clear-offset:\s*calc\(var\(--pick-icon\) \+ var\(--pick-icon-gap\)\)/,
+    )
+    expect(input.getAttribute('style')).toMatch(
+      /padding-right:\s*calc\(var\(--clear-gutter\) \+ var\(--input-clear-offset, 0px\)\)/,
+    )
+    // The field width reserves the inside clear's gutter instead of the
+    // calendar's inset padding, so the text never clips under the cross.
+    expect(input.style.width).toBe(
+      'calc(9.2ch + var(--input-pad-x) + var(--clear-gutter) + var(--pick-icon) + var(--pick-icon-gap) + 2px)',
+    )
+    clear.click()
+    flushSync()
+    expect(onClear).toHaveBeenCalledTimes(1)
+    expect(input.value).toBe('2026-09-19')
+  })
+
+  it('treats an unparseable defaultValue as empty when clearing', () => {
+    let next = 'seed'
+    instance = mount(DateInput, {
+      target,
+      props: {
+        value: '2026-09-19',
+        clearable: true,
+        defaultValue: '2026-02-31',
+        onChange: (v: string) => (next = v),
+      },
+    })
+    flushSync()
+    const clear = target.querySelector('button[aria-label="Clear"]') as HTMLButtonElement
+    expect(clear).toBeTruthy()
+    clear.click()
+    flushSync()
+    expect(next).toBe('')
+    expect(field().value).toBe('')
+  })
+
+  it('resets the panel footer clear to the default baseline when clearable', () => {
+    instance = mount(ValueHarness, {
+      target,
+      props: { initialValue: '2026-09-19', clearable: true, defaultValue: '2026-09-01' },
+    })
+    flushSync()
+    const trigger = target.querySelector('button[aria-label="Choose a date"]') as HTMLButtonElement
+    trigger.click()
+    flushSync()
+    const clear = document.querySelector('button[aria-label="Clear date"]') as HTMLButtonElement
+    clear.click()
+    flushSync()
+    expect(field().value).toBe('2026-09-01')
+    expect(target.querySelector('[data-value]')?.textContent).toBe('2026-09-01')
   })
 
   it('re-anchors the open calendar when the value is updated from outside', () => {
@@ -354,347 +485,87 @@ describe('DateInput', () => {
   })
 })
 
-describe('DateInput range', () => {
-  const rangeProps = { range: true, from: '', to: '', onFrom: () => {}, onTo: () => {} }
 
-  it('renders one editable field per range end, each self-labelled', () => {
+describe('DateInput slider', () => {
+  function sliderInput(): HTMLInputElement {
+    return target.querySelector('input[type="range"]') as HTMLInputElement
+  }
+
+  it('renders only when slider is on and maps bounded days', () => {
+    instance = mount(DateInput, { target, props: { value: '2026-09-10' } })
+    flushSync()
+    expect(target.querySelector('input[type="range"]')).toBeNull()
+
     instance = mount(DateInput, {
       target,
-      props: { ...rangeProps, from: '2026-09-01', to: '2026-09-19' },
+      props: { value: '2026-09-10', slider: true, min: '2026-09-01', max: '2026-09-30' },
     })
     flushSync()
-    expect(field(0).value).toBe('2026-09-01')
-    expect(field(1).value).toBe('2026-09-19')
-    expect(field(0).getAttribute('aria-label')).toBe('From: 2026-09-01')
-    expect(field(1).getAttribute('aria-label')).toBe('To: 2026-09-19')
+    const range = sliderInput()
+    expect(range.min).toBe(String(dayOrdinal('2026-09-01')))
+    expect(range.max).toBe(String(dayOrdinal('2026-09-30')))
+    expect(range.value).toBe(String(dayOrdinal('2026-09-10')))
+    expect(range.getAttribute('aria-label')).toBe('Select date slider')
   })
 
-  it('applies the format pattern to both range ends', () => {
-    instance = mount(DateInput, {
-      target,
-      props: { ...rangeProps, from: '2026-09-01', to: '2026-09-19', format: 'D MMM' },
-    })
-    flushSync()
-    expect(field(0).value).toBe('1 Sep')
-    expect(field(1).value).toBe('19 Sep')
-  })
-
-  it('carries the shared calendar metrics on the root', () => {
-    instance = mount(DateInput, { target, props: rangeProps })
-    flushSync()
-    const root = target.firstElementChild as HTMLElement
-    expect(root.getAttribute('style')).toContain(`--pick-font: ${16 * PICKER_RATIOS.font}px`)
-  })
-
-  it('picks each end in its own panel', () => {
-    instance = mount(RangeHarness, { target, props: {} })
-    flushSync()
-    openTrigger()
-    dayButton('10').click()
-    flushSync()
-    // The filled end hands the focus over, so the empty end's own panel is the
-    // one open now: the pick lands in that end.
-    const panel = document.querySelector('[role="dialog"]') as HTMLElement
-    expect(panel.textContent).toContain('To')
-    dayButton('20').click()
-    flushSync()
-    const [year, month] = todayIso().split('-')
-    expect(target.querySelector('[data-range]')?.textContent).toBe(`${year}-${month}-10 – ${year}-${month}-20`)
-  })
-
-  it('hands the focus and the calendar to the empty end when the other one is filled', async () => {
-    instance = mount(RangeHarness, { target, props: {} })
-    flushSync()
-    const input = field(0)
-    input.value = '2026-09-10'
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    flushSync()
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    flushSync()
-    // The focus hand-off lands after the flush.
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(target.querySelector('[data-range]')?.textContent).toBe('2026-09-10 – ')
-    expect(document.activeElement).toBe(field(1))
-    const panel = document.querySelector('[role="dialog"]') as HTMLElement
-    expect(panel.textContent).toContain('To')
-  })
-
-  it('hands the focus back to the empty start when the end is filled', async () => {
-    instance = mount(RangeHarness, { target, props: {} })
-    flushSync()
-    const input = field(1)
-    input.value = '2026-09-19'
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    flushSync()
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    flushSync()
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(target.querySelector('[data-range]')?.textContent).toBe(' – 2026-09-19')
-    expect(document.activeElement).toBe(field(0))
-    const panel = document.querySelector('[role="dialog"]') as HTMLElement
-    expect(panel.textContent).toContain('From')
-  })
-
-  it('keeps the focus in the filled end once the pair is complete', async () => {
-    instance = mount(DateInput, {
-      target,
-      props: { ...rangeProps, from: '2026-09-01', to: '2026-09-19' },
-    })
-    flushSync()
-    const input = field(0)
-    input.focus()
-    input.value = '2026-09-05'
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    flushSync()
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    flushSync()
-    await new Promise(resolve => setTimeout(resolve, 0))
-    // The other end already holds a value, so nothing hands the focus over.
-    expect(document.activeElement).toBe(field(0))
-    expect(document.querySelector('[role="dialog"]')).toBeNull()
-  })
-
-  it('keeps the panel and the focus in a time field when a day is picked', () => {
-    instance = mount(RangeTimeHarness, { target, props: {} })
-    flushSync()
-    openTrigger()
-    // The start is filled while the end is empty, yet a time field keeps the
-    // panel open after a pick, so nothing hands the focus to the other end.
-    dayButton('10').click()
-    flushSync()
-    const [year, month] = todayIso().split('-')
-    expect(target.querySelector('[data-range]')?.textContent).toBe(`${year}-${month}-10T00:00:00 – `)
-    expect(field(0).value).toBe(`${year}-${month}-10 00:00:00`)
-    // The start's own panel stays open and the end takes no focus.
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
-    expect(field(1).value).toBe('')
-    expect(document.activeElement).not.toBe(field(1))
-  })
-
-  it('highlights the days between the two ends', () => {
-    instance = mount(DateInput, {
-      target,
-      props: { ...rangeProps, from: '2026-09-01', to: '2026-09-19', highlightRange: true },
-    })
-    flushSync()
-    openTrigger()
-    const panel = document.querySelector('[role="dialog"]') as HTMLElement
-    const day = (label: string) =>
-      [...panel.querySelectorAll('button[aria-label]')].find(node => node.textContent?.trim() === label)
-    // The ends read as the selected days, the days between them as one span.
-    expect(day('1')?.className).toContain('text-onaccent')
-    expect(day('19')?.className).toContain('text-onaccent')
-    expect(day('10')?.className).toContain('bg-cyan-500/15')
-    expect(day('2')?.className).toContain('bg-cyan-500/15')
-    // The span carries a shape cue beside the tint, so it is not color alone.
-    expect(day('10')?.className).toContain('underline')
-    // AT reads the whole span as selected cells, not just the field's own day.
-    const cell = (label: string) => day(label)?.closest('[role="gridcell"]')
-    expect(cell('1')?.getAttribute('aria-selected')).toBe('true')
-    expect(cell('10')?.getAttribute('aria-selected')).toBe('true')
-    expect(cell('19')?.getAttribute('aria-selected')).toBe('true')
-    expect(panel.querySelector('[role="grid"]')?.getAttribute('aria-multiselectable')).toBe('true')
-    // A day outside the span keeps the plain day color.
-    expect(day('25')?.className).not.toContain('bg-cyan-500')
-    expect(cell('25')?.getAttribute('aria-selected')).toBe('false')
-  })
-
-  it('leaves the days plain until the range highlight is on', () => {
-    instance = mount(DateInput, {
-      target,
-      props: { ...rangeProps, from: '2026-09-01', to: '2026-09-19' },
-    })
-    flushSync()
-    openTrigger()
-    const panel = document.querySelector('[role="dialog"]') as HTMLElement
-    const day = (label: string) =>
-      [...panel.querySelectorAll('button[aria-label]')].find(node => node.textContent?.trim() === label)
-    expect(day('10')?.className).not.toContain('bg-cyan-500')
-    // The other end's day reads as a plain day, not as a selected one.
-    expect(day('19')?.className).not.toContain('text-onaccent')
-    // Without a highlight there is no span to announce.
-    expect(panel.querySelector('[role="grid"]')?.hasAttribute('aria-multiselectable')).toBe(false)
-  })
-
-  it('swaps the two days when the end commits one before the start', async () => {
-    instance = mount(RangeHarness, { target, props: {} })
-    flushSync()
-    const start = field(0)
-    start.value = '2026-09-19'
-    start.dispatchEvent(new Event('input', { bubbles: true }))
-    flushSync()
-    start.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    flushSync()
-    await new Promise(resolve => setTimeout(resolve, 0))
-
-    // An end committed before the start becomes the start, and the old start
-    // becomes the end: the pair keeps its days in order.
-    const end = field(1)
-    end.value = '2026-09-01'
-    end.dispatchEvent(new Event('input', { bubbles: true }))
-    flushSync()
-    end.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    flushSync()
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(target.querySelector('[data-range]')?.textContent).toBe('2026-09-01 – 2026-09-19')
-    expect(field(0).value).toBe('2026-09-01')
-    expect(field(1).value).toBe('2026-09-19')
-  })
-
-  it('swaps the two days when the start commits one after the end', async () => {
-    instance = mount(RangeHarness, { target, props: {} })
-    flushSync()
-    const end = field(1)
-    end.value = '2026-09-10'
-    end.dispatchEvent(new Event('input', { bubbles: true }))
-    flushSync()
-    end.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    flushSync()
-    await new Promise(resolve => setTimeout(resolve, 0))
-
-    const start = field(0)
-    start.value = '2026-09-25'
-    start.dispatchEvent(new Event('input', { bubbles: true }))
-    flushSync()
-    start.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    flushSync()
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(target.querySelector('[data-range]')?.textContent).toBe('2026-09-10 – 2026-09-25')
-  })
-
-  it('swaps the two days when a pick lands before the start', async () => {
-    instance = mount(RangeHarness, { target, props: {} })
-    flushSync()
-    const start = field(0)
-    start.value = '2026-09-19'
-    start.dispatchEvent(new Event('input', { bubbles: true }))
-    flushSync()
-    start.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    flushSync()
-    await new Promise(resolve => setTimeout(resolve, 0))
-    // The end's own calendar is open on the start's month; a pick before the
-    // start becomes the start, and the old start becomes the end.
-    dayButton('5').click()
-    flushSync()
-    expect(target.querySelector('[data-range]')?.textContent).toBe('2026-09-05 – 2026-09-19')
-  })
-
-  it('keeps a commit that already sits in order', async () => {
-    instance = mount(RangeHarness, { target, props: {} })
-    flushSync()
-    const start = field(0)
-    start.value = '2026-09-01'
-    start.dispatchEvent(new Event('input', { bubbles: true }))
-    flushSync()
-    start.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    flushSync()
-    await new Promise(resolve => setTimeout(resolve, 0))
-
-    const end = field(1)
-    end.value = '2026-09-19'
-    end.dispatchEvent(new Event('input', { bubbles: true }))
-    flushSync()
-    end.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    flushSync()
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(target.querySelector('[data-range]')?.textContent).toBe('2026-09-01 – 2026-09-19')
-  })
-
-  it('keeps a date-time range valid when the ends swap', async () => {
-    instance = mount(RangeTimeHarness, {
-      target,
-      props: { from: '2026-09-05T00:00:00', to: '2026-09-05T00:00:00' },
-    })
-    flushSync()
-    // The end's own panel, with the time row.
-    const buttons = [...target.querySelectorAll('button')]
-    buttons[1]!.click()
-    flushSync()
-    const hour = document.querySelector('input[aria-label="Hour"]') as HTMLInputElement
-    hour.focus()
-    // Stepping the hour below midnight rolls the date back a day, so the end
-    // lands before the start.
-    hour.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
-    flushSync()
-    await new Promise(resolve => setTimeout(resolve, 0))
-    // The two instants exchange, so both values stay date-times the fields can
-    // read (a bare day would read as unset).
-    expect(target.querySelector('[data-range]')?.textContent).toBe('2026-09-04T23:00:00 – 2026-09-05T00:00:00')
-    expect(field(0).value).toBe('2026-09-04 23:00:00')
-    expect(field(1).value).toBe('2026-09-05 00:00:00')
-  })
-
-  it('swaps the ends when a clock steps past the other end', async () => {
-    instance = mount(RangeTimeHarness, {
-      target,
-      props: { from: '2026-10-14T00:00:00', to: '2026-10-14T00:05:00' },
-    })
-    flushSync()
-    // The start's own panel, with the time row.
-    const buttons = [...target.querySelectorAll('button')]
-    buttons[0]!.click()
-    flushSync()
-    const hour = document.querySelector('input[aria-label="Hour"]') as HTMLInputElement
-    hour.focus()
-    // The start's hour steps past the end's clock, so the two ends exchange.
-    hour.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
-    flushSync()
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(target.querySelector('[data-range]')?.textContent).toBe('2026-10-14T00:05:00 – 2026-10-14T01:00:00')
-    expect(field(0).value).toBe('2026-10-14 00:05:00')
-    expect(field(1).value).toBe('2026-10-14 01:00:00')
-  })
-
-  it('keeps a time adjustment in order when it stays inside the other end', async () => {
-    instance = mount(RangeTimeHarness, {
-      target,
-      props: { from: '2026-09-05T10:00:00', to: '2026-09-05T10:00:00' },
-    })
-    flushSync()
-    const buttons = [...target.querySelectorAll('button')]
-    buttons[1]!.click()
-    flushSync()
-    const hour = document.querySelector('input[aria-label="Hour"]') as HTMLInputElement
-    hour.focus()
-    // The hour steps down within the same day, so the end lands before the
-    // start: the two instants exchange and the pair stays in order.
-    hour.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
-    flushSync()
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(target.querySelector('[data-range]')?.textContent).toBe('2026-09-05T09:00:00 – 2026-09-05T10:00:00')
-  })
-
-  it('checks a range and a time coexist as two date-time fields', () => {
+  it('writes a picked day back through onChange and preserves a time clock', () => {
+    let next = ''
     instance = mount(DateInput, {
       target,
       props: {
-        ...rangeProps,
+        value: '2026-09-10T08:30:00',
         time: true,
-        from: '2026-09-01T08:30:00',
-        to: '2026-09-19T17:00:00',
+        slider: true,
+        min: '2026-09-01',
+        max: '2026-09-30',
+        onChange: (value: string) => (next = value),
       },
     })
     flushSync()
-    expect(field(0).value).toBe('2026-09-01 08:30:00')
-    expect(field(1).value).toBe('2026-09-19 17:00:00')
-    expect(field(0).getAttribute('aria-label')).toBe('From: 2026-09-01 08:30:00')
-    // Each panel carries its own time row, down to the second.
-    openTrigger()
-    expect((document.querySelector('input[aria-label="Hour"]') as HTMLInputElement).value).toBe('08')
-    expect((document.querySelector('input[aria-label="Minute"]') as HTMLInputElement).value).toBe('30')
-    expect((document.querySelector('input[aria-label="Second"]') as HTMLInputElement).value).toBe('00')
+    const range = sliderInput()
+    range.value = String(dayOrdinal('2026-09-12'))
+    range.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(next).toBe('2026-09-12T08:30:00')
   })
 
-  it('moves the roving focus with the arrow keys', () => {
-    instance = mount(RangeHarness, { target, props: {} })
+  it('steps days by keyboard with modifier acceleration', () => {
+    let next = ''
+    instance = mount(DateInput, {
+      target,
+      props: { value: '2026-09-10', slider: true, onChange: (value: string) => (next = value) },
+    })
     flushSync()
-    openTrigger()
-    const focusable = document.querySelector('button[tabindex="0"]') as HTMLButtonElement
-    const start = focusable.getAttribute('aria-label')
-    focusable.focus()
-    focusable.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    sliderInput().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }),
+    )
     flushSync()
-    const moved = document.querySelector('button[tabindex="0"]') as HTMLButtonElement
-    expect(moved.getAttribute('aria-label')).not.toBe(start)
+    expect(next).toBe('2026-09-20')
+  })
+
+  it('updates a controlled field value from the slider', () => {
+    instance = mount(ValueHarness, {
+      target,
+      props: { slider: true, min: '2026-09-01', max: '2026-09-30' },
+    })
+    flushSync()
+    const range = sliderInput()
+    range.value = String(dayOrdinal('2026-09-19'))
+    range.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(target.querySelector('[data-value]')?.textContent).toBe('2026-09-19')
+    expect((target.querySelector('input:not([type="range"])') as HTMLInputElement).value).toBe('2026-09-19')
+  })
+
+  it('opens an unbounded day window around the current value', () => {
+    instance = mount(DateInput, {
+      target,
+      props: { value: '2026-09-10', slider: true },
+    })
+    flushSync()
+    const ordinal = dayOrdinal('2026-09-10')!
+    const range = sliderInput()
+    expect(Number(range.min)).toBe(ordinal - 15)
+    expect(Number(range.max)).toBe(ordinal + 15)
   })
 })

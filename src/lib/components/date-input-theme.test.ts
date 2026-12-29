@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushSync, mount, unmount } from 'svelte'
 import DateInput from './DateInput.svelte'
+import DateRange from './DateRange.svelte'
 
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
@@ -19,18 +20,30 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-// A range pair renders two fields, so this also covers the themed pair: the
-// theme reaches every field's panel.
-function open(theme: Record<string, string> = {}) {
-  instance = mount(DateInput, {
-    target,
-    props: { range: true, from: '', to: '', onFrom: () => {}, onTo: () => {}, theme },
-  })
+function openPanel(): HTMLElement {
   flushSync()
   const trigger = target.querySelector('button') as HTMLButtonElement
   trigger.click()
   flushSync()
-  return { trigger, panel: () => document.querySelector('[role="dialog"]') as HTMLElement }
+  return document.querySelector('[role="dialog"]') as HTMLElement
+}
+
+function openDateInput(theme: Record<string, string> = {}) {
+  instance = mount(DateInput, {
+    target,
+    props: { value: '', onChange: () => {}, theme },
+  })
+  return openPanel()
+}
+
+// `DateRange` renders two fields, so opening the first field's panel covers the
+// themed pair: the theme reaches every field's panel.
+function openDateRange(theme: Record<string, string> = {}) {
+  instance = mount(DateRange, {
+    target,
+    props: { from: '', to: '', onFrom: () => {}, onTo: () => {}, theme },
+  })
+  return openPanel()
 }
 
 function byLabel(label: string): HTMLElement {
@@ -39,37 +52,56 @@ function byLabel(label: string): HTMLElement {
   return element
 }
 
+function expectDefaultPalette(panel: HTMLElement) {
+  expect(byLabel('Previous month').className).toContain('text-slate-400')
+  expect(panel.querySelector('[role="columnheader"]')?.className).toContain('text-slate-500')
+  expect(panel.querySelector('button[aria-current="date"]')?.className).toContain('text-cyan-300')
+}
+
+function expectThemeOverrides(panel: HTMLElement, summaryText: string) {
+  const prev = byLabel('Previous month')
+  expect(prev.className).toContain('text-fuchsia-400')
+  expect(prev.className).not.toContain('text-slate-400')
+
+  const columnHeader = panel.querySelector('[role="columnheader"]') as HTMLElement
+  expect(columnHeader.className).toContain('text-fuchsia-400')
+
+  const today = panel.querySelector('button[aria-current="date"]') as HTMLElement
+  expect(today.className).toContain('text-fuchsia-400')
+
+  const clear = panel.querySelector('button[aria-label="Clear date"]') as HTMLElement
+  // The clear affordance is an icon-only Button now, so the per-part color
+  // reaches the summary text and not the button's own ghost palette.
+  expect(clear.className).not.toContain('text-fuchsia-400')
+  const summary = [...panel.querySelectorAll('span')].find(
+    span => span.textContent?.trim() === summaryText,
+  )
+  expect(summary?.className).toContain('text-fuchsia-400')
+}
+
+const theme = {
+  navButton: 'text-fuchsia-400',
+  columnHeader: 'text-fuchsia-400',
+  today: 'text-fuchsia-400',
+  metaText: 'text-fuchsia-400',
+}
+
 describe('DateInput theme', () => {
   it('leaves every part on its default palette without a theme', () => {
-    open()
-    expect(byLabel('Previous month').className).toContain('text-slate-400')
-    expect(document.querySelector('[role="columnheader"]')?.className).toContain('text-slate-500')
-    expect(document.querySelector('button[aria-current="date"]')?.className).toContain('text-cyan-300')
+    expectDefaultPalette(openDateInput())
   })
 
   it('applies each theme override and drops the default for that part', () => {
-    open({
-      navButton: 'text-fuchsia-400',
-      columnHeader: 'text-fuchsia-400',
-      today: 'text-fuchsia-400',
-      metaText: 'text-fuchsia-400',
-    })
+    expectThemeOverrides(openDateInput(theme), 'Select date')
+  })
+})
 
-    const prev = byLabel('Previous month')
-    expect(prev.className).toContain('text-fuchsia-400')
-    expect(prev.className).not.toContain('text-slate-400')
+describe('DateRange theme', () => {
+  it('leaves every part on its default palette without a theme', () => {
+    expectDefaultPalette(openDateRange())
+  })
 
-    const columnHeader = document.querySelector('[role="columnheader"]') as HTMLElement
-    expect(columnHeader.className).toContain('text-fuchsia-400')
-
-    const today = document.querySelector('button[aria-current="date"]') as HTMLElement
-    expect(today.className).toContain('text-fuchsia-400')
-
-    const clear = document.querySelector('button[aria-label="Clear date"]') as HTMLElement
-    // The clear affordance is an icon-only Button now, so the per-part color
-    // reaches the summary text and not the button's own ghost palette.
-    expect(clear.className).not.toContain('text-fuchsia-400')
-    const summary = [...document.querySelectorAll('[role="dialog"] span')].find(span => span.textContent?.trim() === 'From')
-    expect(summary?.className).toContain('text-fuchsia-400')
+  it('applies each theme override and drops the default for that part', () => {
+    expectThemeOverrides(openDateRange(theme), 'From')
   })
 })

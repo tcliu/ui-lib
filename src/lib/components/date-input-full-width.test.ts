@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { flushSync, mount, unmount } from 'svelte'
 import DateField from './DateField.svelte'
 import DateInput from './DateInput.svelte'
+import DateRange from './DateRange.svelte'
 
 let target: HTMLDivElement
 let instance: ReturnType<typeof mount> | null = null
@@ -23,7 +24,7 @@ function fields(): HTMLInputElement[] {
   return [...target.querySelectorAll('input')].filter((node): node is HTMLInputElement => node instanceof HTMLInputElement)
 }
 
-describe('DateInput full width', () => {
+describe('Date field controls full width', () => {
   it('hands the single field width to the container', () => {
     instance = mount(DateInput, { target, props: { value: '', fullWidth: true } })
     flushSync()
@@ -39,7 +40,7 @@ describe('DateInput full width', () => {
   })
 
   it('stretches both ends of a range pair', () => {
-    instance = mount(DateInput, { target, props: { range: true, fullWidth: true } })
+    instance = mount(DateRange, { target, props: { fullWidth: true } })
     flushSync()
     expect(fields()).toHaveLength(2)
     for (const field of fields()) expect(field.style.width).toBe('100%')
@@ -53,5 +54,20 @@ describe('DateInput full width', () => {
     flushSync()
     expect((target.firstElementChild as HTMLElement).className).toContain('w-full')
     expect(fields()[0].style.width).toBe('100%')
+  })
+
+  it('lets a range pair shrink inside a narrow container', () => {
+    instance = mount(DateRange, { target, props: {} })
+    flushSync()
+    const root = target.firstElementChild as HTMLElement
+    const row = root.querySelector<HTMLElement>('.grid-cols-\\[minmax\\(0\\,1fr\\)_auto_minmax\\(0\\,1fr\\)\\]')!
+    expect(row).toBeTruthy()
+    expect(row.className).toContain('min-w-0')
+    expect(root.className).toContain('min-w-0')
+    expect(root.className).toContain('max-w-full')
+    for (const field of fields()) {
+      expect(field.style.width).toContain('ch')
+      expect(field.className).toContain('max-w-full')
+    }
   })
 })
