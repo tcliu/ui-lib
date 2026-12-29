@@ -3,9 +3,11 @@
 // Gate: the showcase props table documents the whole component surface.
 //
 // Every prop a component destructures in `$props()` must have a `FieldConfig`
-// row on its showcase page, and every primitive-typed row must be editable (a
-// shared row helper or an explicit `editor`). Function props, data objects, DOM
-// refs, and snippets stay read-only; the same rule is stated in `AGENTS.md`.
+// row on its showcase page. Every row is either one of the shared row helpers
+// or declares an explicit `type`, primitives must be editable (a helper or an
+// explicit `editor`), and dialog-backed rows use `jsonField`/`snippetField`.
+// Function props, data objects, DOM refs, and snippets stay read-only; the
+// same rule is stated in `AGENTS.md`.
 //
 // The component list and each page's rows are the two inventories compared
 // here, so a page cannot drift from its component: a new prop without a row,
@@ -183,10 +185,36 @@ export function fieldsBody(source) {
 }
 
 const ROW_HELPERS = new Set(['sizeField', 'componentRatiosField', 'snippetField', 'jsonField', 'textField', 'boolField', 'enumField'])
+const DIALOG_HELPERS = new Set(['snippetField', 'jsonField'])
 const HELPER_NAMES = { sizeField: 'size', componentRatiosField: 'ratios' }
 
-// One entry per props-table row: its prop name, whether it carries an editor,
-// and its declared type when the row spells one out.
+// Detect a property key outside string literals, so a note or default that
+// happens to contain `dialog:` is not mistaken for a dialog configuration.
+function hasObjectProperty(source, property) {
+  let inStr = null
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i]
+    if (inStr) {
+      if (c === '\\') i++
+      else if (c === inStr) inStr = null
+      continue
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      inStr = c
+      continue
+    }
+    if (source.startsWith(property, i) && !/[\w$]/.test(source[i - 1] ?? '') && !/[\w$]/.test(source[i + property.length] ?? '')) {
+      let j = i + property.length
+      while (/\s/.test(source[j] ?? '')) j++
+      if (source[j] === ':') return true
+    }
+  }
+  return false
+}
+
+// One entry per props-table row: its prop name, the shared helper that built
+// it (null for an inline literal), whether it carries an editor, whether it
+// configures a dialog, and its declared type when the row spells one out.
 export function fieldRows(body) {
   return splitTopLevel(stripComments(body))
     .map(row => row.trim())
@@ -199,8 +227,10 @@ export function fieldRows(body) {
       const helperName = helper && ROW_HELPERS.has(helper[1]) ? helper[1] : null
       return {
         name,
+        helper: helperName,
         type: typeMatch?.[1] ?? null,
         hasEditor: Boolean(helperName) || /editor:\s*'/.test(row),
+        hasDialog: DIALOG_HELPERS.has(helperName) || hasObjectProperty(row, 'dialog'),
       }
     })
 }
@@ -267,7 +297,17 @@ export function collectViolations(root) {
       if (!names.has(prop)) violations.push({ page: slug, reason: `${prop} has no props-table row` })
     }
     for (const row of rows) {
-      if (row.name && !row.hasEditor && isPrimitiveType(row.type)) {
+      if (!row.name) {
+        violations.push({ page: slug, reason: 'a props-table row has no prop name' })
+        continue
+      }
+      if (!row.helper && !row.type) {
+        violations.push({ page: slug, reason: `${row.name} has neither a field helper nor a type` })
+      }
+      if (row.hasDialog && !DIALOG_HELPERS.has(row.helper)) {
+        violations.push({ page: slug, reason: `${row.name} dialog row must use jsonField or snippetField` })
+      }
+      if (!row.hasEditor && isPrimitiveType(row.type)) {
         violations.push({ page: slug, reason: `${row.name} (${row.type}) has no editor` })
       }
     }

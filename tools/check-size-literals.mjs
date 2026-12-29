@@ -50,9 +50,7 @@ export const ALLOWED = {
     { tokens: ['inset-0'], reason: 'drawer backdrop covers the shell; it carries no control metric' },
   ],
   'Button.svelte': [],
-  'ColumnChooser.svelte': [
-    { tokens: ['max-h-[50dvh]'], reason: 'viewport clamp on the floating panel' },
-  ],
+  'ColumnChooser.svelte': [{ tokens: ['max-h-[50dvh]'], reason: 'viewport clamp on the floating panel' }],
   'DataTable.svelte': [
     {
       tokens: ['max-h-[min(70vh,44rem)]', 'rounded-xl'],
@@ -61,20 +59,20 @@ export const ALLOWED = {
     { tokens: ['pr-0'], reason: 'docs chrome drops the trailing pad on the last column' },
     { tokens: ['inset-0'], reason: 'busy overlay covers the shell; it carries no control metric' },
   ],
-  'DateField.svelte': [
-    { tokens: ['max-w-[calc(100vw-1rem)]'], reason: 'viewport clamp on the calendar panel' },
-  ],
+  'DateField.svelte': [{ tokens: ['max-w-[calc(100vw-1rem)]'], reason: 'viewport clamp on the calendar panel' }],
   'FieldTable.svelte': [
     {
       tokens: ['gap-3', 'gap-4', 'rounded-md', 'px-3', 'py-2', 'text-xs'],
       reason: 'props-table editor dialog chrome, not the table rows',
     },
-    { tokens: ['min-w-[40rem]'], reason: 'props-table column floor; the Value column needs the width for a select trigger, its clear cross, and the eye' },
+    {
+      tokens: ['min-w-[40rem]'],
+      reason:
+        'props-table column floor; the Value column needs the width for a select trigger, its clear cross, the eye, and the appended history buttons',
+    },
     { tokens: ['h-96'], reason: 'code editor dialog height' },
   ],
-  'LazyCodeEditor.svelte': [
-    { tokens: ['min-h-[12rem]'], reason: 'loading placeholder floor' },
-  ],
+  'LazyCodeEditor.svelte': [{ tokens: ['min-h-[12rem]'], reason: 'loading placeholder floor' }],
   'Menu.svelte': [
     {
       tokens: ['p-1', 'rounded-lg'],

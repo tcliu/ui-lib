@@ -99,15 +99,38 @@ describe('fieldsBody and fieldRows', () => {
   it('maps helper calls and raw rows to names, editors, and types', () => {
     const rows = fieldRows(fieldsBody(COMPLETE_PAGE))
     expect(rows).toEqual([
-      { name: 'label', type: 'string', hasEditor: true },
-      { name: 'onChange', type: '(value: string) => void', hasEditor: false },
-      { name: 'size', type: null, hasEditor: true },
+      { name: 'label', helper: 'textField', type: 'string', hasEditor: true, hasDialog: false },
+      { name: 'onChange', helper: null, type: '(value: string) => void', hasEditor: false, hasDialog: false },
+      { name: 'size', helper: 'sizeField', type: null, hasEditor: true, hasDialog: false },
     ])
   })
 
   it('does not split on a comma inside a string', () => {
     const rows = fieldRows(`    { name: 'note', type: 'string', defaultValue: '—', note: 'a, b', editor: 'text' }`)
-    expect(rows).toEqual([{ name: 'note', type: 'string', hasEditor: true }])
+    expect(rows).toEqual([
+      { name: 'note', helper: null, type: 'string', hasEditor: true, hasDialog: false },
+    ])
+  })
+
+  it('records dialog-backed rows and their helper', () => {
+    const rows = fieldRows(`    jsonField({ name: 'bounds', type: 'Bounds?', value: '{}', onChange: () => {}, dialog: { valid: () => true } })`)
+    expect(rows).toEqual([
+      { name: 'bounds', helper: 'jsonField', type: 'Bounds?', hasEditor: true, hasDialog: true },
+    ])
+  })
+
+  it('does not treat dialog text inside string literals as a dialog property', () => {
+    const rows = fieldRows(`    { name: 'note', type: 'string', defaultValue: '—', note: 'Mentions dialog: in prose.', editor: 'text' }`)
+    expect(rows).toEqual([
+      { name: 'note', helper: null, type: 'string', hasEditor: true, hasDialog: false },
+    ])
+  })
+
+  it('infers a dialog from the snippetField and jsonField helpers', () => {
+    const rows = fieldRows(`    snippetField({ name: 'label', type: 'string', value: 'Label' })`)
+    expect(rows).toEqual([
+      { name: 'label', helper: 'snippetField', type: 'string', hasEditor: true, hasDialog: true },
+    ])
   })
 })
 
@@ -166,6 +189,39 @@ describe('collectViolations', () => {
     expect(collectViolations(root).violations).toContainEqual({
       page: 'widget',
       reason: "size ('sm' | 'md') has no editor",
+    })
+  })
+
+  it('reports an inline row with neither a helper nor a type', () => {
+    const root = project({
+      'src/routes/components/widget/+page.svelte': page(`    textField({ name: 'label' }),
+    { name: 'onChange', type: '(value: string) => void', defaultValue: '—', note: 'Handler.' },
+    { name: 'size', defaultValue: 'false', note: 'Size.' }`),
+    })
+    expect(collectViolations(root).violations).toContainEqual({
+      page: 'widget',
+      reason: 'size has neither a field helper nor a type',
+    })
+  })
+
+  it('ignores dialog text inside a string literal on an inline row', () => {
+    const root = project({
+      'src/routes/components/widget/+page.svelte': page(`    textField({ name: 'label' }),
+    { name: 'onChange', type: '(value: string) => void', defaultValue: '—', note: 'Handler.' },
+    { name: 'size', type: 'SizeOptions?', defaultValue: '—', note: 'Mentions dialog: in prose.' }`),
+    })
+    expect(collectViolations(root).violations).toEqual([])
+  })
+
+  it('reports a dialog row that bypasses jsonField/snippetField', () => {
+    const root = project({
+      'src/routes/components/widget/+page.svelte': page(`    textField({ name: 'label' }),
+    { name: 'onChange', type: '(value: string) => void', defaultValue: '—', note: 'Handler.' },
+    { name: 'size', type: 'SizeOptions?', value: '{}', onChange: () => {}, dialog: { valid: () => true } }`),
+    })
+    expect(collectViolations(root).violations).toContainEqual({
+      page: 'widget',
+      reason: 'size dialog row must use jsonField or snippetField',
     })
   })
 
