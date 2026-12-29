@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushSync, mount, tick, unmount } from 'svelte'
 import Pagination from './Pagination.svelte'
+import PaginationHarness from './pagination.harness.svelte'
+import type { PageSizeValue } from './pagination-options'
 import { INPUT_LEADING } from './input-chrome'
 import { SELECT_RATIOS } from './select-dropdown-styles'
 
@@ -66,6 +68,39 @@ describe('Pagination numeric size', () => {
     const trigger = target.querySelector('[aria-label="Page size"]')
     expect(trigger?.getAttribute('style')).toContain(`--input-font: ${14 * SELECT_RATIOS.font}px`)
   })
+
+  it('forwards the font, padY, and radius overrides to the page-size trigger', () => {
+    const size = 16
+    const font = size * 0.5
+    const padY = size * 0.25
+    const radius = size * 0.5
+    instance = mount(Pagination, {
+      target,
+      props: {
+        total: 100,
+        pageSize: 10,
+        currentPage: 1,
+        size,
+        ratios: { font: 0.5, padY: 0.25, radius: 0.5 },
+        onPageChange: () => {},
+        onPageSizeChange: () => {},
+      },
+    })
+    flushSync()
+    const nav = target.querySelector('nav')
+    const trigger = target.querySelector('[aria-label="Page size"]')
+    const line = font * INPUT_LEADING
+    expect(nav?.getAttribute('style')).toContain(`--pg-font: ${font}px`)
+    expect(nav?.getAttribute('style')).toContain(`--pg-line: ${line}px`)
+    expect(nav?.getAttribute('style')).toContain(`--pg-pad-y: ${padY}px`)
+    expect(nav?.getAttribute('style')).toContain(`--pg-radius: ${radius}px`)
+    // The select trigger keeps the same line, vertical padding, and corner as
+    // the page blocks, so the shared `--pg-btn` height still tracks both.
+    expect(trigger?.getAttribute('style')).toContain(`--input-font: ${font}px`)
+    expect(trigger?.getAttribute('style')).toContain(`--input-line: ${line}px`)
+    expect(trigger?.getAttribute('style')).toContain(`--input-pad-y: ${padY}px`)
+    expect(trigger?.getAttribute('style')).toContain(`--input-radius: ${radius}px`)
+  })
 })
 
 // Every page cell sizes itself in CSS: a page button from its own text (floored
@@ -118,7 +153,7 @@ describe('Pagination page-size options', () => {
       props: { total: 100, pageSize: 10, currentPage: 1, onPageChange: () => {}, onPageSizeChange: () => {} },
     })
     flushSync()
-    expect(openPageSizeOptions()).toEqual(['10', '20', '50', '100'])
+    expect(openPageSizeOptions()).toEqual(['10', '20', '50', '100', 'All'])
   })
 
   it('offers custom choices through pageSizeOptions', () => {
@@ -135,6 +170,69 @@ describe('Pagination page-size options', () => {
     })
     flushSync()
     expect(openPageSizeOptions()).toEqual(['5', '15', '30'])
+  })
+
+  it('offers All as the last option and reports the all selection', async () => {
+    const onPageSizeChange = vi.fn()
+    instance = mount(Pagination, {
+      target,
+      props: {
+        total: 100,
+        pageSize: 10,
+        currentPage: 1,
+        pageSizeOptions: [10, 20, 'all'],
+        onPageChange: () => {},
+        onPageSizeChange,
+      },
+    })
+    flushSync()
+    expect(openPageSizeOptions()).toEqual(['10', '20', 'All'])
+    const option = [...document.querySelectorAll('[role=option]')].find(
+      element => element.textContent?.trim() === 'All',
+    )
+    if (!(option instanceof HTMLElement)) {
+      throw new Error('page-size option "All" not found')
+    }
+    option.click()
+    flushSync()
+    await tick()
+    expect(onPageSizeChange).toHaveBeenCalledWith('all')
+  })
+
+  it('renders one page with the All label when pageSize is all', () => {
+    const onPageSizeChange = vi.fn()
+    instance = mount(Pagination, {
+      target,
+      props: {
+        total: 100,
+        pageSize: 'all',
+        currentPage: 1,
+        pageSizeOptions: [10, 20, 'all'],
+        onPageChange: () => {},
+        onPageSizeChange,
+      },
+    })
+    flushSync()
+    expect(target.querySelector('[aria-label="Page size"]')?.textContent).toContain('All')
+    expect(target.querySelectorAll('input').length).toBe(1)
+    expect(target.querySelector('[aria-label="Next page"]')?.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('lets labels.all override the All choice in the trigger and options', () => {
+    instance = mount(Pagination, {
+      target,
+      props: {
+        total: 100,
+        pageSize: 'all',
+        currentPage: 1,
+        labels: { all: 'Everything' },
+        onPageChange: () => {},
+        onPageSizeChange: () => {},
+      },
+    })
+    flushSync()
+    expect(target.querySelector('[aria-label="Page size"]')?.textContent).toContain('Everything')
+    expect(openPageSizeOptions()).toEqual(['10', '20', '50', '100', 'Everything'])
   })
 })
 
@@ -171,6 +269,77 @@ describe('Pagination page-size phone sheet', () => {
       '20',
       '50',
       '100',
+      'All',
     ])
+  })
+})
+
+interface PaginationHarnessApi {
+  getState: () => { pageSize: PageSizeValue; currentPage: number }
+  setPageSize: (size: PageSizeValue) => void
+  setCurrentPage: (page: number) => void
+}
+
+function mountHarness(props: Record<string, unknown> = {}): PaginationHarnessApi {
+  instance = mount(PaginationHarness, { target, props })
+  flushSync()
+  return instance as unknown as PaginationHarnessApi
+}
+
+describe('Pagination page-size transitions', () => {
+  function nav(): HTMLElement {
+    return target.querySelector('nav') as HTMLElement
+  }
+
+  function pageLabels(): string[] {
+    return [...nav().querySelectorAll('button')]
+      .filter(button => !button.hasAttribute('role'))
+      .map(button => button.textContent?.trim() ?? '')
+  }
+
+  it('moves between numeric and all page sizes and recomputes total pages', () => {
+    const api = mountHarness({ total: 100, initialPageSize: 10, initialCurrentPage: 3 })
+    // Numeric: 10 pages, page 3 active, next enabled.
+    expect(nav().querySelector('[aria-label="Next page"]')?.hasAttribute('disabled')).toBe(false)
+    expect(nav().querySelector('input')?.value).toBe('3')
+
+    // All: one page, currentPage reset to 1, All label, no further pages.
+    api.setPageSize('all')
+    flushSync()
+    expect(api.getState()).toEqual({ pageSize: 'all', currentPage: 1 })
+    expect(nav().querySelector('[aria-label="Page size"]')?.textContent).toContain('All')
+    expect(nav().querySelector('input')?.value).toBe('1')
+    expect(nav().querySelector('[aria-label="Next page"]')?.hasAttribute('disabled')).toBe(true)
+    expect(pageLabels()).not.toContain('10')
+
+    // Back to numeric: 100 / 20 = 5 pages, still on page 1, next enabled.
+    api.setPageSize(20)
+    flushSync()
+    expect(api.getState()).toEqual({ pageSize: 20, currentPage: 1 })
+    expect(nav().querySelector('[aria-label="Page size"]')?.textContent).toContain('20')
+    expect(nav().querySelector('input')?.value).toBe('1')
+    expect(nav().querySelector('[aria-label="Next page"]')?.hasAttribute('disabled')).toBe(false)
+    expect(pageLabels()).toContain('5')
+  })
+
+  it('starts on all and switches back to a numeric size', () => {
+    const api = mountHarness({ total: 50, initialPageSize: 'all', initialCurrentPage: 1 })
+    expect(api.getState()).toEqual({ pageSize: 'all', currentPage: 1 })
+    expect(nav().querySelector('[aria-label="Next page"]')?.hasAttribute('disabled')).toBe(true)
+    expect(pageLabels()).not.toContain('5')
+
+    api.setPageSize(10)
+    flushSync()
+    expect(api.getState()).toEqual({ pageSize: 10, currentPage: 1 })
+    expect(nav().querySelector('[aria-label="Page size"]')?.textContent).toContain('10')
+    expect(nav().querySelector('[aria-label="Next page"]')?.hasAttribute('disabled')).toBe(false)
+    expect(pageLabels()).toContain('5')
+  })
+
+  it('floors total pages at one when total is zero', () => {
+    mountHarness({ total: 0, initialPageSize: 'all', initialCurrentPage: 1 })
+    expect(nav().querySelector('input')?.value).toBe('1')
+    expect(nav().querySelector('[aria-label="Next page"]')?.hasAttribute('disabled')).toBe(true)
+    expect(nav().querySelector('[aria-label="Previous page"]')?.hasAttribute('disabled')).toBe(true)
   })
 })

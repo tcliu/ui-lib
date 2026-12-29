@@ -1,5 +1,5 @@
 <script lang="ts">
-  import DataTable, { type DataTableColumn } from './DataTable.svelte'
+  import DataTable, { type DataTableColumn, type TableRatioOverrides } from './DataTable.svelte'
   import type { SizeInput } from '#lib/size-scale.js'
 
   interface Row {
@@ -13,9 +13,16 @@
     dense?: boolean
     selectable?: boolean
     showSearch?: boolean
+    ratios?: TableRatioOverrides
   }
 
-  let { size = 'md', dense = false, selectable = false, showSearch = true }: Props = $props()
+  let {
+    size = 'md',
+    dense = false,
+    selectable = false,
+    showSearch = true,
+    ratios,
+  }: Props = $props()
 
   const rows: Row[] = [
     { id: 1, name: 'alpha', amount: 100 },
@@ -28,4 +35,4 @@
   ]
 </script>
 
-<DataTable {rows} {columns} rowId={row => String(row.id)} {size} {dense} {selectable} {showSearch} />
+<DataTable {rows} {columns} rowId={row => String(row.id)} {size} {dense} {selectable} {showSearch} {ratios} />

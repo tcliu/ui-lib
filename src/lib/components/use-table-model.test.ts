@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DataTableColumn } from './DataTable.svelte'
+import type { ColumnFilters } from './table-column-filters'
 import { createTableModel } from './use-table-model.svelte'
 
 interface Row {
@@ -49,6 +50,70 @@ describe('createTableModel', () => {
     expect(model.pageSize).toBe(20)
     expect(model.pagination?.pageSize).toBe(20)
     expect(model.pageRows).toHaveLength(rows.length)
+  })
+
+  it('supports the all page-size option and keeps the footer visible while rows exist', () => {
+    const { model } = setup()
+    expect(model.hasMorePages).toBe(true)
+    model.setPageSize('all')
+    expect(model.pageSize).toBe('all')
+    expect(model.pagination?.pageSize).toBe('all')
+    expect(model.totalPages).toBe(1)
+    expect(model.pageRows).toHaveLength(5)
+    // All still shows the footer while rows exist so a numeric size can return.
+    expect(model.hasMorePages).toBe(true)
+    model.setPageSize(2)
+    expect(model.pageSize).toBe(2)
+    expect(model.hasMorePages).toBe(true)
+
+    const empty = createTableModel<Row>({
+      rows: () => [],
+      rowId: row => String(row.id),
+      columns: () => COLUMNS,
+      pageSize: 'all',
+    })
+    expect(empty.hasMorePages).toBe(false)
+  })
+
+  it('normalizes the initial page size through resolvePageSize and preserves all', () => {
+    const cases: Array<[number | 'all', number | 'all']> = [
+      [2.9, 2],
+      [Number.NaN, 1],
+      [Number.POSITIVE_INFINITY, 1],
+      [Number.NEGATIVE_INFINITY, 1],
+      [0, 1],
+      [-4, 1],
+      ['all', 'all'],
+    ]
+    for (const [initial, expected] of cases) {
+      const rows = makeRows()
+      const model = createTableModel<Row>({
+        rows: () => rows,
+        rowId: row => String(row.id),
+        columns: () => COLUMNS,
+        pageSize: initial,
+      })
+      expect(model.pageSize).toBe(expected)
+      expect(model.pagination?.pageSize).toBe(expected)
+    }
+  })
+
+  it('normalizes setPageSize values and preserves all', () => {
+    const { model } = setup(2)
+    const cases: Array<[number | 'all', number | 'all']> = [
+      [3.8, 3],
+      [Number.NaN, 1],
+      [Number.POSITIVE_INFINITY, 1],
+      [0, 1],
+      ['all', 'all'],
+    ]
+    for (const [input, expected] of cases) {
+      model.setPage(2)
+      model.setPageSize(input)
+      expect(model.pageSize).toBe(expected)
+      expect(model.pagination?.pageSize).toBe(expected)
+      expect(model.currentPage).toBe(1)
+    }
   })
 
   it('filters on the searchable columns only and narrows before paging', () => {
@@ -192,7 +257,7 @@ describe('createTableModel column filters', () => {
     { key: 'status', header: 'Status', filterable: true },
   ]
 
-  function filtered(pageSize = 2, initialFilters?: Record<string, string>) {
+  function filtered(pageSize = 2, initialFilters?: ColumnFilters) {
     const rows = makeRows()
     const model = createTableModel<Row>({
       rows: () => rows,
@@ -254,5 +319,48 @@ describe('createTableModel column filters', () => {
     // Clearing the filter restores the raw selection, like the search does.
     model.clearFilters()
     expect([...model.selectedIds].sort()).toEqual(['1', '2'])
+  })
+
+  it('ORs multi-value column filters and counts them when non-empty', () => {
+    const { model } = filtered(10, { status: ['OPEN', 'CLOSED'] })
+    expect(model.activeFilterCount).toBe(1)
+    expect(model.filteredRows.map(row => row.id)).toEqual([1, 2, 3, 4, 5])
+    model.setFilter('status', ['CLOSED'])
+    expect(model.filteredRows.map(row => row.id)).toEqual([2])
+    model.setFilter('status', [])
+    expect(model.activeFilterCount).toBe(0)
+    expect(model.filteredRows.map(row => row.id)).toEqual([1, 2, 3, 4, 5])
+  })
+
+  it('narrows by a numeric range filter and clones its object', () => {
+    const rangeColumns: DataTableColumn<Row>[] = [
+      {
+        key: 'amount',
+        header: 'Amount',
+        filterable: true,
+        filterRange: true,
+        filterNumber: row => row.amount,
+      },
+    ]
+    const rows = makeRows()
+    const initial = { min: 100, max: 300 }
+    const model = createTableModel<Row>({
+      rows: () => rows,
+      rowId: row => String(row.id),
+      columns: () => rangeColumns,
+      pageSize: 10,
+      initialFilters: { amount: initial },
+    })
+    initial.min = 0
+    expect(model.filters.amount).toEqual({ min: 100, max: 300 })
+    expect(model.activeFilterCount).toBe(1)
+    expect(model.filteredRows.map(row => row.id)).toEqual([1, 2])
+    expect(model.pagination?.total).toBe(2)
+
+    model.setFilter('amount', { max: 40 })
+    expect(model.filteredRows.map(row => row.id)).toEqual([4, 5])
+    model.setFilter('amount', {})
+    expect(model.activeFilterCount).toBe(0)
+    expect(model.filteredRows.map(row => row.id)).toEqual([1, 2, 3, 4, 5])
   })
 })

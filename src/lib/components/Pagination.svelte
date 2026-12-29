@@ -1,3 +1,22 @@
+<script module lang="ts">
+  import { SELECT_RATIOS } from './select-dropdown-styles'
+
+  // Continuous chrome: every metric is a fixed ratio of the size dimension
+  // (calibrated at the md default), so numeric sizes scale smoothly instead
+  // of snapping to tiers.
+  export const PAGINATION_RATIOS = {
+    padY: SELECT_RATIOS.padY,
+    padX: 0.7,
+    font: SELECT_RATIOS.font,
+    icon: 0.75,
+    gap: 0.375,
+    pageSizeGap: 0.4,
+    radius: SELECT_RATIOS.radius,
+  }
+  export type PaginationRatios = typeof PAGINATION_RATIOS
+  export type PaginationRatioOverrides = Partial<PaginationRatios>
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import NumberInput from './NumberInput.svelte'
@@ -7,21 +26,31 @@
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import type { SizeInput } from '#lib/size-scale.js'
   import type { PaginationLabels } from './pagination-labels'
-  import { SELECT_RATIOS } from './select-dropdown-styles'
+  import {
+    ALL_PAGE_SIZE_OPTION,
+    DEFAULT_PAGE_SIZE_OPTIONS,
+    pageSizeOptionKey,
+    resolvePageSize,
+    type PageSizeOption,
+    type PageSizeValue,
+  } from './pagination-options'
   import { withLine } from './text-input-metrics'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
   const i18n = getI18nContext()
 
   interface Props {
     total: number
-    pageSize: number
+    pageSize: PageSizeValue
     currentPage: number
     size?: SizeInput
+    // Partial override of the pagination chrome ratios.
+    ratios?: PaginationRatioOverrides
     className?: string
     onPageChange: (page: number) => void
-    onPageSizeChange?: (size: number) => void
-    // Page-size choices offered by the dropdown; defaults to [10, 20, 50, 100].
-    pageSizeOptions?: number[]
+    onPageSizeChange?: (size: PageSizeValue) => void
+    // Page-size choices offered by the dropdown; defaults to [10, 20, 50, 100, 'all'].
+    // `'all'` adds an "All" choice showing every row on one page.
+    pageSizeOptions?: PageSizeOption[]
     // Per-field label overrides; each unset field falls back to its i18n key.
     labels?: PaginationLabels
     // Presentation. `numbered` (default) is the paged blocks with the
@@ -38,10 +67,11 @@
     pageSize,
     currentPage,
     size = 'md',
+    ratios,
     className = '',
     onPageChange,
     onPageSizeChange,
-    pageSizeOptions = [10, 20, 50, 100],
+    pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
     labels,
     variant = 'numbered',
     trailing,
@@ -53,6 +83,7 @@
   const resolvedPageSizeLabel = $derived(labels?.pageSize ?? i18n.t('pagination.pageSize'))
   const resolvedCurrentPageLabel = $derived(labels?.current ?? i18n.t('pagination.current'))
   const resolvedPaginationLabel = $derived(labels?.nav ?? i18n.t('pagination.label'))
+  const resolvedAllLabel = $derived(labels?.all ?? i18n.t('pagination.all'))
 
   const PAGE_JUMP_DELTA = 2
   // The page-size picker sits at the bottom edge of the page, so its phone sheet
@@ -75,18 +106,8 @@
   // dimension (0.375× holds the 6px md spacing), and the page-size group takes
   // its own section gap (0.4×, a 20% trim) so it clears the direction buttons
   // at every size.
-  const PG_RATIOS = withLine({
-    padY: SELECT_RATIOS.padY,
-    padX: 0.7,
-    font: SELECT_RATIOS.font,
-    icon: 0.75,
-    gap: 0.375,
-    pageSizeGap: 0.4,
-    // The page block's own corner, the same 6px step as a text field at `md`.
-    radius: SELECT_RATIOS.radius,
-  })
-
-  const pgMetrics = $derived(dimensionMetrics(size, PG_RATIOS))
+  const resolvedRatios = $derived(withLine({ ...PAGINATION_RATIOS, ...ratios }))
+  const pgMetrics = $derived(dimensionMetrics(size, resolvedRatios))
   // A page block shares the page-size dropdown trigger's box — the select line
   // plus its vertical padding, plus the 1px border top and bottom — so the page
   // buttons, the jump input, and the dropdown all sit at one height. Deriving
@@ -95,8 +116,26 @@
     `${sizeVarStyle('pg', pgMetrics)};--pg-btn:calc(var(--pg-line) + 2 * var(--pg-pad-y) + 2px)`,
   )
   const pgIconPx = $derived(pgMetrics.icon)
+  // The page-size trigger shares the page blocks' font, vertical padding, and
+  // radius, so an override on the pagination keeps both boxes at one height.
+  const selectRatios = $derived({
+    font: resolvedRatios.font,
+    padY: resolvedRatios.padY,
+    radius: resolvedRatios.radius,
+  })
 
-  const totalPages = $derived(Math.max(1, Math.ceil(total / pageSize)))
+  const effectivePageSize = $derived(resolvePageSize(pageSize, total))
+  const totalPages = $derived(Math.max(1, Math.ceil(total / effectivePageSize)))
+  const pageSizeLabel = $derived(
+    pageSize === ALL_PAGE_SIZE_OPTION ? resolvedAllLabel : String(pageSize),
+  )
+  const activePageSizeValue = $derived(pageSizeOptionKey(pageSize))
+  const pageSizeChoices = $derived(
+    pageSizeOptions.map(option => ({
+      value: pageSizeOptionKey(option),
+      label: option === ALL_PAGE_SIZE_OPTION ? resolvedAllLabel : String(option),
+    })),
+  )
   const canGoPrev = $derived(currentPage > 1)
   const canGoNext = $derived(currentPage < totalPages)
   // The compact summary substitutes the caller's placeholders, or resolves the
@@ -108,14 +147,14 @@
   )
 
   const iconButtonClass =
-    'relative inline-flex h-[var(--pg-btn)] w-[var(--pg-btn)] items-center justify-center rounded-[var(--pg-radius)] border border-slate-700 bg-slate-950 font-semibold text-slate-100 outline-none transition hover:border-cyan-500 hover:text-cyan-300 focus-visible:border-cyan-500 focus-visible:text-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:cursor-not-allowed disabled:opacity-40'
+    'relative inline-flex h-[var(--pg-btn)] w-[var(--pg-btn)] items-center justify-center rounded-[var(--pg-radius)] border border-slate-700 bg-slate-950 font-semibold text-slate-100 outline-none transition hover:border-slate-600 hover:bg-slate-900 hover:text-slate-100 focus-visible:border-cyan-500 focus-visible:text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none'
 
   // Sizing-only fragment shared by the page buttons and the ellipsis
   // placeholders (which carry no border, surface, or hover chrome).
   const pageButtonBox = 'h-[var(--pg-btn)] min-w-[var(--pg-btn)] px-[var(--pg-pad-x)]'
 
   const pageButtonClass =
-    `relative inline-flex ${pageButtonBox} items-center justify-center rounded-[var(--pg-radius)] border border-slate-700 bg-slate-950 font-semibold text-slate-100 outline-none transition hover:border-cyan-500 hover:text-cyan-300 focus-visible:border-cyan-500 focus-visible:text-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:cursor-not-allowed disabled:opacity-40`
+    `relative inline-flex ${pageButtonBox} items-center justify-center rounded-[var(--pg-radius)] border border-slate-700 bg-slate-950 font-semibold text-slate-100 outline-none transition hover:border-slate-600 hover:bg-slate-900 hover:text-slate-100 focus-visible:border-cyan-500 focus-visible:text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none`
 
   const pageNumbers = $derived.by(() => {
     if (totalPages <= 7) {
@@ -166,11 +205,13 @@
   // inactive cell holding the same text render the same width.
   //
   // The active page is the editable jump field. It shares the page buttons'
-  // box and chrome; the accent border/text marks it as the current page. The
-  // fixed width is the fallback for a browser without `field-sizing`: it keeps
-  // the square and lets an over-long entry scroll inside it.
+  // box and chrome; the accent text marks it as the current page, and its
+  // neutral resting border switches to cyan on focus-visible like the other
+  // page blocks so keyboard focus has a contrasting indicator. The fixed width
+  // is the fallback for a browser without `field-sizing`: it keeps the square
+  // and lets an over-long entry scroll inside it.
   const jumpInputClass =
-    'w-[var(--pg-btn)] min-w-[var(--pg-btn)] [@supports(field-sizing:content)]:w-auto [@supports(field-sizing:content)]:field-sizing-content h-[var(--pg-btn)] rounded-[var(--pg-radius)] border border-cyan-500 bg-slate-950 px-[var(--pg-pad-x)] text-center text-[length:var(--pg-font)] font-semibold text-cyan-300 outline-none focus-visible:border-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-500'
+    'w-[var(--pg-btn)] min-w-[var(--pg-btn)] [@supports(field-sizing:content)]:w-auto [@supports(field-sizing:content)]:field-sizing-content h-[var(--pg-btn)] rounded-[var(--pg-radius)] border border-slate-700 bg-slate-950 px-[var(--pg-pad-x)] text-center text-[length:var(--pg-font)] font-semibold text-cyan-300 outline-none transition hover:border-slate-600 hover:bg-slate-900 focus-visible:border-cyan-500 motion-reduce:transition-none'
 
   function goToPage(page: number) {
     if (page < 1 || page > totalPages || page === currentPage) {
@@ -214,6 +255,12 @@
   }
 
   function handlePageSizeChange(value: string) {
+    if (value === ALL_PAGE_SIZE_OPTION) {
+      if (pageSize !== ALL_PAGE_SIZE_OPTION) {
+        onPageSizeChange?.(ALL_PAGE_SIZE_OPTION)
+      }
+      return
+    }
     const parsed = Number.parseInt(value, 10)
     if (Number.isInteger(parsed) && parsed > 0 && parsed !== pageSize) {
       onPageSizeChange?.(parsed)
@@ -263,7 +310,7 @@
           showControls={false}
           variant="embedded"
           caretAtEnd
-          className={jumpInputClass} />
+          inputClass={jumpInputClass} />
       {:else}
         <button type="button" onclick={() => goToPage(pageNum)} class={pageButtonClass}>{pageNum}</button>
       {/if}
@@ -290,13 +337,14 @@
       <span>{resolvedPageSizeLabel}</span>
       <div class="relative">
         <SelectDropdown
-          buttonLabel={String(pageSize)}
-          activeValue={String(pageSize)}
+          buttonLabel={pageSizeLabel}
+          activeValue={activePageSizeValue}
           ariaLabel={resolvedPageSizeLabel}
           phoneSheetTitle={resolvedPageSizeLabel}
           phoneSheetMax={PAGE_SIZE_SHEET_MAX}
           {size}
-          options={pageSizeOptions.map(option => ({ value: String(option), label: String(option) }))}
+          ratios={selectRatios}
+          options={pageSizeChoices}
           onSelect={handlePageSizeChange}
           emptyLabel={i18n.t('dropdown.noOptions')} />
       </div>

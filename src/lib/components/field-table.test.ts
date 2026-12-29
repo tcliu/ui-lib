@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushSync, mount, unmount } from 'svelte'
-import { type FieldConfig } from './FieldTable.svelte'
+import FieldTable, { type FieldConfig, type FieldHistoryControls } from './FieldTable.svelte'
 import { iconOnlyBoxPx } from './Button.svelte'
 import { INPUT_RATIOS } from './input-chrome'
+import { SELECT_RATIOS } from './select-dropdown-styles'
 import Harness from './field-table.harness.svelte'
 
 let target: HTMLDivElement
@@ -23,9 +24,24 @@ afterEach(async () => {
 
 function fields(overrides: Partial<Record<string, Partial<FieldConfig>>> = {}): FieldConfig[] {
   const base: FieldConfig[] = [
-    { name: 'variant', type: "'primary' | 'secondary'", defaultValue: "'secondary'", note: 'Look.', editor: 'enum', options: [{ value: 'primary', label: 'primary' }] },
+    {
+      name: 'variant',
+      type: "'primary' | 'secondary'",
+      defaultValue: "'secondary'",
+      note: 'Look.',
+      editor: 'enum',
+      options: [{ value: 'primary', label: 'primary' }],
+    },
     { name: 'badge', type: 'string', defaultValue: "''", note: 'Pill.', editor: 'text' },
-    { name: 'notes', type: 'string', defaultValue: "''", note: 'Long text.', editor: 'textarea', value: '', onChange: () => {} },
+    {
+      name: 'notes',
+      type: 'string',
+      defaultValue: "''",
+      note: 'Long text.',
+      editor: 'textarea',
+      value: '',
+      onChange: () => {},
+    },
     { name: 'disabled', type: 'boolean', defaultValue: 'false', note: 'Off.', editor: 'boolean' },
     {
       name: 'options',
@@ -39,8 +55,15 @@ function fields(overrides: Partial<Record<string, Partial<FieldConfig>>> = {}): 
   return base.map(field => ({ ...field, ...overrides[field.name] }))
 }
 
-function render(list: FieldConfig[], override = false): HTMLElement {
-  instance = mount(Harness, { target, props: { fields: list, override } })
+function render(
+  list: FieldConfig[],
+  override = false,
+  rowHistory?: (field: FieldConfig) => FieldHistoryControls | undefined,
+): HTMLElement {
+  instance = mount(Harness, {
+    target,
+    props: { fields: list, override, ...(rowHistory ? { rowHistory } : {}) },
+  })
   flushSync()
   return target.firstElementChild as HTMLElement
 }
@@ -56,6 +79,210 @@ describe('FieldTable', () => {
   it('renders no pagination footer without pagination props', () => {
     const table = render(fields())
     expect(table.querySelector('nav')).toBeNull()
+  })
+
+  it('filters rows by the Prop, Type, and Default columns', () => {
+    const table = render(fields())
+    const triggers = [...table.querySelectorAll('th button[aria-label^="Filter "]')]
+    expect(triggers.map(button => button.getAttribute('aria-label'))).toEqual([
+      'Filter Prop',
+      'Filter Type',
+      'Filter Default',
+    ])
+    // The props table hides its search box, so no empty clear-filters row.
+    expect(table.querySelector('button[aria-label="Clear filters"]')).toBeNull()
+
+    function openFilter(column: string): HTMLInputElement {
+      const trigger = table.querySelector(`th button[aria-label="Filter ${column}"]`) as HTMLButtonElement
+      trigger.click()
+      flushSync()
+      const panel = document.body.querySelector(`[role=group][aria-label="Filter ${column}"]`) as HTMLElement
+      return panel.querySelector('input[role=combobox]') as HTMLInputElement
+    }
+
+    function typeInto(input: HTMLInputElement, value: string): void {
+      input.value = value
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      flushSync()
+    }
+
+    function closeFilter(column: string): void {
+      const trigger = table.querySelector(`th button[aria-label="Filter ${column}"]`) as HTMLButtonElement
+      if (trigger.getAttribute('aria-expanded') === 'true') {
+        trigger.click()
+        flushSync()
+      }
+    }
+
+    const rowNames = () =>
+      [...table.querySelectorAll('tbody tr')].map(row => row.querySelector('td')?.textContent?.trim())
+
+    function clearFilter(column: string): void {
+      const panel = document.body.querySelector(`[role=group][aria-label="Filter ${column}"]`) as HTMLElement
+      ;(panel.querySelector(`button[aria-label="Clear ${column}"]`) as HTMLButtonElement).click()
+      flushSync()
+      expect(table.querySelectorAll('tbody tr')).toHaveLength(6)
+      closeFilter(column)
+    }
+
+    typeInto(openFilter('Prop'), 'badge')
+    expect(rowNames()).toEqual(['badge'])
+    clearFilter('Prop')
+
+    typeInto(openFilter('Type'), 'boolean')
+    expect(rowNames()).toEqual(['disabled'])
+    clearFilter('Type')
+
+    // Default compares against the row's `defaultValue`, not the column key.
+    typeInto(openFilter('Default'), "'secondary'")
+    expect(rowNames()).toEqual(['variant'])
+  })
+
+  it('combines the Prop, Type, and Default column filters', () => {
+    const table = render(fields())
+    const rowNames = () =>
+      [...table.querySelectorAll('tbody tr')].map(row => row.querySelector('td')?.textContent?.trim())
+    const trigger = (column: string) =>
+      table.querySelector(`th button[aria-label="Filter ${column}"]`) as HTMLButtonElement
+
+    function setFilter(column: string, text: string): void {
+      trigger(column).click()
+      flushSync()
+      const panel = document.body.querySelector(`[role=group][aria-label="Filter ${column}"]`) as HTMLElement
+      const input = panel.querySelector('input[role=combobox]') as HTMLInputElement
+      input.value = text
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      flushSync()
+      trigger(column).click()
+      flushSync()
+    }
+
+    function clearFilter(column: string): void {
+      trigger(column).click()
+      flushSync()
+      const panel = document.body.querySelector(`[role=group][aria-label="Filter ${column}"]`) as HTMLElement
+      ;(panel.querySelector(`button[aria-label="Clear ${column}"]`) as HTMLButtonElement).click()
+      flushSync()
+      if (trigger(column).getAttribute('aria-expanded') === 'true') {
+        trigger(column).click()
+        flushSync()
+      }
+    }
+
+    setFilter('Prop', 's')
+    expect(rowNames()).toEqual(['notes', 'disabled', 'options'])
+    setFilter('Default', "''")
+    expect(rowNames()).toEqual(['notes'])
+    clearFilter('Default')
+    expect(rowNames()).toEqual(['notes', 'disabled', 'options'])
+    setFilter('Type', 'string')
+    expect(rowNames()).toEqual(['notes'])
+    clearFilter('Prop')
+    expect(rowNames()).toEqual(['badge', 'notes'])
+    clearFilter('Type')
+    expect(rowNames()).toHaveLength(6)
+  })
+
+  it('wraps the Value cell history and toggle controls when a narrow cell cannot fit them', () => {
+    const controls: FieldHistoryControls = {
+      canUndo: true,
+      canRedo: false,
+      canReset: true,
+      undo: vi.fn(),
+      redo: vi.fn(),
+      reset: vi.fn(),
+    }
+    const table = render(
+      fields({
+        variant: {
+          value: 'primary',
+          onChange: () => {},
+          toggle: { enabled: true, onToggle: () => {} },
+        },
+      }),
+      false,
+      field => (field.name === 'variant' ? controls : undefined),
+    )
+    const undo = table.querySelector('button[aria-label="Undo variant"]') as HTMLButtonElement
+    const outer = undo.closest('div.flex.min-w-0') as HTMLElement
+    expect(outer.className).toContain('flex-wrap')
+    expect(outer.className).toContain('items-center')
+    expect(outer.style.getPropertyValue('--ftb-editor-min')).toBe(`${16 * SELECT_RATIOS.minW}px`)
+    const editor = outer.firstElementChild as HTMLElement
+    expect(editor.className).toContain('flex-1')
+    expect(editor.className).toContain('min-w-[var(--ftb-editor-min)]')
+    const history = undo.closest('div.shrink-0') as HTMLElement
+    expect(history).not.toBeNull()
+    expect(history.parentElement).toBe(outer)
+    // The enum row wraps its eye beneath the trigger instead of painting it
+    // over the history group or the Note column.
+    const trigger = table.querySelector('[aria-label="variant value"]') as HTMLElement
+    const toggleRow = trigger.closest('.flex-wrap') as HTMLElement
+    expect(toggleRow.className).toContain('items-center')
+    expect(toggleRow).not.toBe(outer)
+  })
+
+  it('appends per-prop Undo, Redo, and Reset controls inside the Value cell only for editable rows', () => {
+    const controls = new Map<string, FieldHistoryControls>()
+    for (const name of ['variant', 'badge', 'notes', 'disabled', 'options']) {
+      controls.set(name, {
+        canUndo: name === 'badge',
+        canRedo: name === 'variant',
+        canReset: name === 'badge',
+        undo: vi.fn(),
+        redo: vi.fn(),
+        reset: vi.fn(),
+      })
+    }
+    const table = render(fields(), false, field => controls.get(field.name))
+    const headers = [...table.querySelectorAll('thead th')].map(th => th.textContent?.trim())
+    expect(headers).toEqual(['Prop', 'Type', 'Default', 'Value', 'Notes'])
+    expect(table.querySelector('button[aria-label="Undo variant"]')).toHaveProperty('disabled', true)
+    expect(table.querySelector('button[aria-label="Redo variant"]')).toHaveProperty('disabled', false)
+    expect(table.querySelector('button[aria-label="Reset variant"]')).toHaveProperty('disabled', true)
+    expect(table.querySelector('button[aria-label="Undo badge"]')).toHaveProperty('disabled', false)
+    expect(table.querySelector('button[aria-label="Reset badge"]')).toHaveProperty('disabled', false)
+    expect(table.querySelector('button[aria-label="Undo onClick"]')).toBeNull()
+    const valueHeaders = [...table.querySelectorAll('thead th')].map(th => th.textContent?.trim())
+    expect(valueHeaders.indexOf('Value')).toBe(3)
+    const badgeRow = [...table.querySelectorAll('tbody tr')].find(tr => tr.textContent?.includes('badge'))
+    expect(badgeRow?.querySelectorAll('td')).toHaveLength(5)
+    const badgeValueCell = badgeRow?.querySelectorAll('td')[3]
+    expect(badgeValueCell?.querySelector('button[aria-label="Undo badge"]')).not.toBeNull()
+    ;(table.querySelector('button[aria-label="Undo badge"]') as HTMLButtonElement).click()
+    ;(table.querySelector('button[aria-label="Redo variant"]') as HTMLButtonElement).click()
+    ;(table.querySelector('button[aria-label="Reset badge"]') as HTMLButtonElement).click()
+    flushSync()
+    expect(controls.get('badge')!.undo).toHaveBeenCalledTimes(1)
+    expect(controls.get('variant')!.redo).toHaveBeenCalledTimes(1)
+    expect(controls.get('badge')!.reset).toHaveBeenCalledTimes(1)
+  })
+
+  it('top-aligns per-prop history buttons with a tall area editor eye', () => {
+    const controls: FieldHistoryControls = {
+      canUndo: true,
+      canRedo: false,
+      canReset: true,
+      undo: vi.fn(),
+      redo: vi.fn(),
+      reset: vi.fn(),
+    }
+    const table = render(
+      fields({
+        badge: {
+          value: 'a'.repeat(35),
+          onChange: () => {},
+          toggle: { enabled: true, onToggle: () => {} },
+        },
+      }),
+      false,
+      field => (field.name === 'badge' ? controls : undefined),
+    )
+    const undo = table.querySelector('button[aria-label="Undo badge"]') as HTMLButtonElement
+    const outer = undo.closest('div.flex.min-w-0') as HTMLElement
+    expect(outer.className).toContain('items-start')
+    const eye = table.querySelector('button[aria-label="Unapply badge"]') as HTMLButtonElement
+    expect(eye.closest('.flex.items-start')).not.toBeNull()
   })
 
   it('renders a dash for read-only rows', () => {
@@ -99,6 +326,33 @@ describe('FieldTable', () => {
     const expectedHeight = 16 * (INPUT_RATIOS.line * 2 + INPUT_RATIOS.padY * 2) + 2
     expect(Number.parseFloat(spacer.style.minHeight)).toBeCloseTo(expectedHeight, 3)
     expect(table.querySelector('input[aria-label="badge value"]')).toBeNull()
+  })
+
+  it('forwards a ratios override to the rendered cell padding and area inset', () => {
+    instance = mount(FieldTable, {
+      target,
+      props: {
+        fields: fields({
+          badge: {
+            value: 'a'.repeat(35),
+            onChange: () => {},
+            toggle: { enabled: true, onToggle: () => {} },
+          },
+        }),
+        size: 16,
+        ratios: { cellPadX: 1.5, cellPadY: 1 },
+      },
+    })
+    flushSync()
+    const root = target.firstElementChild as HTMLElement
+    const style = root.getAttribute('style') ?? ''
+    expect(style).toContain('--table-pad-x: 24px')
+    expect(style).toContain('--table-pad-y: 16px')
+    const cell = root.querySelector('tbody td') as HTMLElement
+    expect(cell.className).toContain('pr-[var(--table-pad-x)]')
+    expect(cell.className).toContain('py-[var(--table-pad-y)]')
+    const row = root.querySelector('div[style*="--area-right"]') as HTMLElement
+    expect(parseFloat(row.style.getPropertyValue('--area-right'))).toBeCloseTo(24 + 8 + iconOnlyBoxPx(16), 6)
   })
 
   it('keeps the apply eye inside the cell on a long toggle row', () => {
@@ -178,9 +432,41 @@ describe('FieldTable', () => {
   it('hides the clear button while a number value matches its default', () => {
     const table = render([
       ...fields(),
-      { name: 'qty', type: 'number?', defaultValue: '480', editorDefaultValue: '480', note: 'Count.', editor: 'number', value: '480', onChange: () => {}, clearable: true },
+      {
+        name: 'qty',
+        type: 'number?',
+        defaultValue: '480',
+        editorDefaultValue: '480',
+        note: 'Count.',
+        editor: 'number',
+        value: '480',
+        onChange: () => {},
+        clearable: true,
+      },
     ])
     expect(table.querySelector('button[aria-label="Clear qty"]')).toBeNull()
+  })
+
+  it('passes a field step through to its decimal number editor', () => {
+    const table = render([
+      {
+        name: 'scale',
+        type: 'number?',
+        defaultValue: '1',
+        editorDefaultValue: '1',
+        note: 'Scale.',
+        editor: 'number',
+        step: 0.01,
+        value: '1',
+        onChange: () => {},
+      },
+    ])
+    const input = table.querySelector('input[aria-label="scale value"]') as HTMLInputElement
+    expect(input.getAttribute('inputmode')).toBe('decimal')
+    input.focus()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    flushSync()
+    expect(input.value).toBe('1.01')
   })
 
   it('hides the clear button while a multi-word value matches its default', () => {
@@ -270,7 +556,17 @@ describe('FieldTable', () => {
     const onChange = vi.fn()
     const table = render([
       ...fields(),
-      { name: 'qty', type: 'number?', defaultValue: '480', editorDefaultValue: '480', note: 'Count.', editor: 'number', value: '481', onChange, clearable: true },
+      {
+        name: 'qty',
+        type: 'number?',
+        defaultValue: '480',
+        editorDefaultValue: '480',
+        note: 'Count.',
+        editor: 'number',
+        value: '481',
+        onChange,
+        clearable: true,
+      },
     ])
     ;(table.querySelector('button[aria-label="Clear qty"]') as HTMLButtonElement).click()
     flushSync()
@@ -286,7 +582,16 @@ describe('FieldTable', () => {
     const onChange = vi.fn()
     const table = render([
       ...fields(),
-      { name: 'qty', type: 'number', defaultValue: '—', note: 'Count.', editor: 'number', value: '3', onChange, clearable: true },
+      {
+        name: 'qty',
+        type: 'number',
+        defaultValue: '—',
+        note: 'Count.',
+        editor: 'number',
+        value: '3',
+        onChange,
+        clearable: true,
+      },
     ])
     const clear = table.querySelector('button[aria-label="Clear qty"]') as HTMLButtonElement
     expect(clear).not.toBeNull()
@@ -332,7 +637,15 @@ describe('FieldTable', () => {
     try {
       const table = render([
         ...fields(),
-        { name: 'size', type: "'xs' | 'sm' | 'md' | 'lg' | number", defaultValue: "'md'", note: 'Scale.', editor: 'size', value: '', onChange: () => {} },
+        {
+          name: 'size',
+          type: "'xs' | 'sm' | 'md' | 'lg' | number",
+          defaultValue: "'md'",
+          note: 'Scale.',
+          editor: 'size',
+          value: '',
+          onChange: () => {},
+        },
       ])
       const trigger = table.querySelector('[aria-label="size value"]') as HTMLElement
       trigger.click()
@@ -391,7 +704,15 @@ describe('FieldTable', () => {
   it('opens a snippet dialog row through its edit icon', () => {
     const table = render([
       ...fields(),
-      { name: 'leading', type: 'Snippet', defaultValue: '—', note: 'Adornment.', editor: 'snippet', value: '', onChange: () => {} },
+      {
+        name: 'leading',
+        type: 'Snippet',
+        defaultValue: '—',
+        note: 'Adornment.',
+        editor: 'snippet',
+        value: '',
+        onChange: () => {},
+      },
     ])
     const button = table.querySelector('button[aria-label="Edit leading"]') as HTMLButtonElement
     button.click()
@@ -410,7 +731,16 @@ describe('FieldTable', () => {
     const onToggle = vi.fn()
     const table = render([
       ...fields(),
-      { name: 'leading', type: 'Snippet', defaultValue: '—', note: 'Adornment.', editor: 'snippet', value: '', onChange: () => {}, toggle: { enabled: false, onToggle } },
+      {
+        name: 'leading',
+        type: 'Snippet',
+        defaultValue: '—',
+        note: 'Adornment.',
+        editor: 'snippet',
+        value: '',
+        onChange: () => {},
+        toggle: { enabled: false, onToggle },
+      },
     ])
     const apply = table.querySelector('button[aria-label="Apply leading"]') as HTMLButtonElement
     expect(apply).not.toBeNull()
@@ -422,7 +752,16 @@ describe('FieldTable', () => {
   it('shows the unapply action while a snippet is applied', () => {
     const table = render([
       ...fields(),
-      { name: 'leading', type: 'Snippet', defaultValue: '—', note: 'Adornment.', editor: 'snippet', value: '', onChange: () => {}, toggle: { enabled: true, onToggle: () => {} } },
+      {
+        name: 'leading',
+        type: 'Snippet',
+        defaultValue: '—',
+        note: 'Adornment.',
+        editor: 'snippet',
+        value: '',
+        onChange: () => {},
+        toggle: { enabled: true, onToggle: () => {} },
+      },
     ])
     expect(table.querySelector('button[aria-label="Unapply leading"]')).not.toBeNull()
   })
@@ -430,7 +769,15 @@ describe('FieldTable', () => {
   it('renders no apply toggle on a snippet row without toggle config', () => {
     const table = render([
       ...fields(),
-      { name: 'leading', type: 'Snippet', defaultValue: '—', note: 'Adornment.', editor: 'snippet', value: '', onChange: () => {} },
+      {
+        name: 'leading',
+        type: 'Snippet',
+        defaultValue: '—',
+        note: 'Adornment.',
+        editor: 'snippet',
+        value: '',
+        onChange: () => {},
+      },
     ])
     expect(table.querySelector('button[aria-label="Apply leading"]')).toBeNull()
     expect(table.querySelector('button[aria-label="Unapply leading"]')).toBeNull()
@@ -438,9 +785,7 @@ describe('FieldTable', () => {
 
   it('renders an apply toggle on a text row carrying toggle config', () => {
     const onToggle = vi.fn()
-    const table = render(
-      fields({ badge: { value: '', onChange: () => {}, toggle: { enabled: false, onToggle } } }),
-    )
+    const table = render(fields({ badge: { value: '', onChange: () => {}, toggle: { enabled: false, onToggle } } }))
     const apply = table.querySelector('button[aria-label="Apply badge"]') as HTMLButtonElement
     expect(apply).not.toBeNull()
     apply.click()
@@ -458,7 +803,18 @@ describe('FieldTable', () => {
     for (const value of ['0', '5']) {
       const table = render([
         ...fields(),
-        { name: 'qty', type: 'number?', defaultValue: '0', editorDefaultValue: '0', note: 'Count.', editor: 'number', value, onChange: () => {}, clearable: true, toggle: { enabled: false, onToggle: () => {} } },
+        {
+          name: 'qty',
+          type: 'number?',
+          defaultValue: '0',
+          editorDefaultValue: '0',
+          note: 'Count.',
+          editor: 'number',
+          value,
+          onChange: () => {},
+          clearable: true,
+          toggle: { enabled: false, onToggle: () => {} },
+        },
       ])
       const eye = table.querySelector('button[aria-label="Apply qty"]') as HTMLButtonElement
       // The editor keeps its own compact default width in both states, so the
@@ -483,7 +839,18 @@ describe('FieldTable', () => {
   it('leaves a number eye after a visible clear button', () => {
     const table = render([
       ...fields(),
-      { name: 'qty', type: 'number?', defaultValue: '0', editorDefaultValue: '0', note: 'Count.', editor: 'number', value: '5', onChange: () => {}, clearable: true, toggle: { enabled: false, onToggle: () => {} } },
+      {
+        name: 'qty',
+        type: 'number?',
+        defaultValue: '0',
+        editorDefaultValue: '0',
+        note: 'Count.',
+        editor: 'number',
+        value: '5',
+        onChange: () => {},
+        clearable: true,
+        toggle: { enabled: false, onToggle: () => {} },
+      },
     ])
     expect(table.querySelector('button[aria-label="Clear qty"]')).not.toBeNull()
     const eye = table.querySelector('button[aria-label="Apply qty"]') as HTMLButtonElement
@@ -493,7 +860,17 @@ describe('FieldTable', () => {
   it('applies no eye shift on a number row without a clear slot', () => {
     const table = render([
       ...fields(),
-      { name: 'qty', type: 'number?', defaultValue: '0', editorDefaultValue: '0', note: 'Count.', editor: 'number', value: '0', onChange: () => {}, toggle: { enabled: false, onToggle: () => {} } },
+      {
+        name: 'qty',
+        type: 'number?',
+        defaultValue: '0',
+        editorDefaultValue: '0',
+        note: 'Count.',
+        editor: 'number',
+        value: '0',
+        onChange: () => {},
+        toggle: { enabled: false, onToggle: () => {} },
+      },
     ])
     const eye = table.querySelector('button[aria-label="Apply qty"]') as HTMLButtonElement
     const wrap = eye.parentElement?.parentElement as HTMLElement

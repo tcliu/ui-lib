@@ -44,6 +44,7 @@ const CHROME_RATIOS: Record<string, number> = {
   'filter-gap': 0.5,
   'empty-pad-y': 2.5,
   'header-gap': 0.5,
+  'header-control-gap': 0.25,
   'header-pad-x': 0.25,
   'sort-gap': 0.25,
   'sort-radius': 0.25,
@@ -118,5 +119,12 @@ describe('DataTable dense cells', () => {
   it('scales dense text and padding with the size', () => {
     mountTable({ dense: true, size: 'lg' })
     expect(bodyCells()[0]?.getAttribute('style')).toBe('padding: 4.5px 9px; font-size: 13.5px;')
+  })
+
+  it('forwards a ratios override to the cell metrics', () => {
+    mountTable({ dense: true, ratios: { padX: 0.75 } })
+    expect(metric(rootStyle(), 'pad-x')).toBe(12)
+    // Dense normally pads x at 0.5; the override reaches the rendered cell.
+    expect(bodyCells()[0]?.getAttribute('style')).toBe('padding: 4px 12px; font-size: 12px;')
   })
 })

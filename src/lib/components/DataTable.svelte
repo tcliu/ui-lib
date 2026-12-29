@@ -1,9 +1,46 @@
+<script module lang="ts">
+  // Cell and chrome metrics for the regular table, calibrated at `md`: 14px
+  // cells, 12/8px padding, 12px meta text, a 40px selector column, the header
+  // and toolbar gaps, and the 6px resize rail. The cell line box follows the
+  // font at 10/7 leading, so a font override carries the row height instead of
+  // leaving a fixed line behind.
+  export const TABLE_RATIOS = {
+    font: 0.875,
+    padX: 0.75,
+    padY: 0.5,
+    metaFont: 0.75,
+    selectCol: 2.5,
+    minCol: 3.75,
+    shellGap: 0.5,
+    pagerGap: 0.75,
+    toolbarMinH: 2,
+    toolbarGap: 0.375,
+    filterGap: 0.5,
+    emptyPadY: 2.5,
+    headerGap: 0.5,
+    headerControlGap: 0.25,
+    headerPadX: 0.25,
+    sortGap: 0.25,
+    sortRadius: 0.25,
+    resizeW: 0.375,
+  }
+  export type TableRatios = typeof TABLE_RATIOS
+  export type TableRatioOverrides = Partial<TableRatios>
+  export type DataTableLayout = 'flow' | 'sticky' | 'fill'
+  const TABLE_LEADING = 10 / 7
+  export function resolveTableRatios(ratios?: TableRatioOverrides) {
+    const base = { ...TABLE_RATIOS, ...ratios }
+    return { ...base, line: base.font * TABLE_LEADING }
+  }
+</script>
+
 <script lang="ts" generics="T">
   import type { Snippet } from 'svelte'
   import Checkbox from './Checkbox.svelte'
   import ColumnChooser, { type ChooserColumn } from './ColumnChooser.svelte'
   import Pagination from './Pagination.svelte'
   import type { PaginationLabels } from './pagination-labels'
+  import { resolvePageSize, type PageSizeOption, type PageSizeValue } from './pagination-options'
   import SearchInput from './SearchInput.svelte'
   import Spinner from './Spinner.svelte'
   import type { SizeInput } from '#lib/size-scale.js'
@@ -20,7 +57,16 @@
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
   import { createTableScrollSync } from './use-table-scroll-sync.svelte'
   import type { TableModel } from './use-table-model.svelte'
-  import { applyColumnFilters, collectFilterOptions, type ColumnFilters } from './table-column-filters'
+  import {
+    applyColumnFilters,
+    collectFilterOptions,
+    columnFilterHasOptions,
+    columnFilterMode,
+    defaultColumnFilter,
+    isColumnFilterActive,
+    type ColumnFilterValue,
+    type ColumnFilters,
+  } from './table-column-filters'
   import { resolveColumnWidths } from '#lib/components/column-helpers.js'
   import Tooltip from './Tooltip.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
@@ -74,8 +120,46 @@
     // Makes the column's header carry a filter trigger. Its
     // text matches `searchValue` (else `row[key]`), case-insensitively.
     filterable?: boolean
-    // Suggestions offered by the column's filter field. Absent derives them from
-    // the rows the table holds (distinct non-empty values, sorted, capped).
+    // Multi-value filter: the panel lists the column's values as TagInput tags
+    // and matches a row when its cell equals any selected value (OR). The
+    // filter value is then a `string[]` instead of free text.
+    filterMultiple?: boolean
+    // Numeric-range filter: the panel hosts a `NumberRange` (min/max fields and
+    // dual-thumb slider) whose value is a `{ min?, max? }` object matched
+    // inclusively against the column's numeric value. Wins over
+    // `filterMultiple` when both are set.
+    filterRange?: boolean
+    // Numeric value compared by a `filterRange` filter; defaults to parsing the
+    // cell text (`searchValue` when set, else the row property) as a number.
+    filterNumber?: (row: T) => number | null | undefined
+    // Slider domain bounds and step for a `filterRange` panel; omitted bounds
+    // use NumberRange's adaptive open window (step defaults to 1).
+    filterMin?: number
+    filterMax?: number
+    filterStep?: number
+    // Date-range filter: the panel hosts a `DateRange` pair whose value
+    // is a `{ from?, to? }` object of ISO `YYYY-MM-DD` days matched inclusively
+    // against the column's date value. Wins over `filterRange` and
+    // `filterMultiple` when set.
+    filterDateRange?: boolean
+    // ISO `YYYY-MM-DD` day compared by a `filterDateRange` filter; defaults to
+    // the cell text (`searchValue` when set, else the row property).
+    filterDate?: (row: T) => string | null | undefined
+    // Date-time-range filter: the panel hosts a `DateRange` pair with
+    // `time`, whose value is a `{ from?, to? }` object of ISO
+    // `YYYY-MM-DDTHH:mm:ss` instants matched inclusively against the column's
+    // date-time value. Wins over `filterDateRange`, `filterRange`, and
+    // `filterMultiple` when set.
+    filterDateTimeRange?: boolean
+    // Date-time compared by a `filterDateTimeRange` filter; defaults to the
+    // cell text (`searchValue` when set, else the row property), normalized to
+    // ISO `YYYY-MM-DDTHH:mm:ss` (date-only reads as midnight, a space separator
+    // is accepted).
+    filterDateTime?: (row: T) => string | null | undefined
+    // Suggestions offered by the column's filter field (or tag suggestions in
+    // multi-value mode). A `{ value, label }` option displays its label while
+    // matching the row by its canonical value. Absent derives them from the
+    // rows the table holds (distinct non-empty values, sorted, capped).
     filterOptions?: SelectOption[]
   }
 
@@ -93,12 +177,13 @@
   // `trailing` pass straight through to Pagination.
   export interface DataTablePagination {
     total?: number
-    pageSize?: number
+    pageSize?: PageSizeValue
     currentPage?: number
     onPageChange?: (page: number) => void
-    onPageSizeChange?: (size: number) => void
-    // Page-size choices offered by the footer's dropdown; defaults to [10, 20, 50, 100].
-    pageSizeOptions?: number[]
+    onPageSizeChange?: (size: PageSizeValue) => void
+    // Page-size choices offered by the footer's dropdown; defaults to [10, 20, 50, 100, 'all'].
+    // `'all'` adds an "All" choice showing every row on one page.
+    pageSizeOptions?: PageSizeOption[]
     labels?: PaginationLabels
     trailing?: Snippet
   }
@@ -165,15 +250,17 @@
     pagination?: DataTablePagination
     containerClassName?: string
     tableClassName?: string
-    fillHeight?: boolean
-    // Splits the header into a fixed band outside the scrollport (only with
-    // fillHeight): the body wrapper scrolls while the header mirrors its
-    // horizontal scroll, so the vertical scrollbar spans body rows only.
-    bodyScroll?: boolean
+    // Layout mode: `flow` (default) keeps the table at natural height in the
+    // page flow; `sticky` pins the pagination footer to the enclosing
+    // scrollport bottom with 12px band gaps; `fill` fills a bounded flex parent
+    // with a fixed header band, body-only scroll, and the footer after the body
+    // (or at the available bottom when rows overflow).
+    layout?: DataTableLayout
     // Renders the pagination footer. Set false for short summary tables that
     // always fit one page (the dashboard breakdowns). Unset, the footer renders
     // when `pagination` supplies its data and `onPageChange`; in managed mode it
-    // follows the model's "another page exists" rule. Omitting it is the
+    // shows while another page exists, or while `pageSize` is `'all'` with rows
+    // present (so the selector can return to a numeric size). Omitting it is the
     // pagination-free (docs-table) mode. `onPageSizeChange` is optional.
     showPagination?: boolean
     // Compact header/cell padding for summary tables embedded in a panel.
@@ -187,20 +274,24 @@
     // scroll container, sticky header, and row hover. `docs` is the static
     // documentation table: plain overflow wrapper, non-sticky header, no hover.
     variant?: 'data' | 'docs'
-    // Per-column filters: `columnFilters` adds a funnel trigger to every
-    // `filterable` column's header, opening a portalled panel with the same
-    // free-text autocomplete (the column's values as suggestions). `filters` is
-    // the text keyed by column and is bindable, so a caller can pre-seed or
-    // reset it.
+    // Per-column filters: every `filterable` column's header carries a funnel
+    // trigger, opening a portalled panel with one of the four filter surfaces —
+    // free-text AutoComplete (the column's values as suggestions), multi-value
+    // TagInput, numeric NumberRange, or a DateRange pair (with `time` for
+    // date-time bounds). Each surface's own clear resets its column; the
+    // toolbar ClearButton resets every active filter through the same path.
+    // `filters` holds the values keyed by column and is bindable, so a caller
+    // can pre-seed or reset it.
     //
-    // Ownership: a `model` filters its own rows; otherwise `onFilter` makes the
-    // table a presenter that only emits (server-side filtering); otherwise the
-    // table filters the rows it renders itself when it owns the full set (no
-    // `pagination`). With `pagination` and no `onFilter` the trigger is a
-    // presenter too — the caller filters upstream, like the search box.
-    columnFilters?: boolean
+    // Ownership: a `model` owns the filter state and filters its own rows;
+    // otherwise `filters` is the bindable source and `onFilter` emits each
+    // change. With `onFilter` the table is a presenter (server-side filtering);
+    // without it the table filters the rows it renders itself when it owns the
+    // full set (no `pagination`). With `pagination` and no `onFilter` the
+    // trigger is a presenter too — the caller filters upstream, like the search
+    // box.
     filters?: ColumnFilters
-    onFilter?: (key: string, value: string) => void
+    onFilter?: (key: string, value: ColumnFilterValue) => void
     sortKey?: string | null
     sortDirection?: SortDirection
     onSort?: (key: string, direction: SortDirection) => void
@@ -221,6 +312,8 @@
     // back to the percentage layout.
     resetWidthsSignal?: number
     size?: SizeInput
+    // Partial override of the table's size ratios; omitted keys keep defaults.
+    ratios?: TableRatioOverrides
   }
 
   let {
@@ -259,10 +352,8 @@
     pagination,
     containerClassName,
     tableClassName = 'min-w-0',
-    fillHeight = false,
-    bodyScroll = false,
+    layout = 'flow' as DataTableLayout,
     showPagination,
-    columnFilters = false,
     filters = $bindable({}),
     onFilter,
     dense = false,
@@ -278,9 +369,11 @@
     storagePrefix,
     resetWidthsSignal = 0,
     size = 'md',
+    ratios,
   }: Props<T> = $props()
 
   const i18n = getI18nContext()
+  const tableId = $props.id()
 
   const resolvedEmptyMessage = $derived(emptyMessage ?? i18n.t('table.noRows'))
   const resolvedSearchPlaceholder = $derived(searchPlaceholder ?? i18n.t('search.placeholder'))
@@ -296,31 +389,16 @@
   // with 12/8px padding, a 12px selection count, and the 40px selection column
   // plus 60px column floor. `dense` is its own ratio set, not a multiplier of
   // the base: its 8/4px padding was never a uniform share of 12/8px.
-  // The shell and header chrome ride the same axis: the 8px shell gap, the
-  // 32px/6px toolbar box, the 8px filter row, the 40px empty cell, the header's
-  // 8px/4px label row, the 4px sort stack, and the 6px resize rail at `md`.
-  const TABLE_RATIOS = {
-    font: 0.875,
-    line: 1.25,
-    padX: 0.75,
-    padY: 0.5,
-    metaFont: 0.75,
-    selectCol: 2.5,
-    minCol: 3.75,
-    shellGap: 0.5,
-    toolbarMinH: 2,
-    toolbarGap: 0.375,
-    filterGap: 0.5,
-    emptyPadY: 2.5,
-    headerGap: 0.5,
-    headerPadX: 0.25,
-    sortGap: 0.25,
-    sortRadius: 0.25,
-    resizeW: 0.375,
-  }
   const TABLE_DENSE_RATIOS = { font: 0.75, padX: 0.5, padY: 0.25 }
-  const tableMetrics = $derived(dimensionMetrics(size, TABLE_RATIOS))
-  const denseMetrics = $derived(dimensionMetrics(size, TABLE_DENSE_RATIOS))
+  const resolvedRatios = $derived(resolveTableRatios(ratios))
+  const resolvedDenseRatios = $derived({
+    ...TABLE_DENSE_RATIOS,
+    ...(ratios?.font !== undefined ? { font: ratios.font } : {}),
+    ...(ratios?.padX !== undefined ? { padX: ratios.padX } : {}),
+    ...(ratios?.padY !== undefined ? { padY: ratios.padY } : {}),
+  })
+  const tableMetrics = $derived(dimensionMetrics(size, resolvedRatios))
+  const denseMetrics = $derived(dimensionMetrics(size, resolvedDenseRatios))
   const tableStyle = $derived(sizeVarStyle('table', tableMetrics))
   // Dense keeps the base line box (its cell class still inherits the table's
   // line) and overrides only padding and font, exactly like the literals it
@@ -341,12 +419,17 @@
   // remote callback, and no pagination (a page slice cannot produce correct
   // counts). Otherwise the row stays a presenter, like the search box.
   const localFiltering = $derived(!model && !onFilter && pagination == null)
-  const activeRows = $derived(
-    localFiltering ? applyColumnFilters(displayRows, columns, filters) : displayRows,
-  )
-  const activeRowId = $derived(
-    model?.rowId ?? rowId ?? ((row: T) => String(activeRows.indexOf(row))),
-  )
+  const activeRows = $derived(localFiltering ? applyColumnFilters(displayRows, columns, filters) : displayRows)
+  // The positional fallback keys rows by their pre-filter position, so locally
+  // filtering rows never shifts a selected id onto a different visible row.
+  const fallbackRowId = $derived.by(() => {
+    const indices = new Map<T, string>()
+    displayRows.forEach((row, index) => {
+      if (!indices.has(row)) indices.set(row, String(index))
+    })
+    return (row: T) => indices.get(row) ?? String(displayRows.indexOf(row))
+  })
+  const activeRowId = $derived(model?.rowId ?? rowId ?? fallbackRowId)
   const activeSortKey = $derived(model ? model.sortKey : sortKey)
   const activeSortDirection = $derived(model ? model.sortDirection : sortDirection)
   const activeSelectedIds = $derived(model ? model.selectedIds : selectedIds)
@@ -355,16 +438,15 @@
   const activePagination = $derived(model ? model.pagination : pagination)
 
   // Column filters: the model owns them in managed mode; a controlled table
-  // keeps them in the bindable `filters` prop. The row renders only when the
-  // caller opted in and at least one column is filterable.
+  // keeps them in the bindable `filters` prop. Any `filterable` column turns the
+  // header triggers and toolbar clear on.
   const activeFilters = $derived(model ? model.filters : filters)
   const activeFilterCount = $derived(
     model
       ? model.activeFilterCount
-      : columns.filter(column => column.filterable && (filters[column.key] ?? '').trim() !== '')
-          .length,
+      : columns.filter(column => column.filterable && isColumnFilterActive(filters[column.key])).length,
   )
-  const hasColumnFilters = $derived(columnFilters && columns.some(column => column.filterable))
+  const hasColumnFilters = $derived(columns.some(column => column.filterable))
   // Suggestions read the unfiltered rows, so a panel never loses options as the
   // table narrows. A caller's `filterOptions` wins per column.
   const filterOptionSets = $derived.by(() => {
@@ -374,7 +456,9 @@
       if (!column.filterable) {
         continue
       }
-      sets[column.key] = column.filterOptions ?? collectFilterOptions(source, column)
+      sets[column.key] = columnFilterHasOptions(column)
+        ? (column.filterOptions ?? collectFilterOptions(source, column))
+        : []
     }
     return sets
   })
@@ -383,7 +467,8 @@
   // page-change handler, so omitting any of them renders no footer. An explicit
   // `showPagination` still wins, and `onPageSizeChange` stays optional: without
   // it the footer renders but hides the page-size selector. In managed mode the
-  // footer follows the model's "another page exists" rule by default.
+  // footer follows the model's "another page exists, or `'all'` with rows"
+  // rule by default.
   const resolvedPagination = $derived.by(() => {
     if (
       activePagination?.total != null &&
@@ -405,8 +490,7 @@
     return null
   })
   const showFooter = $derived(
-    (showPagination ?? (model ? model.hasMorePages : resolvedPagination != null)) &&
-      resolvedPagination != null,
+    (showPagination ?? (model ? model.hasMorePages : resolvedPagination != null)) && resolvedPagination != null,
   )
 
   // A refetch over already-loaded rows keeps them in the DOM; the overlay tells
@@ -421,7 +505,7 @@
     if (model || !resolvedPagination) {
       return
     }
-    const pageSize = Math.max(1, resolvedPagination.pageSize)
+    const pageSize = resolvePageSize(resolvedPagination.pageSize, resolvedPagination.total)
     const totalPages = Math.max(1, Math.ceil(resolvedPagination.total / pageSize))
     if (resolvedPagination.currentPage <= totalPages) {
       lastClampedPage = null
@@ -443,14 +527,10 @@
     selectionActions === false ? null : (selectionActions ?? (model ? {} : null)),
   )
   const selectedRows = $derived(
-    model
-      ? model.selectedRows
-      : activeRows.filter(row => activeSelectedIds?.has(activeRowId(row))),
+    model ? model.selectedRows : activeRows.filter(row => activeSelectedIds?.has(activeRowId(row))),
   )
   const selectionCount = $derived(activeSelectedIds?.size ?? 0)
-  const showToolbarRow = $derived(
-    Boolean(toolbar || batchActions || toolbarEnd || resolvedSelectionActions),
-  )
+  const showToolbarRow = $derived(Boolean(toolbar || batchActions || toolbarEnd || resolvedSelectionActions))
 
   function clearSelection(): void {
     if (model) {
@@ -480,9 +560,7 @@
     if (selectedRows.length === 0) {
       return
     }
-    const payload = resolvedSelectionActions?.rows
-      ? resolvedSelectionActions.rows(selectedRows)
-      : selectedRows
+    const payload = resolvedSelectionActions?.rows ? resolvedSelectionActions.rows(selectedRows) : selectedRows
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -501,11 +579,16 @@
   // it stays put when position columns widen the table. A container on an
   // ancestor instead would be wider than the scrollport by that chrome and
   // force a permanent few pixels of horizontal overflow.
+  // Sticky layout pins its footer to the enclosing scrollport, so its wrapper
+  // keeps natural height (horizontal overflow may still scroll); only flow caps
+  // the table height with an internal scrollport.
   const resolvedContainerClass = $derived(
     containerClassName ??
       (isDocs
         ? 'overflow-x-auto'
-        : `@container max-h-[min(70vh,44rem)] overflow-auto contain-layout ${bordered ? viewerChromeClass : ''}`),
+        : layout === 'sticky'
+          ? `@container overflow-x-auto contain-layout ${bordered ? viewerChromeClass : ''}`
+          : `@container max-h-[min(70vh,44rem)] overflow-auto contain-layout ${bordered ? viewerChromeClass : ''}`),
   )
   // Docs chrome mirrors the documentation table: collapsed borders, plain
   // non-sticky header, no row hover. The trailing cell pad is dropped on the
@@ -529,34 +612,34 @@
 
   const columnCount = $derived(columns.length + (selectable ? 1 : 0))
 
-  const fillContainerClass = $derived(
-    bordered
-      ? '@container min-h-0 overflow-auto rounded-xl border border-slate-800 bg-slate-950/50 contain-layout'
-      : '@container min-h-0 overflow-auto contain-layout',
-  )
-
+  const isFill = $derived(layout === 'fill')
+  const hasPinnedFooter = $derived(layout !== 'flow')
   // Split header/body mode: the header lives in a fixed band outside the
-  // scrollport and only the body wrapper scrolls (requires fillHeight, which
-  // provides the bounded flex height). Off by default so existing callers
-  // keep the single-table sticky-header rendering.
-  const splitHeader = $derived(bodyScroll && fillHeight)
+  // scrollport and only the body wrapper scrolls while the fill layout supplies
+  // the bounded flex height. Off in flow/sticky so those keep the single-table
+  // sticky-header rendering.
+  const splitHeader = $derived(isFill)
 
+  // The frame sizes to its rows and lets the bounded flex parent shrink it when
+  // rows overflow, so a short table keeps its pagination directly below while a
+  // long one scrolls its body and pins the footer to the available bottom.
   const splitFrameClass = $derived(
     bordered
-      ? 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-950/50 contain-layout'
-      : 'flex min-h-0 flex-1 flex-col overflow-hidden contain-layout',
+      ? 'flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-950/50 contain-layout'
+      : 'flex min-h-0 flex-col overflow-hidden contain-layout',
   )
 
   let headerWrapper = $state<HTMLElement | null>(null)
 
   // Mirror the body wrapper's scroll into the header band, forward header wheel
-  // events, and pad the header by the body's scrollbar width. The getters
-  // return null while the split-header layout is off, so the effects stay inert
-  // until it turns on (and re-run when it changes).
-  createTableScrollSync({
+  // events, and match the header scrollport's width to the body's visible
+  // content width so a vertical scrollbar never shifts right-pinned columns.
+  // The getters return null while the split-header layout is off, so the
+  // effects stay inert until it turns on (and re-run when it changes).
+  const scrollSync = createTableScrollSync({
     getBody: () => (splitHeader ? tableContainer : null),
     getHeader: () => (splitHeader ? headerWrapper : null),
-    padHeaderForScrollbar: true,
+    matchHeaderWidth: true,
   })
 
   const resolvedColumns = $derived.by(() => {
@@ -657,22 +740,27 @@
       ? 'sticky z-[1] bg-slate-950 shadow-[inset_0_-1px_0_var(--color-slate-800)]'
       : 'sticky z-[1] bg-slate-950 group-hover:bg-linear-to-b group-hover:from-slate-900/40 group-hover:to-slate-900/40',
   )
-  const selectionBodyStickyClass = $derived(
-    hasLeftPinned ? `left-0 ${pinnedBodyChrome}` : '',
-  )
+  const selectionBodyStickyClass = $derived(hasLeftPinned ? `left-0 ${pinnedBodyChrome}` : '')
 
   function stickyCellStyle(index: number): string {
     return stickyColumns.cellStyle(index)
   }
+
+  const headerWrapperStyle = $derived(
+    [
+      stickyColumns.scrollPadding,
+      scrollSync.headerWidth != null ? `width: ${scrollSync.headerWidth}px` : '',
+    ]
+      .filter(Boolean)
+      .join('; '),
+  )
 
   // Pinned headers paint above the non-pinned sticky band: every data header
   // is already sticky for the vertical band, so without a higher z-index the
   // later DOM column would slide over a pinned one while scrolling sideways.
   function stickyHeaderCellClass(index: number): string {
     if (!stickySides[index]) return ''
-    return isDocs
-      ? 'sticky z-20 bg-slate-950 shadow-[inset_0_-1px_0_var(--color-slate-700)]'
-      : 'z-20'
+    return isDocs ? 'sticky z-20 bg-slate-950 shadow-[inset_0_-1px_0_var(--color-slate-700)]' : 'z-20'
   }
 
   function stickyBodyCellClass(index: number): string {
@@ -702,10 +790,10 @@
     onSort?.(column.key, direction)
   }
 
-  // One column's filter text. In managed mode the model owns the state and the
+  // One column's filter value. In managed mode the model owns the state and the
   // page reset; otherwise the bindable `filters` prop is the source and the
   // caller hears every change through `onFilter`.
-  function setColumnFilter(key: string, value: string): void {
+  function setColumnFilter(key: string, value: ColumnFilterValue): void {
     if (model) {
       model.setFilter(key, value)
       return
@@ -722,24 +810,32 @@
     const cleared = Object.keys(filters)
     filters = {}
     for (const key of cleared) {
-      onFilter?.(key, '')
+      const column = columns.find(candidate => candidate.key === key)
+      onFilter?.(key, column ? defaultColumnFilter(column) : '')
     }
   }
 </script>
 
-<svelte:window onmouseup={tableColumns.resize.handleResizeMouseUp} onmousemove={tableColumns.resize.handleResizeMouseMove} />
+<svelte:window
+  onmouseup={tableColumns.resize.handleResizeMouseUp}
+  onmousemove={tableColumns.resize.handleResizeMouseMove} />
 
 <div
-  class="flex w-full min-w-0 flex-col gap-[var(--table-shell-gap)] {fillHeight ? 'min-h-0 flex-1' : ''} {showBusyOverlay ? 'relative' : ''}"
+  class="flex w-full min-w-0 flex-col {layout === 'flow'
+    ? 'gap-[var(--table-shell-gap)]'
+    : ''} {isFill ? 'min-h-0 flex-1' : ''} {showBusyOverlay ? 'relative' : ''}"
   style={tableStyle}
   aria-busy={loading || undefined}>
+  <div class="flex min-h-0 min-w-0 flex-col gap-[var(--table-shell-gap)]">
   {#if showToolbarRow}
     <div class="flex min-h-[var(--table-toolbar-min-h)] shrink-0 flex-wrap items-center gap-[var(--table-toolbar-gap)]">
       {#if toolbar}
         {@render toolbar(selectedRows, clearSelection)}
       {/if}
       {#if selectionCountPosition === 'start'}
-        <span class="text-[length:var(--table-meta-font)] text-slate-400">{i18n.t('table.selected', { count: selectionCount })}</span>
+        <span class="text-[length:var(--table-meta-font)] text-slate-400">
+          {i18n.t('table.selected', { count: selectionCount })}
+        </span>
       {/if}
       {#if batchActions}
         {@render batchActions(selectedRows, clearSelection)}
@@ -768,15 +864,15 @@
         {@render toolbarEnd(selectedRows, clearSelection)}
       {/if}
       {#if selectionCountPosition === 'end'}
-        <span class="ml-auto text-[length:var(--table-meta-font)] text-slate-400"
-          >{i18n.t('table.selected', { count: selectionCount })}</span
-        >
+        <span class="ml-auto text-[length:var(--table-meta-font)] text-slate-400">
+          {i18n.t('table.selected', { count: selectionCount })}
+        </span>
       {/if}
     </div>
   {/if}
 
-  {#if showSearch || chooserColumns || hasColumnFilters}
-    <div class="flex flex-wrap items-center gap-[var(--table-filter-gap)] {fillHeight ? 'shrink-0' : ''}">
+  {#if showSearch || chooserColumns}
+    <div class="flex flex-wrap items-center gap-[var(--table-filter-gap)] {isFill ? 'shrink-0' : ''}">
       {#if showSearch}
         {#if model}
           <SearchInput
@@ -800,7 +896,7 @@
             wrapperClass="flex-1" />
         {/if}
       {/if}
-      {#if hasColumnFilters}
+      {#if showSearch && hasColumnFilters}
         <ClearButton
           {size}
           ariaLabel={resolvedClearFiltersLabel}
@@ -852,14 +948,19 @@
       </tr>
     {:else if activeRows.length === 0}
       <tr>
-        <td colspan={columnCount} class="px-[var(--table-pad-x)] py-[var(--table-empty-pad-y)] text-center text-[length:var(--table-font)] text-slate-400">{resolvedEmptyMessage}</td>
+        <td
+          colspan={columnCount}
+          class="px-[var(--table-pad-x)] py-[var(--table-empty-pad-y)] text-center text-[length:var(--table-font)] text-slate-400">
+          {resolvedEmptyMessage}
+        </td>
       </tr>
     {:else}
       {#each activeRows as row (activeRowId(row))}
         <tr class={hasPinned ? `group ${bodyRowClass}` : bodyRowClass}>
           {#if selectable}
             <td
-              class="border-b border-slate-800/50 px-[var(--table-pad-x)] py-[var(--table-pad-y)] {selectionBodyStickyClass}">
+              headers={splitHeader ? `${tableId}-select-col` : undefined}
+              class="{bodyCellBase} {selectionBodyStickyClass}">
               <Checkbox
                 checked={activeSelectedIds?.has(activeRowId(row)) ?? false}
                 {size}
@@ -869,6 +970,7 @@
           {/if}
           {#each resolvedColumns as column, i (column.key)}
             <td
+              headers={splitHeader ? `${tableId}-col-${i}` : undefined}
               class="{bodyCellBase} {stickyBodyCellClass(i)} {tableColumns.managedWidths
                 ? ''
                 : column.minWidthClass} {column.cellClass}"
@@ -892,7 +994,9 @@
       {#if selectable}
         <th
           bind:this={selectHeaderEl}
-          class="sticky top-0 z-10 w-[var(--table-select-col)] border-b border-slate-800 bg-slate-900/95 px-[var(--table-pad-x)] py-[var(--table-pad-y)] backdrop-blur {selectionHeaderStickyClass}">
+          id={splitHeader ? `${tableId}-select-col` : undefined}
+          scope="col"
+          class="{headerCellBase} w-[var(--table-select-col)] {selectionHeaderStickyClass}">
           <Checkbox
             checked={activeAllSelected}
             indeterminate={activeSomeSelected && !activeAllSelected}
@@ -915,12 +1019,12 @@
                 ? 'text-align: left'
                 : ''}
         {@const centerHeader = column.headerAlign === 'center'}
+        {@const filterMode = columnFilterMode(column)}
         <th
           bind:this={headerEls[i]}
+          id={splitHeader ? `${tableId}-col-${i}` : undefined}
           scope="col"
-          class="{headerCellBase} {stickyHeaderCellClass(i)} {column.num
-            ? 'num'
-            : ''} {tableColumns.managedWidths
+          class="{headerCellBase} {stickyHeaderCellClass(i)} {column.num ? 'num' : ''} {tableColumns.managedWidths
             ? ''
             : column.widthClass} {tableColumns.managedWidths ? '' : column.minWidthClass}"
           style={[
@@ -938,21 +1042,26 @@
             <Tooltip {size}>{column.headerTip}</Tooltip>
           {/if}
           {#if column.sortable || column.filterable}
-            <span class="flex w-full items-center gap-[var(--table-header-gap)] text-left {column.num
-              ? 'justify-end'
-              : ''} {centerHeader ? 'relative justify-center px-[var(--table-header-pad-x)]' : ''}">
-              <span class={centerHeader ? 'min-w-0 overflow-hidden break-words text-ellipsis' : ''}
-                >{column.header}</span>
+            <span
+              class="flex w-full items-center gap-[var(--table-header-gap)] text-left {column.num
+                ? 'justify-end'
+                : ''} {centerHeader ? 'relative justify-center px-[var(--table-header-pad-x)]' : ''}">
+              <span
+                class={centerHeader
+                  ? 'min-w-0 overflow-hidden break-words text-ellipsis'
+                  : 'min-w-0 overflow-hidden text-ellipsis whitespace-nowrap'}>
+                {column.header}
+              </span>
               <!-- Controls sit right beside the label (a numeric header keeps
                    them at its right edge with the label); a centered header
                    pins the cluster to its right edge so the label stays
                    centered. -->
               <span
-                class="flex items-center gap-[var(--table-header-gap)] {centerHeader
+                class="flex shrink-0 items-center gap-[var(--table-header-control-gap)] {centerHeader
                   ? 'absolute top-1/2 right-0 -translate-y-1/2'
                   : ''}">
                 {#if column.sortable}
-                  <span class="flex flex-col gap-[var(--table-sort-gap)] text-slate-400">
+                  <span class="relative z-10 flex flex-col gap-[var(--table-sort-gap)] text-slate-400">
                     <button
                       type="button"
                       class="flex rounded-[var(--table-sort-radius)] leading-none transition-colors outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 {isAsc
@@ -969,20 +1078,32 @@
                       class="flex rounded-[var(--table-sort-radius)] leading-none transition-colors outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 {isDesc
                         ? 'text-cyan-400'
                         : 'hover:text-cyan-300 focus-visible:text-cyan-300'}"
-                      aria-label={sortAriaLabel?.(column, 'desc') ?? i18n.t('table.sortDesc', { column: column.header })}
+                      aria-label={sortAriaLabel?.(column, 'desc') ??
+                        i18n.t('table.sortDesc', { column: column.header })}
                       onclick={() => handleSortClick(column, 'desc')}>
                       <CaretDownIcon size={10} />
                     </button>
                   </span>
                 {/if}
-                {#if column.filterable && columnFilters}
+                {#if column.filterable}
                   <ColumnFilter
                     column={column.header}
-                    value={activeFilters[column.key] ?? ''}
+                    value={activeFilters[column.key] ?? defaultColumnFilter(column)}
                     options={filterOptionSets[column.key] ?? []}
+                    multiple={filterMode === 'multiple'}
+                    range={filterMode === 'number'}
+                    dateRange={filterMode === 'date'}
+                    dateTimeRange={filterMode === 'datetime'}
+                    rangeMin={column.filterMin}
+                    rangeMax={column.filterMax}
+                    rangeStep={column.filterStep}
                     {size}
                     onInput={value => setColumnFilter(column.key, value)}
-                    onClear={() => setColumnFilter(column.key, '')} />
+                    onValuesChange={values => setColumnFilter(column.key, values)}
+                    onRangeChange={value => setColumnFilter(column.key, value)}
+                    onDateRangeChange={value => setColumnFilter(column.key, value)}
+                    onDateTimeRangeChange={value => setColumnFilter(column.key, value)}
+                    onClear={() => setColumnFilter(column.key, defaultColumnFilter(column))} />
                 {/if}
               </span>
             </span>
@@ -1007,15 +1128,21 @@
 
   {#if splitHeader}
     <div class={splitFrameClass}>
-      <div class="flex-none overflow-hidden" bind:this={headerWrapper}>
-        <table
-          class="border-separate border-spacing-0 text-[length:var(--table-font)] leading-[var(--table-line)] [&_tr:last-child_td]:border-b-0 {splitTableClass}"
-          style={splitTableStyle}>
-          {@render tableColgroup()}
-          <thead>
-            {@render headerRow()}
-          </thead>
-        </table>
+      <div class="flex-none overflow-hidden {isDocs ? '' : 'bg-slate-900/95'}">
+        <div
+          data-table-header
+          class="overflow-hidden {isDocs ? '' : 'bg-slate-900/95'}"
+          style={headerWrapperStyle}
+          bind:this={headerWrapper}>
+          <table
+            class="{tableChromeClass} text-[length:var(--table-font)] leading-[var(--table-line)] {splitTableClass}"
+            style={splitTableStyle}>
+            {@render tableColgroup()}
+            <thead>
+              {@render headerRow()}
+            </thead>
+          </table>
+        </div>
       </div>
       <div
         tabindex="-1"
@@ -1024,7 +1151,7 @@
         style={stickyColumns.scrollPadding}
         bind:this={tableContainer}>
         <table
-          class="border-separate border-spacing-0 text-[length:var(--table-font)] leading-[var(--table-line)] [&_tr:last-child_td]:border-b-0 {splitTableClass}"
+          class="{tableChromeClass} text-[length:var(--table-font)] leading-[var(--table-line)] {splitTableClass}"
           style={splitTableStyle}>
           {@render tableColgroup()}
           <tbody>
@@ -1037,11 +1164,13 @@
     <div
       tabindex="-1"
       data-table-scroll
-      class={`${fillHeight ? fillContainerClass : resolvedContainerClass} outline-none`}
+      class={`${resolvedContainerClass} outline-none`}
       style={stickyColumns.scrollPadding}
       bind:this={tableContainer}>
       <table
-        class="{tableChromeClass} text-[length:var(--table-font)] leading-[var(--table-line)] {tableColumns.managedWidths ? 'min-w-full' : `w-full ${tableClassName}`}"
+        class="{tableChromeClass} text-[length:var(--table-font)] leading-[var(--table-line)] {tableColumns.managedWidths
+          ? 'min-w-full'
+          : `w-full ${tableClassName}`}"
         style={tableColumns.managedWidths
           ? `table-layout:fixed;min-width:100%;width:${tableColumns.totalWidth}px;`
           : ''}>
@@ -1055,6 +1184,7 @@
       </table>
     </div>
   {/if}
+  </div>
 
   {#if showBusyOverlay}
     <div class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-950/40">
@@ -1065,7 +1195,11 @@
 
   {#if showFooter && resolvedPagination}
     <!-- `&& resolvedPagination` narrows the derived object for the footer below. -->
-    <div class="shrink-0">
+    <div
+      data-table-pagination={layout}
+      class={hasPinnedFooter
+        ? 'sticky bottom-0 z-10 shrink-0 bg-slate-950 pt-[var(--table-pager-gap)] pb-[var(--table-pager-gap)]'
+        : 'shrink-0'}>
       <Pagination
         total={resolvedPagination.total}
         pageSize={resolvedPagination.pageSize}

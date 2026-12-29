@@ -1,5 +1,17 @@
 import type { DataTableColumn, DataTablePagination, SortDirection } from './DataTable.svelte'
-import { applyColumnFilters, type ColumnFilters } from './table-column-filters'
+import {
+  ALL_PAGE_SIZE_OPTION,
+  resolvePageSize,
+  type PageSizeOption,
+  type PageSizeValue,
+} from './pagination-options'
+import {
+  applyColumnFilters,
+  cloneColumnFilterValue,
+  isColumnFilterActive,
+  type ColumnFilterValue,
+  type ColumnFilters,
+} from './table-column-filters'
 
 // The client-side controller behind `DataTable`'s `model` prop: it owns the
 // search filter, the sort order, the page slice, and the selection set, so the
@@ -22,16 +34,20 @@ export interface TableModelOptions<T> {
   // Columns the filter and the sort accessors read. A getter, because a caller
   // rebuilds localised columns when the locale changes.
   columns: () => DataTableColumn<T>[]
-  // Rows per page; defaults to 20.
-  pageSize?: number
+  // Rows per page; defaults to 20. `'all'` shows every filtered row on one page.
+  pageSize?: PageSizeValue
   // Page-size choices offered by the footer; defaults to the Pagination set.
-  pageSizeOptions?: number[]
+  // `'all'` adds an "All" choice showing every row on one page.
+  pageSizeOptions?: PageSizeOption[]
   // `false` renders every filtered row and no footer.
   paginate?: boolean
   initialSortKey?: string | null
   initialSortDirection?: SortDirection
-  // Per-column filter text to start from, keyed by column key. The model owns
-  // the state afterwards (`filters`, `setFilter`, `clearFilters`).
+  // Per-column filter values to start from, keyed by column key: text for a
+  // single-value column, `string[]` for a `filterMultiple` column, `{ min?, max? }`
+  // for a `filterRange` column, or `{ from?, to? }` for a `filterDateRange` /
+  // `filterDateTimeRange` column. The model owns the state afterwards
+  // (`filters`, `setFilter`, `clearFilters`).
   initialFilters?: ColumnFilters
   // Locale for the string comparator. Omitted falls back to the runtime locale,
   // so a caller that sorts only numeric/identifier columns needs nothing.
@@ -42,7 +58,7 @@ export interface TableModel<T> {
   readonly rowId: (row: T) => string
   // The search term; assigning resets the page to the first one.
   searchValue: string
-  // Per-column filter text keyed by column key (columns marked `filterable`).
+  // Per-column filter values keyed by column key (columns marked `filterable`).
   readonly filters: ColumnFilters
   // How many filterable columns carry a non-blank filter.
   readonly activeFilterCount: number
@@ -55,9 +71,11 @@ export interface TableModel<T> {
   readonly filteredRows: T[]
   readonly sortedRows: T[]
   readonly pageRows: T[]
-  readonly pageSize: number
+  readonly pageSize: PageSizeValue
   readonly currentPage: number
   readonly totalPages: number
+  // Whether the managed footer should render: another page exists, or `'all'`
+  // shows rows and the footer must stay available to return to a numeric size.
   readonly hasMorePages: boolean
   // Footer config for `DataTable`: undefined when the model does not paginate.
   readonly pagination: DataTablePagination | undefined
@@ -67,9 +85,9 @@ export interface TableModel<T> {
   readonly someSelected: boolean
   setSort(key: string, direction: SortDirection): void
   setPage(page: number): void
-  setPageSize(size: number): void
-  // Writes one column's filter text and returns to the first page.
-  setFilter(key: string, text: string): void
+  setPageSize(size: PageSizeValue): void
+  // Writes one column's filter value and returns to the first page.
+  setFilter(key: string, value: ColumnFilterValue): void
   // Drops every column filter and returns to the first page.
   clearFilters(): void
   toggleSelection(id: string, checked: boolean): void
@@ -79,6 +97,10 @@ export interface TableModel<T> {
   clearSelection(): void
 }
 
+function normalizePageSize(value: PageSizeValue): PageSizeValue {
+  return value === ALL_PAGE_SIZE_OPTION ? ALL_PAGE_SIZE_OPTION : resolvePageSize(value, 1)
+}
+
 export function createTableModel<T>(options: TableModelOptions<T>): TableModel<T> {
   const paginate = options.paginate ?? true
 
@@ -86,8 +108,15 @@ export function createTableModel<T>(options: TableModelOptions<T>): TableModel<T
   let sortKey = $state<string | null>(options.initialSortKey ?? null)
   let sortDirection = $state<SortDirection>(options.initialSortDirection ?? 'asc')
   let currentPage = $state(1)
-  let pageSize = $state(options.pageSize ?? 20)
-  let filters = $state<ColumnFilters>({ ...options.initialFilters })
+  let pageSize = $state<PageSizeValue>(normalizePageSize(options.pageSize ?? 20))
+  let filters = $state<ColumnFilters>(
+    Object.fromEntries(
+      Object.entries(options.initialFilters ?? {}).map(([key, value]) => [
+        key,
+        cloneColumnFilterValue(value),
+      ]),
+    ),
+  )
   // Raw selection; reads go through the derived, pruned set below so a filter
   // hides a row without dropping its id from the caller's toggle history.
   let selection = $state<Set<string>>(new Set())
@@ -98,7 +127,7 @@ export function createTableModel<T>(options: TableModelOptions<T>): TableModel<T
   const searchableColumns = $derived(columns.filter(column => column.searchable))
 
   const activeFilterCount = $derived(
-    columns.filter(column => column.filterable && (filters[column.key] ?? '').trim() !== '').length,
+    columns.filter(column => column.filterable && isColumnFilterActive(filters[column.key])).length,
   )
 
   // Column filters run ahead of the search, so the page slice, the footer's
@@ -152,14 +181,25 @@ export function createTableModel<T>(options: TableModelOptions<T>): TableModel<T
     )
   })
 
-  const totalPages = $derived(Math.max(1, Math.ceil(sortedRows.length / Math.max(1, pageSize))))
+  const totalPages = $derived(
+    Math.max(1, Math.ceil(sortedRows.length / resolvePageSize(pageSize, sortedRows.length))),
+  )
   // The rendered page, clamped without writing the state back so a result set
   // that grows again can restore the page the caller had.
   const visiblePage = $derived(Math.min(currentPage, totalPages))
-  const hasMorePages = $derived(paginate && sortedRows.length > pageSize)
+  const effectivePageSize = $derived(resolvePageSize(pageSize, sortedRows.length))
+  // All keeps the footer visible while rows exist so the page-size selector
+  // can return to a numeric size.
+  const hasMorePages = $derived(
+    paginate &&
+      (pageSize === ALL_PAGE_SIZE_OPTION ? sortedRows.length > 0 : sortedRows.length > effectivePageSize),
+  )
   const pageRows = $derived(
     paginate
-      ? sortedRows.slice((visiblePage - 1) * pageSize, visiblePage * pageSize)
+      ? sortedRows.slice(
+          (visiblePage - 1) * effectivePageSize,
+          visiblePage * effectivePageSize,
+        )
       : sortedRows,
   )
 
@@ -193,13 +233,13 @@ export function createTableModel<T>(options: TableModelOptions<T>): TableModel<T
     currentPage = Math.min(Math.max(1, Math.trunc(page)), totalPages)
   }
 
-  function setPageSize(size: number): void {
-    pageSize = Math.max(1, size)
+  function setPageSize(size: PageSizeValue): void {
+    pageSize = normalizePageSize(size)
     currentPage = 1
   }
 
-  function setFilter(key: string, text: string): void {
-    filters = { ...filters, [key]: text }
+  function setFilter(key: string, value: ColumnFilterValue): void {
+    filters = { ...filters, [key]: cloneColumnFilterValue(value) }
     currentPage = 1
   }
 

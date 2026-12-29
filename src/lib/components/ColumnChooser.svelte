@@ -1,10 +1,30 @@
+<script module lang="ts">
+  import { PANEL_GAP_RATIO } from '#lib/dropdown-chrome.js'
+
+  // The chooser's own chrome rides the shared axis with its buttons: the 4px
+  // trigger/reset gap, the 144px panel floor, the panel's 8px radius and 4px
+  // padding, and each row's 4px radius with 6/2px padding at `md`.
+  export const COLCHOOSER_RATIOS = {
+    gap: 0.25,
+    minW: 9,
+    panelRadius: 0.5,
+    panelPad: 0.25,
+    panelGap: PANEL_GAP_RATIO,
+    rowRadius: 0.25,
+    rowPadX: 0.375,
+    rowPadY: 0.125,
+  }
+  export type ColumnChooserRatios = typeof COLCHOOSER_RATIOS
+  export type ColumnChooserRatioOverrides = Partial<ColumnChooserRatios>
+</script>
+
 <script lang="ts">
+  import { tick } from 'svelte'
   import Button from '#lib/components/Button.svelte'
   import Checkbox from '#lib/components/Checkbox.svelte'
   import type { SizeInput } from '#lib/size-scale.js'
   import ColumnsIcon from '#lib/icons/ColumnsIcon.svelte'
   import RefreshIcon from '#lib/icons/RefreshIcon.svelte'
-  import { createFocusoutClose } from '#lib/actions/use-focusout-close.js'
   import { useDropdown } from '#lib/actions/use-dropdown.svelte.js'
   import { positionPanel } from '#lib/position-panel.svelte.js'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
@@ -24,52 +44,54 @@
     onToggle: (key: string, checked: boolean) => void
     onReset: () => void
     size?: SizeInput
+    // Partial override of the chooser's chrome ratios; omitted keys keep defaults.
+    ratios?: ColumnChooserRatioOverrides
   }
 
-  let { triggerLabel, resetAriaLabel, columns, onToggle, onReset, size = 'md' }: Props = $props()
+  let {
+    triggerLabel,
+    resetAriaLabel,
+    columns,
+    onToggle,
+    onReset,
+    size = 'md',
+    ratios,
+  }: Props = $props()
 
-  // The chooser's own chrome rides the shared axis with its buttons: the 4px
-  // trigger/reset gap, the 144px panel floor, the panel's 8px radius and 4px
-  // padding (a `p-1` at `md`), and each row's 4px radius with 6/2px padding at
-  // `md`. The viewport-clamped `max-h` stays a layout guard. The style rides
-  // the wrapper for the trigger/reset gap and the panel too: the panel portals
-  // to `document.body`, so it inherits no variable from the wrapper.
-  const COLCHOOSER_RATIOS = {
-    gap: 0.25,
-    minW: 9,
-    panelRadius: 0.5,
-    panelPad: 0.25,
-    rowRadius: 0.25,
-    rowPadX: 0.375,
-    rowPadY: 0.125,
-  }
-  const chooserMetrics = $derived(dimensionMetrics(size, COLCHOOSER_RATIOS))
+  const resolvedRatios = $derived({ ...COLCHOOSER_RATIOS, ...ratios })
+  const chooserMetrics = $derived(dimensionMetrics(size, resolvedRatios))
   const chooserStyle = $derived(sizeVarStyle('colchooser', chooserMetrics))
 
   let open = $state(false)
   let containerRef = $state<HTMLSpanElement | null>(null)
   let triggerRef = $state<HTMLButtonElement | null>(null)
   let panelRef = $state<HTMLDivElement | null>(null)
+  let firstCheckboxRef = $state<HTMLInputElement | null>(null)
 
   function close(focusTrigger = false) {
     open = false
     if (focusTrigger) triggerRef?.focus()
   }
 
-  function handleKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && open) {
-      // Close before viewer-level Escape handling runs, then keep focus.
-      event.preventDefault()
-      event.stopPropagation()
-      close(true)
-    }
+  function openPanel() {
+    open = true
+    // The panel portals to the end of `document.body`, so leaving focus on the
+    // trigger would let Tab walk the page DOM before reaching the checkboxes.
+    // Move focus into the panel after it mounts, for keyboard and pointer opens
+    // alike; fall back to the panel itself when there are no columns.
+    void tick().then(() => {
+      if (!open) return
+      ;(firstCheckboxRef ?? panelRef)?.focus()
+    })
   }
 
-  const handleFocusOut = createFocusoutClose(
-    () => open,
-    () => ({ container: containerRef, panel: panelRef }),
-    () => close(),
-  )
+  function toggle() {
+    if (open) {
+      close(true)
+    } else {
+      openPanel()
+    }
+  }
 
   useDropdown(() => ({
     isOpen: () => open,
@@ -78,6 +100,9 @@
     // Escape from anywhere (trigger or panel) closes and restores focus so
     // unmounting the panel never drops focus to the body.
     onEscape: () => close(true),
+    // Focus leaving the portalled panel or trigger wrapper dismisses it; a
+    // move into a nested overlay stays open with the overlay stack's ownership.
+    onFocusOut: () => close(),
     panel: () => panelRef,
   }))
 </script>
@@ -85,8 +110,7 @@
 <span
   class="colchooser relative inline-flex gap-[var(--colchooser-gap)]"
   style={chooserStyle}
-  bind:this={containerRef}
-  onfocusout={handleFocusOut}>
+  bind:this={containerRef}>
   {#snippet triggerIcon()}
     <ColumnsIcon />
   {/snippet}
@@ -99,8 +123,7 @@
     ariaLabel={triggerLabel}
     tooltip={triggerLabel}
     ariaExpanded={open}
-    onClick={() => (open = !open)}
-    onKeyDown={handleKeydown}
+    onClick={toggle}
     bind:buttonEl={triggerRef}
     icon={triggerIcon} />
   <Button
@@ -111,24 +134,32 @@
     onClick={() => onReset()}
     icon={resetIcon} />
   {#if open}
-    <!-- Prevent the focus shift on row pointerdown (as the shared Menu options
-         do) so focusout-close cannot win the race with the label click. -->
+    <!-- The shared overlay stack's pointer latch keeps the panel open across a
+         checkbox pointerdown/focus hand-off, so row controls keep normal click-to-focus. -->
     <div
       bind:this={panelRef}
-      use:positionPanel={() => ({ getTrigger: () => triggerRef, getOpen: () => open, align: 'right' })}
+      use:positionPanel={() => ({ getTrigger: () => triggerRef, getOpen: () => open, align: 'right', gap: chooserMetrics.panelGap })}
       style={chooserStyle}
       class="panel fixed top-0 left-0 z-40 max-h-[50dvh] min-w-[var(--colchooser-min-w)] overflow-auto rounded-[var(--colchooser-panel-radius)] border border-slate-700 bg-slate-900/95 p-[var(--colchooser-panel-pad)] shadow-2xl shadow-slate-950/60 backdrop-blur will-change-transform"
       tabindex="-1"
       role="group"
-      aria-label={triggerLabel}
-      onpointerdown={event => event.preventDefault()}>
-      {#each columns as column (column.key)}
+      aria-label={triggerLabel}>
+      {#each columns as column, index (column.key)}
         <div class="chooser-row rounded-[var(--colchooser-row-radius)] px-[var(--colchooser-row-pad-x)] py-[var(--colchooser-row-pad-y)] whitespace-nowrap hover:bg-slate-800">
-          <Checkbox
-            checked={column.checked}
-            label={column.header}
-            size={size}
-            onChange={checked => onToggle(column.key, checked)} />
+          {#if index === 0}
+            <Checkbox
+              checked={column.checked}
+              label={column.header}
+              size={size}
+              bind:inputRef={firstCheckboxRef}
+              onChange={checked => onToggle(column.key, checked)} />
+          {:else}
+            <Checkbox
+              checked={column.checked}
+              label={column.header}
+              size={size}
+              onChange={checked => onToggle(column.key, checked)} />
+          {/if}
         </div>
       {/each}
     </div>

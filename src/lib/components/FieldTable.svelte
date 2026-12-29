@@ -1,3 +1,18 @@
+<script module lang="ts">
+  // The props table's own row geometry. Its editors are the shared field
+  // controls, so their line box, padding, trailer gap, and clear box come from
+  // the field family defaults instead of being duplicated as table knobs; the
+  // cell padding is forwarded to the inner DataTable so the layout and its
+  // overlays stay in step.
+  export const FIELD_TABLE_RATIOS = {
+    cellPadX: 0.75,
+    cellPadY: 0.5,
+    gap: 0.5,
+  }
+  export type FieldTableRatios = typeof FIELD_TABLE_RATIOS
+  export type FieldTableRatioOverrides = Partial<FieldTableRatios>
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import BaseDialog from './BaseDialog.svelte'
@@ -11,12 +26,16 @@
   import TextArea from './TextArea.svelte'
   import TextInput from './TextInput.svelte'
   import { INPUT_CHROME, INPUT_METRIC_CLASS, INPUT_RATIOS } from './input-chrome'
-  import { dimensionMetrics } from './size-metrics'
   import { TEXT_INPUT_RATIOS } from './text-input-metrics'
+  import { SELECT_RATIOS } from './select-dropdown-styles'
+  import { dimensionMetrics } from './size-metrics'
   import type { SizeInput } from '#lib/size-scale.js'
   import EditIcon from '#lib/icons/EditIcon.svelte'
   import EyeIcon from '#lib/icons/EyeIcon.svelte'
   import EyeSlashIcon from '#lib/icons/EyeSlashIcon.svelte'
+  import RedoIcon from '#lib/icons/RedoIcon.svelte'
+  import ResetIcon from '#lib/icons/ResetIcon.svelte'
+  import UndoIcon from '#lib/icons/UndoIcon.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
 
   export type FieldEditor = 'text' | 'textarea' | 'number' | 'enum' | 'size' | 'boolean' | 'options-json' | 'snippet'
@@ -57,6 +76,20 @@
   export interface FieldToggle {
     enabled: boolean
     onToggle: (enabled: boolean) => void
+    // Optional raw flag setter for write-back paths that restore eye state
+    // without the user-facing toggle side effects (e.g. a resetToggle reset).
+    setEnabled?: (enabled: boolean) => void
+  }
+
+  // Per-prop history controls a row can expose: undo and redo walk that prop's
+  // own edits and reset restores its initial value, each as an undoable step.
+  export interface FieldHistoryControls {
+    readonly canUndo: boolean
+    readonly canRedo: boolean
+    readonly canReset: boolean
+    undo(): void
+    redo(): void
+    reset(): void
   }
 
   export interface FieldConfig {
@@ -68,6 +101,8 @@
     options?: FieldOption[]
     placeholder?: string
     allowCustomValue?: boolean
+    // NumberInput step for number editors (defaults to 1 when omitted).
+    step?: number
     clearLabel?: string
     // Shows the Value editor's clear cross (text/number editors only): set it
     // whenever the row has a Value editor — clearing commits the row's literal
@@ -89,6 +124,10 @@
     // The apply/unapply eye toggle: beside the edit icon on dialog-backed
     // rows (snippet or options-json), trailing the input on primitive rows.
     toggle?: FieldToggle
+    // Per-prop history scope id for reset/undo/redo; defaults to `name` when
+    // omitted. Set it when the row's state lives under another key (e.g. a
+    // children row backed by a `label` pair) or the page maps scope paths.
+    historyScope?: string
   }
 
   // Column labels; each key falls back to its English default, so a partial
@@ -105,18 +144,40 @@
     fields: FieldConfig[]
     // Per-row Value cell override. Wins over the built-in editor mapping.
     value?: Snippet<[FieldConfig]>
+    // Per-row history controller resolver; when present each editable row
+    // appends Undo/Redo/Reset controls inside its Value cell.
+    rowHistory?: (field: FieldConfig) => FieldHistoryControls | undefined
     headers?: FieldTableHeaders
     size?: SizeInput
+    // Partial override of the props table's size ratios.
+    ratios?: FieldTableRatioOverrides
   }
 
-  let { fields, value, headers, size = 'md' }: Props = $props()
+  let { fields, value, rowHistory, headers, size = 'md', ratios }: Props = $props()
 
   const i18n = getI18nContext()
 
   // The props table's row geometry follows the DataTable metrics it renders
   // into: the cell's 12/8px padding and the row's 8px gap at `md`. Reading them
   // here keeps the absolute area editor's insets in step with the cells.
-  const fieldMetrics = $derived(dimensionMetrics(size, { cellPadX: 0.75, cellPadY: 0.5, gap: 0.5 }))
+  const resolvedRatios = $derived({ ...FIELD_TABLE_RATIOS, ...ratios })
+  const fieldMetrics = $derived(dimensionMetrics(size, resolvedRatios))
+  // Minimum inline editor width (the select trigger floor): when the Value
+  // cell cannot fit the editor and the history group side by side, the history
+  // group wraps beneath the editor instead of overlapping it or the Note
+  // column.
+  const editorMinWidth = $derived(dimensionMetrics(size, { min: SELECT_RATIOS.minW }).min)
+  // Shared field metrics used by the table's own overlays/spacers: they follow
+  // the actual TextInput/TextArea/NumberInput defaults because the editors are
+  // not forwarded table ratios.
+  const inputMetrics = $derived(
+    dimensionMetrics(size, {
+      line: INPUT_RATIOS.line,
+      padY: INPUT_RATIOS.padY,
+      trailerGap: TEXT_INPUT_RATIOS.trailerGap,
+      clearBox: TEXT_INPUT_RATIOS.clearBox,
+    }),
+  )
 
   // Header labels: each falls back to its English default when unset.
   const labels = $derived({
@@ -128,6 +189,16 @@
   })
 
   const hasValueColumn = $derived(value != null || fields.some(field => field.editor != null))
+
+  function historyControls(field: FieldConfig): FieldHistoryControls | undefined {
+    return field.editor != null ? rowHistory?.(field) : undefined
+  }
+
+  // Width of the appended Undo/Redo/Reset group, so the absolute area editor
+  // and the Value cell's right inset reserve its space.
+  function historyGroupWidth(field: FieldConfig): number {
+    return historyControls(field) ? 3 * iconOnlyBoxPx(size) + 2 * fieldMetrics.gap : 0
+  }
 
   function editorLabel(field: FieldConfig): string {
     const current = field.value ?? ''
@@ -161,21 +232,31 @@
     return (field.value ?? '').length >= 30
   }
 
+  // Area editors stretch to fill the cell before the inline history buttons;
+  // every other editor keeps its natural width so the buttons follow inline
+  // when the cell has room and wrap beneath it when it does not.
+  function usesAreaEditor(field: FieldConfig): boolean {
+    return field.editor === 'textarea' || (field.editor === 'text' && isLongText(field))
+  }
+
   // Natural height of the two-row area editor at the current size. An
   // absolutely-filled area cell keeps an in-flow spacer at this floor, so a
   // row whose area is its tallest content never collapses beneath it.
   function areaFloor(): number {
-    const metrics = dimensionMetrics(size, INPUT_RATIOS)
-    return metrics.line * 2 + metrics.padY * 2 + 2
+    return inputMetrics.line * 2 + inputMetrics.padY * 2 + 2
   }
 
-  // Right inset the absolute area clears in a toggle row: the cell's right
-  // padding (12) plus the row gap (8) plus the rendered box of the ghost
-  // icon-only eye. The box is derived from `Button` (the icon slot floored at
-  // the text row height) rather than assumed to be the slot, so a row-height
-  // retune carries the inset with it instead of leaving the area over the glyph.
-  function areaRightInset(): number {
-    return fieldMetrics.cellPadX + fieldMetrics.gap + iconOnlyBoxPx(size)
+  // Right inset the absolute area clears in a row with a toggle and/or row
+  // history: the cell's right padding (12), the rendered box of the ghost
+  // icon-only eye, and the appended history buttons, each separated by the
+  // row gap. The box is derived from `Button` (the icon slot floored at the
+  // text row height) so a row-height retune carries the inset with it instead
+  // of leaving the area over a glyph.
+  function areaRightInset(field: FieldConfig): number {
+    let inset = fieldMetrics.cellPadX
+    if (field.toggle) inset += fieldMetrics.gap + iconOnlyBoxPx(size)
+    if (historyControls(field)) inset += fieldMetrics.gap + historyGroupWidth(field)
+    return inset
   }
 
   // Shift applied to a number row's eye while its outside clear slot is empty:
@@ -184,11 +265,7 @@
   // always shows its steppers in this table, so `auto` placement renders the
   // clear outside beside them.
   function numberEyePull(): number {
-    const metrics = dimensionMetrics(size, {
-      gap: TEXT_INPUT_RATIOS.trailerGap,
-      box: TEXT_INPUT_RATIOS.clearBox,
-    })
-    return metrics.gap + metrics.box
+    return inputMetrics.trailerGap + inputMetrics.clearBox
   }
 
   // The slot is empty while the row's clear hides: clearable with the value
@@ -210,30 +287,59 @@
 
   // Column shares of the table width. Both split tables (fixed header band
   // and scrolling body) render the same colgroup, so identical shares keep
-  // their columns aligned regardless of content. Shares are rebased to 100
-  // when the Value column is absent. The Value share reserves room for its
-  // widest control — a select trigger (`min-width: 7rem`), its clear cross,
-  // and the apply eye — at the table's 40rem floor; a fixed-layout cell does
-  // not clip, so an under-sized column paints over the Note column.
-  const columnShares: Record<string, string> = {
-    name: '16%',
-    type: '18%',
-    default: '12%',
-    value: '28%',
-    note: '26%',
-  }
+  // their columns aligned regardless of content. Shares sum to 100 in both
+  // forms: with a Value column, the Prop, Type, and Default shares leave room
+  // for their header filter triggers and Value reserves 28% for its widest
+  // inline control; without a Value column the four remaining columns rebalance
+  // to fill the width. The appended Undo/Redo/Reset group wraps beneath the
+  // editor when a narrow fixed-layout cell cannot fit it, so controls never
+  // paint over the Note column and the shares stay balanced at the table's
+  // 40rem floor.
+  const columnShares: Record<string, string> = $derived(
+    hasValueColumn
+      ? { name: '14%', type: '16%', default: '14%', value: '28%', note: '28%' }
+      : { name: '19%', type: '22%', default: '19%', value: '28%', note: '40%' },
+  )
 
   const columns: DataTableColumn<FieldConfig>[] = $derived.by(() => {
     const list: DataTableColumn<FieldConfig>[] = [
-      { key: 'name', header: labels.prop, cell: nameCell, width: columnShares.name },
-      { key: 'type', header: labels.type, cell: typeCell, width: columnShares.type },
-      { key: 'default', header: labels.default, cell: defaultCell, width: columnShares.default },
+      {
+        key: 'name',
+        header: labels.prop,
+        cell: nameCell,
+        width: columnShares.name,
+        filterable: true,
+        searchValue: field => field.name,
+      },
+      {
+        key: 'type',
+        header: labels.type,
+        cell: typeCell,
+        width: columnShares.type,
+        filterable: true,
+        searchValue: field => field.type,
+      },
+      {
+        key: 'default',
+        header: labels.default,
+        cell: defaultCell,
+        width: columnShares.default,
+        filterable: true,
+        // The row carries the default under `defaultValue`, not the column key.
+        searchValue: field => field.defaultValue,
+      },
     ]
     if (hasValueColumn) {
       // `relative` anchors the absolute area editors, so they stretch with
       // tall rows. Dropdown panels and tooltips portal to `document.body`,
       // so the positioning context never retargets them.
-      list.push({ key: 'value', header: labels.value, cell: valueCell, width: columnShares.value, cellClass: 'relative' })
+      list.push({
+        key: 'value',
+        header: labels.value,
+        cell: valueCell,
+        width: columnShares.value,
+        cellClass: 'relative',
+      })
     }
     list.push({ key: 'note', header: labels.note, cell: noteCell, width: columnShares.note })
     return list
@@ -309,10 +415,22 @@
   <EyeSlashIcon />
 {/snippet}
 
+{#snippet undoIcon()}
+  <UndoIcon />
+{/snippet}
+
+{#snippet redoIcon()}
+  <RedoIcon />
+{/snippet}
+
+{#snippet resetIcon()}
+  <ResetIcon />
+{/snippet}
+
 {#snippet textEditor(field: FieldConfig)}
   <TextInput
     value={field.value ?? ''}
-    size={size}
+    {size}
     ariaLabel={i18n.t('table.columnValue', { name: field.name })}
     placeholder={field.placeholder}
     clearable={field.clearable ?? false}
@@ -329,11 +447,11 @@
     spills into the next column. -->
   <div
     class="flex items-start gap-[var(--ftb-gap)]"
-    style={`--ftb-cell-pad-y:${fieldMetrics.cellPadY}px;--ftb-gap:${fieldMetrics.gap}px;--area-right:${field.toggle ? areaRightInset() : fieldMetrics.cellPadX}px`}>
+    style={`--ftb-cell-pad-y:${fieldMetrics.cellPadY}px;--ftb-gap:${fieldMetrics.gap}px;--area-right:${areaRightInset(field)}px`}>
     <div aria-hidden="true" class="min-w-0 flex-1" style="min-height:{areaFloor()}px"></div>
     <TextArea
       value={field.value ?? ''}
-      size={size}
+      {size}
       ariaLabel={i18n.t('table.columnValue', { name: field.name })}
       placeholder={field.placeholder}
       rows={2}
@@ -346,9 +464,10 @@
 {#snippet numberEditor(field: FieldConfig)}
   <NumberInput
     value={field.value ?? ''}
-    size={size}
+    {size}
     ariaLabel={i18n.t('table.columnValue', { name: field.name })}
     placeholder={field.placeholder}
+    step={field.step}
     clearable={field.clearable ?? false}
     clearLabel={field.clearLabel ?? i18n.t('table.clear', { name: field.name })}
     defaultValue={literalDefault(field)}
@@ -361,7 +480,7 @@
     buttonLabel={editorLabel(field)}
     activeValue={field.value ?? ''}
     defaultValue={literalDefault(field)}
-    size={size}
+    {size}
     ariaLabel={i18n.t('table.columnValue', { name: field.name })}
     options={field.options ?? (field.editor === 'size' ? SIZE_OPTIONS : [])}
     filterable={field.editor === 'size' ? true : undefined}
@@ -375,7 +494,7 @@
 {#snippet checkboxEditor(field: FieldConfig)}
   <Checkbox
     checked={field.value === 'yes'}
-    size={size}
+    {size}
     ariaLabel={i18n.t('table.columnValue', { name: field.name })}
     onChange={checked => field.onChange?.(checked ? 'yes' : 'no')} />
 {/snippet}
@@ -387,7 +506,7 @@
       : i18n.t('table.apply', { name: field.name })}
     <Button
       variant="ghost"
-      size={size}
+      {size}
       icon={field.toggle.enabled ? eyeIcon : eyeSlashIcon}
       ariaLabel={toggleLabel}
       tooltip={toggleLabel}
@@ -411,14 +530,46 @@
   <span class="text-slate-400">{field.note}</span>
 {/snippet}
 
-{#snippet valueCell(field: FieldConfig)}
+{#snippet historyActions(field: FieldConfig)}
+  {@const row = historyControls(field)}
+  {#if row}
+    <div class="flex shrink-0 items-center" style={`gap:${fieldMetrics.gap}px`}>
+      <Button
+        variant="ghost"
+        {size}
+        icon={undoIcon}
+        ariaLabel={i18n.t('table.undo', { name: field.name })}
+        tooltip={i18n.t('table.undo', { name: field.name })}
+        disabled={!row.canUndo}
+        onClick={() => row.undo()} />
+      <Button
+        variant="ghost"
+        {size}
+        icon={redoIcon}
+        ariaLabel={i18n.t('table.redo', { name: field.name })}
+        tooltip={i18n.t('table.redo', { name: field.name })}
+        disabled={!row.canRedo}
+        onClick={() => row.redo()} />
+      <Button
+        variant="ghost"
+        {size}
+        icon={resetIcon}
+        ariaLabel={i18n.t('table.reset', { name: field.name })}
+        tooltip={i18n.t('table.reset', { name: field.name })}
+        disabled={!row.canReset}
+        onClick={() => row.reset()} />
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet valueEditor(field: FieldConfig)}
   {#if value}
     {@render value(field)}
   {:else if field.editor === 'text' || field.editor === 'textarea'}
     {#if field.editor === 'textarea' || isLongText(field)}
       {@render textAreaEditor(field)}
     {:else if field.toggle}
-      <div class="flex items-center" style={`gap:${fieldMetrics.gap}px`}>
+      <div class="flex flex-wrap items-center" style={`gap:${fieldMetrics.gap}px`}>
         {@render textEditor(field)}
         {@render applyEye(field)}
       </div>
@@ -433,7 +584,7 @@
         same width whether the cross shows or not; while the slot is empty the
         eye shifts over it with a `transform` — paint-only, so the layout (and
         the input width) never moves. -->
-      <div class="flex items-center" style={`gap:${fieldMetrics.gap}px`}>
+      <div class="flex flex-wrap items-center" style={`gap:${fieldMetrics.gap}px`}>
         {@render numberEditor(field)}
         <span style={numberSlotEmpty(field) ? `transform:translateX(-${numberEyePull()}px)` : undefined}>
           {@render applyEye(field)}
@@ -456,7 +607,7 @@
     {/if}
   {:else if field.editor === 'boolean'}
     {#if field.toggle}
-      <div class="flex items-center" style={`gap:${fieldMetrics.gap}px`}>
+      <div class="flex flex-wrap items-center" style={`gap:${fieldMetrics.gap}px`}>
         {@render checkboxEditor(field)}
         {@render applyEye(field)}
       </div>
@@ -464,10 +615,10 @@
       {@render checkboxEditor(field)}
     {/if}
   {:else if field.editor === 'options-json' || field.editor === 'snippet'}
-    <div class="flex items-center" style={`gap:${fieldMetrics.gap}px`}>
+    <div class="flex flex-wrap items-center" style={`gap:${fieldMetrics.gap}px`}>
       <Button
         variant="ghost"
-        size={size}
+        {size}
         icon={editIcon}
         ariaLabel={i18n.t('table.edit', { name: field.name })}
         tooltip={i18n.t('table.edit', { name: field.name })}
@@ -479,6 +630,20 @@
   {/if}
 {/snippet}
 
+{#snippet valueCell(field: FieldConfig)}
+  <!-- Non-area editors let the history group wrap beneath the editor when a
+    narrow cell cannot fit both; the area editor keeps the history inline
+    because its absolute textarea reserves their width through `--area-right`. -->
+  <div
+    class={`flex min-w-0 ${usesAreaEditor(field) ? 'items-start' : 'flex-wrap items-center'}`}
+    style={`--ftb-editor-min:${editorMinWidth}px;gap:${fieldMetrics.gap}px`}>
+    <div class={usesAreaEditor(field) ? 'min-w-0 flex-1' : 'flex-1 min-w-[var(--ftb-editor-min)]'}>
+      {@render valueEditor(field)}
+    </div>
+    {@render historyActions(field)}
+  </div>
+{/snippet}
+
 <!-- Split header and body: the fixed band never scrolls while the body wrapper
   below takes the leftover height, so the vertical scrollbar spans body rows
   only. Both tables share the column shares above, keeping them aligned. -->
@@ -486,13 +651,13 @@
   variant="docs"
   rows={fields}
   rowId={field => field.name}
-  columns={columns}
+  {columns}
   showSearch={false}
   tableClassName="min-w-[40rem]"
   bordered={false}
   {size}
-  bodyScroll
-  fillHeight />
+  ratios={{ padX: resolvedRatios.cellPadX, padY: resolvedRatios.cellPadY }}
+  layout="fill" />
 
 {#if dialogField}
   <!-- An action dialog, not a form dialog: the editor's primary applies the

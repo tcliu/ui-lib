@@ -116,6 +116,50 @@ describe('Pagination navigation', () => {
     expect(onPageChange).toHaveBeenLastCalledWith(1)
   })
 
+  it('gives the editable jump field a neutral resting border and a cyan focus-visible border', () => {
+    const nav = render()
+    const classes = jumpInput(nav).className.split(/\s+/)
+    expect(classes).toContain('border-slate-700')
+    expect(classes).not.toContain('border-cyan-500')
+    expect(classes).not.toContain('hover:border-cyan-500')
+    expect(classes).toContain('hover:border-slate-600')
+    expect(classes).toContain('focus-visible:border-cyan-500')
+    expect(classes).toContain('bg-slate-950')
+    expect(classes).not.toContain('bg-transparent')
+  })
+
+  it('disables transitions under reduced motion on every page control', () => {
+    const nav = render()
+    for (const control of [
+      pageButton(nav, '4'),
+      nav.querySelector('[aria-label="Previous page"]') as HTMLButtonElement,
+      nav.querySelector('[aria-label="Next page"]') as HTMLButtonElement,
+      jumpInput(nav),
+    ]) {
+      const classes = control.className.split(/\s+/)
+      expect(classes).toContain('transition')
+      expect(classes).toContain('motion-reduce:transition-none')
+    }
+  })
+
+  it('keeps page controls hover styling distinct from keyboard focus', () => {
+    const nav = render()
+    for (const control of [
+      pageButton(nav, '4'),
+      nav.querySelector('[aria-label="Previous page"]') as HTMLButtonElement,
+    ]) {
+      const classes = control.className.split(/\s+/)
+      expect(classes).not.toContain('hover:border-cyan-500')
+      expect(classes).toContain('hover:border-slate-600')
+      expect(classes).toContain('focus-visible:border-cyan-500')
+    }
+    const pageSize = nav.querySelector('[aria-label="Page size"]') as HTMLButtonElement
+    const pageSizeClasses = pageSize.className.split(/\s+/)
+    expect(pageSizeClasses).not.toContain('hover:border-cyan-500')
+    expect(pageSizeClasses).toContain('hover:border-slate-600')
+    expect(pageSizeClasses).toContain('focus:border-cyan-500')
+  })
+
   it('reverts an unparseable jump and Escape restores the current page', () => {
     const onPageChange = vi.fn()
     const nav = render({ onPageChange })
