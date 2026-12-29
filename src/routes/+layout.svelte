@@ -78,7 +78,11 @@
 </script>
 
 <div class="h-dvh">
-  <AppShell left={layoutLeft} classNames={{ header: 'flex-wrap' }} onLayoutModeChange={handleLayoutModeChange}>
+  <AppShell
+    content="3xl"
+    left={layoutLeft}
+    classNames={{ header: 'flex-wrap' }}
+    onLayoutModeChange={handleLayoutModeChange}>
     {#snippet header(api: AppShellHeaderApi)}
       <div class="flex flex-none items-center gap-[var(--shell-title-gap)]">
         <Button

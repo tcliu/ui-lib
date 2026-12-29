@@ -1,4 +1,5 @@
-// Pane geometry and persistence for the shared AppShell layout.
+// Pane geometry, content-column policy, and persistence for the shared
+// AppShell layout.
 //
 // One responsive ruler: the shell measures its own container width and treats
 // it as desktop layout at or above APP_SHELL_DESKTOP_BREAKPOINT. Every
@@ -16,6 +17,23 @@ export const APP_SHELL_MAX_WIDTH = 480
 export const APP_SHELL_DEFAULT_WIDTH = 288
 export const APP_SHELL_RAIL_WIDTH = 64
 
+// Content width policy for the shell's main scrollport. `full` fills the pane
+// edge-to-edge; named size tokens cap and center the main column, from `md`
+// through `5xl` (3840px, 4K width). Horizontal padding belongs to the page.
+export const APP_SHELL_CONTENT_WIDTHS = {
+  md: '48rem',
+  lg: '64rem',
+  xl: '80rem',
+  '2xl': '96rem',
+  '3xl': '120rem',
+  '4xl': '160rem',
+  '5xl': '240rem',
+} as const
+
+export type AppShellContentWidth = keyof typeof APP_SHELL_CONTENT_WIDTHS
+export type AppShellContentLayout = 'full' | AppShellContentWidth
+export const APP_SHELL_DEFAULT_CONTENT: AppShellContentLayout = '3xl'
+
 // Container width (px) at or above which `auto` presentation docks the pane
 // beside the content; below it the drawer floats above the content. Matches
 // the 48rem desktop breakpoint at the 16px root size, but it is compared
@@ -31,6 +49,8 @@ export const APP_SHELL_DESKTOP_BREAKPOINT = 768
 // widths and the presentation ruler stay geometry, and the panes' own spacing
 // is the caller's, never the shell's.
 export const APP_SHELL_SIZE_RATIOS = { pad: 0.75, gap: 1, titleGap: 0.5, title: 1.125 }
+export type AppShellRatios = typeof APP_SHELL_SIZE_RATIOS
+export type AppShellRatioOverrides = Partial<AppShellRatios>
 
 export type AppShellCollapseMode = 'hide' | 'rail'
 

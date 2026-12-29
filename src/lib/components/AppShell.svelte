@@ -12,10 +12,14 @@
     APP_SHELL_MIN_WIDTH,
     APP_SHELL_RAIL_WIDTH,
     APP_SHELL_SIZE_RATIOS,
+    type AppShellRatioOverrides,
     resolveDrawerFloating,
     shouldSuppressFloatingPane,
     combineNestingOverlay,
+    APP_SHELL_DEFAULT_CONTENT,
+    APP_SHELL_CONTENT_WIDTHS,
     type AppShellCollapseMode,
+    type AppShellContentLayout,
     type AppShellDrawerMode,
     type AppShellHeaderApi,
     type AppShellNesting,
@@ -70,6 +74,11 @@
     // and the step the header snippet receives for its own controls. Pane
     // widths and the panes' own spacing stay the caller's.
     size?: SizeInput
+    // Partial override of the shell chrome ratios; omitted keys keep defaults.
+    ratios?: AppShellRatioOverrides
+    // Main column width: `full` fills the pane; a named size (`md`–`5xl`) caps
+    // and centers it (default `3xl` = 1920px, `5xl` = 3840px). Caller owns padding.
+    content?: AppShellContentLayout
     left?: AppShellPaneConfig
     right?: AppShellPaneConfig
     onLayoutModeChange?: (floating: boolean) => void
@@ -87,6 +96,8 @@
     closeLabel = undefined,
     classNames = {},
     size = 'md',
+    ratios,
+    content = APP_SHELL_DEFAULT_CONTENT,
     left = {},
     right = {},
     onLayoutModeChange = undefined,
@@ -99,8 +110,10 @@
 
   // The shell's chrome metrics ride one size dimension; the geometry (pane
   // widths, presentation breakpoint) stays independent of it.
-  const shellMetrics = $derived(dimensionMetrics(size, APP_SHELL_SIZE_RATIOS))
+  const resolvedRatios = $derived({ ...APP_SHELL_SIZE_RATIOS, ...ratios })
+  const shellMetrics = $derived(dimensionMetrics(size, resolvedRatios))
   const shellStyle = $derived(sizeVarStyle('shell', shellMetrics))
+  const contentMaxWidth = $derived(content === 'full' ? undefined : APP_SHELL_CONTENT_WIDTHS[content])
 
   const i18n = getI18nContext()
 
@@ -378,6 +391,8 @@
       bind:this={mainEl}
       tabindex="-1"
       inert={overlayOpen}
+      data-shell-content={content}
+      style={contentMaxWidth === undefined ? undefined : `--shell-content-max: ${contentMaxWidth}`}
       class={`min-h-0 min-w-0 flex-1 overflow-y-auto outline-none ${mainClass}`}>
       {@render children?.()}
     </main>
@@ -423,5 +438,14 @@
     :global([data-shell-measured='false']) :global(.app-shell-pane) {
       display: none;
     }
+  }
+
+  /* Content width: the main scrollport carries the cap and centering, so no
+     wrapper sits between the page and its percentage heights, sticky offsets,
+     or internal scrollports. Horizontal padding stays with the caller. */
+  main[data-shell-content]:not([data-shell-content='full']) {
+    width: 100%;
+    max-width: var(--shell-content-max);
+    margin-inline: auto;
   }
 </style>

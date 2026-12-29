@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   APP_SHELL_DEFAULT_WIDTH,
+  APP_SHELL_CONTENT_WIDTHS,
+  APP_SHELL_DEFAULT_CONTENT,
   APP_SHELL_MAX_WIDTH,
   APP_SHELL_MIN_WIDTH,
   APP_SHELL_PANE_GUTTER,
@@ -71,6 +73,21 @@ describe('resolveDrawerFloating', () => {
   it('floats below the desktop breakpoint in auto mode', () => {
     expect(resolveDrawerFloating('auto', false)).toBe(true)
     expect(resolveDrawerFloating('auto', true)).toBe(false)
+  })
+})
+
+describe('APP_SHELL_CONTENT_WIDTHS', () => {
+  it('offers centered steps from md through 4K (5xl) with 3xl = 1920px default', () => {
+    expect(APP_SHELL_CONTENT_WIDTHS).toEqual({
+      md: '48rem',
+      lg: '64rem',
+      xl: '80rem',
+      '2xl': '96rem',
+      '3xl': '120rem',
+      '4xl': '160rem',
+      '5xl': '240rem',
+    })
+    expect(APP_SHELL_DEFAULT_CONTENT).toBe('3xl')
   })
 })
 
