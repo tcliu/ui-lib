@@ -4,6 +4,8 @@
 
 import { enumAttrLine, escapeAttr, escapeText, sizeAttrLine, textAttrLine } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
+import type { CopyableRatioOverrides } from '#lib/components/Copyable.svelte'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 
 export interface CopyableSnippetState {
   text: Staged<string>
@@ -15,11 +17,12 @@ export interface CopyableSnippetState {
   children: Staged<string>
   copyText: Staged<string>
   size: Staged<string>
+  ratios?: Staged<CopyableRatioOverrides>
 }
 
 // Element text for the children span below.
 
-export function buildCopyableSnippet({ text, copyPosition, textClass, containerClass, ariaLabel, tooltip, children, copyText, size }: CopyableSnippetState): string {
+export function buildCopyableSnippet({ text, copyPosition, textClass, containerClass, ariaLabel, tooltip, children, copyText, size, ratios }: CopyableSnippetState): string {
   const hasChildren = children.on && children.value !== ''
   const resolvedText = text.on && text.value ? text.value : 'Copy me'
   return [
@@ -28,6 +31,7 @@ export function buildCopyableSnippet({ text, copyPosition, textClass, containerC
     // The size and position Values prefill their component defaults; the
     // builder omits the defaults so Show-code stays minimal.
     ...sizeAttrLine(size),
+    ...(ratios ? ratiosAttrLine(ratios) : []),
     ...enumAttrLine('copyPosition', copyPosition, 'inline'),
     ...textAttrLine('copyText', copyText),
     ...textAttrLine('textClass', textClass),

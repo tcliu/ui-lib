@@ -14,6 +14,7 @@ function state(overrides: Partial<TabsSnippetState> = {}): TabsSnippetState {
     matchPath: staged(''),
     size: staged(''),
     variant: staged(''),
+    ratios: staged({}),
     paneGrow: 'fill',
     paneFloor: DEFAULT_PANE_FLOOR,
     paneHidden: false,
@@ -117,6 +118,15 @@ describe('buildTabsSnippet', () => {
     expect(buildTabsSnippet(state({ size: staged('18', true) }))).toContain('  size={18}')
     expect(buildTabsSnippet(state({ size: staged('md', true) }))).not.toContain('size=')
     expect(buildTabsSnippet(state({ size: staged('lg') }))).not.toContain('size=')
+  })
+
+  it('emits a partial ratios override only while its eye is on and non-empty', () => {
+    const off = buildTabsSnippet(state({ ratios: staged({ padX: 0.75 }) }))
+    expect(off).not.toContain('ratios=')
+    expect(buildTabsSnippet(state({ ratios: staged({}, true) }))).not.toContain('ratios=')
+    expect(buildTabsSnippet(state({ ratios: staged({ padX: 0.75 }, true) }))).toContain(
+      '  ratios={{"padX":0.75}}',
+    )
   })
 
   it('emits a non-default variant and omits the underline default', () => {

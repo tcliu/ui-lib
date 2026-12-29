@@ -4,6 +4,8 @@
 
 import { boolAttrLine, enumAttrLine, escapeAttr, sizeAttrLine, textAttrLine, type TriState } from '#showcase/playground/snippet-build.js'
 import { appliedFlag, type Staged } from '#showcase/playground/staged.js'
+import type { ChipRatioOverrides } from '#lib/components/Chip.svelte'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 
 export interface ChipSnippetState {
   label: Staged<string>
@@ -19,10 +21,11 @@ export interface ChipSnippetState {
   removeButtonStyle: Staged<string>
   style: Staged<string>
   tooltip: Staged<string>
+  ratios?: Staged<ChipRatioOverrides>
 }
 
 export function buildChipSnippet(state: ChipSnippetState): string {
-  const { label, chipClass, variant, appearance, size, removable, active, removeLabel, disabled, removeButtonClass, removeButtonStyle, style, tooltip } = state
+  const { label, chipClass, variant, appearance, size, removable, active, removeLabel, disabled, removeButtonClass, removeButtonStyle, style, tooltip, ratios } = state
   const labelAttr = label.on && label.value ? `label="${escapeAttr(label.value)}"` : 'label={defaultLabel}'
   // The named look rides the component defaults, so the builder emits only
   // non-default steps; a caller class is emitted only while set and wins.
@@ -46,6 +49,7 @@ export function buildChipSnippet(state: ChipSnippetState): string {
       `  ${labelAttr}`,
       ...lookAttrs('  '),
       ...sizeAttrLine(size),
+      ...(ratios ? ratiosAttrLine(ratios) : []),
       '  active={active}',
       '  onclick={() => (active = !active)}',
       ...pillAttrs,
@@ -59,6 +63,7 @@ export function buildChipSnippet(state: ChipSnippetState): string {
       `    ${labelAttr}`,
       ...lookAttrs('    '),
       ...sizeAttrLine(size, '    '),
+      ...(ratios ? ratiosAttrLine(ratios, '    ') : []),
       '    removable',
       ...textAttrLine('removeLabel', removeLabel, '    '),
       ...boolAttrLine('disabled', disabled, 'no', '    '),
@@ -74,6 +79,7 @@ export function buildChipSnippet(state: ChipSnippetState): string {
     `  ${labelAttr}`,
     ...lookAttrs('  '),
     ...sizeAttrLine(size),
+    ...(ratios ? ratiosAttrLine(ratios) : []),
     ...pillAttrs,
     '/>',
   ].join('\n')

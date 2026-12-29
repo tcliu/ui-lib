@@ -14,6 +14,8 @@ import {
   type TriState,
 } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
+import type { ChipDropdownRatioOverrides } from '#lib/components/ChipDropdown.svelte'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 
 export const CHIP_STAGE_DEFAULT_WIDTH = 560
 export const CHIP_STAGE_MIN_WIDTH = 240
@@ -42,10 +44,11 @@ export interface ChipDropdownSnippetState {
   clearLabel: Staged<string>
   autoPlace: Staged<TriState>
   panelClass: Staged<string>
+  ratios?: Staged<ChipDropdownRatioOverrides>
 }
 
 export function buildChipDropdownSnippet(state: ChipDropdownSnippetState): string {
-  const { label, ariaLabel, value, defaultValue, size, variant, filterable, disabled, align, filterPlaceholder, filterLabel, buttonClass, emptyLabel, clearable, clearLabel, autoPlace, panelClass } = state
+  const { label, ariaLabel, value, defaultValue, size, variant, filterable, disabled, align, filterPlaceholder, filterLabel, buttonClass, emptyLabel, clearable, clearLabel, autoPlace, panelClass, ratios } = state
   // The frame is shell chrome, so the component sits at the snippet root with
   // its attributes one step in; the committed value is script-local state.
   const indent = '  '
@@ -61,6 +64,7 @@ export function buildChipDropdownSnippet(state: ChipDropdownSnippetState): strin
     // Enum rows prefill their component default in the Value column; the
     // builder omits the default so Show-code stays minimal.
     ...sizeAttrLine(size, indent),
+    ...(ratios ? ratiosAttrLine(ratios, indent) : []),
     `${indent}ariaLabel="${escapeAttr(ariaLabel.on && ariaLabel.value ? ariaLabel.value : DEFAULT_CHIP_DROPDOWN_ARIA_LABEL)}"`,
     // Enum rows prefill their component default in the Value column; the
     // builder omits the default so Show-code stays minimal.

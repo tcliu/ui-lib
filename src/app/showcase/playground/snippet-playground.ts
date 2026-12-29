@@ -24,6 +24,7 @@ import Copyable from '#lib/components/Copyable.svelte'
 import DataGrid from '#lib/components/DataGrid.svelte'
 import DataTable from '#lib/components/DataTable.svelte'
 import DateInput from '#lib/components/DateInput.svelte'
+import DateRange from '#lib/components/DateRange.svelte'
 import EditableText from '#lib/components/EditableText.svelte'
 import FormDialog from '#lib/components/FormDialog.svelte'
 import FieldTable from '#lib/components/FieldTable.svelte'
@@ -31,11 +32,13 @@ import FormField from '#lib/components/FormField.svelte'
 import LazyCodeEditor from '#lib/components/LazyCodeEditor.svelte'
 import Menu from '#lib/components/Menu.svelte'
 import NumberInput from '#lib/components/NumberInput.svelte'
+import NumberRange from '#lib/components/NumberRange.svelte'
 import Pagination from '#lib/components/Pagination.svelte'
 import PasswordInput from '#lib/components/PasswordInput.svelte'
 import Resizable from '#lib/components/Resizable.svelte'
 import SearchInput from '#lib/components/SearchInput.svelte'
 import SelectDropdown from '#lib/components/SelectDropdown.svelte'
+import Slider from '#lib/components/Slider.svelte'
 import Spinner from '#lib/components/Spinner.svelte'
 import Splitter from '#lib/components/Splitter.svelte'
 import StructureTree from '#lib/components/StructureTree.svelte'
@@ -45,6 +48,7 @@ import TextArea from '#lib/components/TextArea.svelte'
 import TextInput from '#lib/components/TextInput.svelte'
 import Toast from '#lib/components/Toast.svelte'
 import Tooltip from '#lib/components/Tooltip.svelte'
+import VolumeControl from '#lib/components/VolumeControl.svelte'
 import ArrowDownIcon from '#lib/icons/ArrowDownIcon.svelte'
 import ArrowLeftIcon from '#lib/icons/ArrowLeftIcon.svelte'
 import ArrowRightIcon from '#lib/icons/ArrowRightIcon.svelte'
@@ -119,6 +123,7 @@ import ShareIcon from '#lib/icons/ShareIcon.svelte'
 import SignOutIcon from '#lib/icons/SignOutIcon.svelte'
 import SparklesIcon from '#lib/icons/SparklesIcon.svelte'
 import SpeakerIcon from '#lib/icons/SpeakerIcon.svelte'
+import StarIcon from '#lib/icons/StarIcon.svelte'
 import StopIcon from '#lib/icons/StopIcon.svelte'
 import SunIcon from '#lib/icons/SunIcon.svelte'
 import TableIcon from '#lib/icons/TableIcon.svelte'
@@ -169,6 +174,7 @@ const MODULE_REGISTRY: Record<string, unknown> = {
   'ui/DataGrid.svelte': { default: DataGrid },
   'ui/DataTable.svelte': { default: DataTable },
   'ui/DateInput.svelte': { default: DateInput },
+  'ui/DateRange.svelte': { default: DateRange },
   'ui/EditableText.svelte': { default: EditableText },
   'ui/FormDialog.svelte': { default: FormDialog },
   'ui/FieldTable.svelte': { default: FieldTable },
@@ -176,11 +182,13 @@ const MODULE_REGISTRY: Record<string, unknown> = {
   'ui/LazyCodeEditor.svelte': { default: LazyCodeEditor },
   'ui/Menu.svelte': { default: Menu },
   'ui/NumberInput.svelte': { default: NumberInput },
+  'ui/NumberRange.svelte': { default: NumberRange },
   'ui/Pagination.svelte': { default: Pagination },
   'ui/PasswordInput.svelte': { default: PasswordInput },
   'ui/Resizable.svelte': { default: Resizable },
   'ui/SearchInput.svelte': { default: SearchInput },
   'ui/SelectDropdown.svelte': { default: SelectDropdown },
+  'ui/Slider.svelte': { default: Slider },
   'ui/Spinner.svelte': { default: Spinner },
   'ui/Splitter.svelte': { default: Splitter },
   'ui/StructureTree.svelte': { default: StructureTree },
@@ -190,6 +198,7 @@ const MODULE_REGISTRY: Record<string, unknown> = {
   'ui/TextInput.svelte': { default: TextInput },
   'ui/Toast.svelte': { default: Toast },
   'ui/Tooltip.svelte': { default: Tooltip },
+  'ui/VolumeControl.svelte': { default: VolumeControl },
   'ui/ArrowDownIcon.svelte': { default: ArrowDownIcon },
   'ui/ArrowLeftIcon.svelte': { default: ArrowLeftIcon },
   'ui/ArrowRightIcon.svelte': { default: ArrowRightIcon },
@@ -264,6 +273,7 @@ const MODULE_REGISTRY: Record<string, unknown> = {
   'ui/SignOutIcon.svelte': { default: SignOutIcon },
   'ui/SparklesIcon.svelte': { default: SparklesIcon },
   'ui/SpeakerIcon.svelte': { default: SpeakerIcon },
+  'ui/StarIcon.svelte': { default: StarIcon },
   'ui/StopIcon.svelte': { default: StopIcon },
   'ui/SunIcon.svelte': { default: SunIcon },
   'ui/TableIcon.svelte': { default: TableIcon },

@@ -23,6 +23,8 @@ import {
   type TriState,
 } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
+import type { AppShellRatioOverrides } from '#lib/app-shell.js'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 
 export const SHELL_STAGE_FRAME = 'w-full overflow-hidden rounded-lg border border-slate-800'
 export const SHELL_STAGE_DEFAULT_WIDTH = 840
@@ -117,8 +119,12 @@ export interface AppShellSnippetState {
   motion: Staged<TriState>
   // The shell chrome scale; the default step (`md`) is omitted from the seed.
   size: Staged<string>
+  ratios?: Staged<AppShellRatioOverrides>
   className: Staged<string>
   closeLabel: Staged<string>
+  // The main column width (`3xl` default; other tokens / `full` emit); the eye
+  // gates its attribute and the default value is omitted.
+  content: Staged<string>
   // The class-name map applies only while its eye toggle is on, mirroring the
   // page (off omits the object prop).
   classNames: Staged<AppShellClassNamesJson>
@@ -581,8 +587,10 @@ export function buildAppShellSnippet({
   mode,
   motion,
   size,
+  ratios,
   className,
   closeLabel,
+  content,
   classNames,
   left,
   right,
@@ -607,7 +615,9 @@ export function buildAppShellSnippet({
     ...enumAttrLine('mode', mode, 'auto', attributeIndent),
     ...boolAttrLine('motion', motion, 'yes', attributeIndent),
     ...sizeAttrLine(size, attributeIndent),
+    ...(ratios ? ratiosAttrLine(ratios, attributeIndent) : []),
     ...textAttrLine('closeLabel', closeLabel, attributeIndent),
+    ...enumAttrLine('content', content, '3xl', attributeIndent),
     ...(classNames.on
       ? objectAttr(
           'classNames',

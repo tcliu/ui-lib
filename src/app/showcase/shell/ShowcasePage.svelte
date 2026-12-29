@@ -9,10 +9,13 @@
   import Resizable from '#lib/components/Resizable.svelte'
   import CodeIcon from '#lib/icons/CodeIcon.svelte'
   import CopyIcon from '#lib/icons/CopyIcon.svelte'
+  import RedoIcon from '#lib/icons/RedoIcon.svelte'
   import ResetIcon from '#lib/icons/ResetIcon.svelte'
+  import UndoIcon from '#lib/icons/UndoIcon.svelte'
   import RelatedNav from './RelatedNav.svelte'
   import { docsHeaders } from './docs-headers'
   import { SnippetPreview } from '../playground/use-snippet-preview.svelte'
+  import { fieldHistory, type PlaygroundHistory } from '../playground/use-playground-history.svelte'
   import { syncFieldsOf, type SyncField } from '../playground/snippet-sync'
   import { useScopeRefresh } from '../playground/use-scope-refresh.svelte'
   import { useShowcaseFit } from './use-showcase-fit.svelte'
@@ -46,13 +49,12 @@
     // separator between them. It stays mounted while the live snippet swaps
     // the demo, so snippet reproductions keep comparing demo text only.
     configPanel?: Snippet
-    // Caller-owned preview; the shell renders the code toggle and the
-    // playground reset (when `onReset` is given) in the title row.
+    // Caller-owned preview; the shell renders the code toggle in the title row.
     preview?: SnippetPreview
-    // Clears the page's playground state from the header Reset, which the
-    // shell renders beside the code toggle. Omitted when a page has no
-    // playground state to reset.
-    onReset?: () => void
+    // The page's playground history; when present the title row renders the
+    // Undo, Redo, and Reset controls and the shell owns the keyboard shortcuts
+    // and per-prop row actions.
+    history?: PlaygroundHistory
     // The converted page's props-table rows; the shell renders them as the
     // shared FieldTable, so every page carries the same section chrome.
     fields?: FieldConfig[]
@@ -64,6 +66,9 @@
     // changes; `scopeRefreshWhen` optionally gates it.
     scopeRefresh?: () => unknown
     scopeRefreshWhen?: () => boolean
+    // Requests the tabbed Demo/Props presentation even while the stacked column
+    // would fit, for a stage that needs the Demo pane to bound or scroll it.
+    forceTabs?: boolean
   }
 
   let {
@@ -75,11 +80,12 @@
     stageWidth = $bindable(0),
     configPanel,
     preview: externalPreview,
-    onReset,
+    history,
     fields,
     sync,
     scopeRefresh,
     scopeRefreshWhen,
+    forceTabs = false,
   }: Props = $props()
   const i18n = getI18nContext()
 
@@ -115,7 +121,11 @@
 
   // The shell owns the scope refresh so a page only declares the keys it
   // reads; a no-op when the page passes no `scopeRefresh`.
-  useScopeRefresh(preview, () => scopeRefresh?.(), () => scopeRefreshWhen?.() ?? true)
+  useScopeRefresh(
+    preview,
+    () => scopeRefresh?.(),
+    () => scopeRefreshWhen?.() ?? true,
+  )
 
   let feedback = $state('')
   let copyTimer: ReturnType<typeof setTimeout> | null = null
@@ -145,8 +155,7 @@
   let focusedPane = $state<ShowcasePath | null>(null)
 
   function paneOf(target: EventTarget | null): ShowcasePath | null {
-    const path =
-      target instanceof Element ? target.closest('[data-tabs-pane]')?.getAttribute('data-tabs-pane') : null
+    const path = target instanceof Element ? target.closest('[data-tabs-pane]')?.getAttribute('data-tabs-pane') : null
     return path != null && (PANE_PATHS as readonly string[]).includes(path) ? (path as ShowcasePath) : null
   }
 
@@ -158,12 +167,11 @@
     hasFields: () => fields != null,
     previewOpen: () => preview.open,
     paneCount: () => stackedPaneCount,
+    forceTabs: () => forceTabs,
     setActiveTab: tab => {
       // Entering tabs while a pane holds focus lands there instead of on the
       // rule's Demo/Snippet choice, so leaving the field never re-hides its pane.
-      activeTab = focusedPane !== null && tabs.some(candidate => candidate.path === focusedPane)
-        ? focusedPane
-        : tab
+      activeTab = focusedPane !== null && tabs.some(candidate => candidate.path === focusedPane) ? focusedPane : tab
     },
   })
   const tabbed = $derived(fit.tabbed)
@@ -172,9 +180,7 @@
   // A pane that holds focus always stays presented, so the mode switch never
   // hides the field being edited; otherwise the reader's tab decides.
   const presentedTab = $derived(
-    tabbed && focusedPane !== null && tabs.some(tab => tab.path === focusedPane)
-      ? focusedPane
-      : activeTab,
+    tabbed && focusedPane !== null && tabs.some(tab => tab.path === focusedPane) ? focusedPane : activeTab,
   )
   // The panes read no per-tab state; `Tabs` still takes the shared object.
   const tabState: ShowcaseTabState = {}
@@ -222,6 +228,18 @@
     preview.draft = code ?? ''
   }
 
+  function resetPlayground() {
+    // The history core records page Reset as its own sealed undo step and
+    // clears the per-prop stacks; page state is not reset outside it.
+    history?.reset()
+  }
+
+  function rowHistory(field: FieldConfig) {
+    if (!history) return undefined
+    if (field.editor == null && field.historyScope == null) return undefined
+    return fieldHistory(history, field)
+  }
+
   // One tab list for both presentations, so the rendered panes and the fit
   // rule's gap count read the same data. The stacked column keeps the editor
   // pane present (hidden while closed) so the fit measurement can observe its
@@ -229,40 +247,37 @@
   // is open, so closing it drops the tab and leaves the title-row toggle as the
   // reopen path.
   function buildTabs(isTabbed: boolean): Tab<ShowcaseTabState>[] {
-    return [
+    const tabs: Tab<ShowcaseTabState>[] = [
       {
         label: i18n.t('showcase.demo'),
         path: 'demo',
         content: demoPane,
         pane: { grow: 'shrink' },
       },
-      ...(code && (!isTabbed || preview.open)
-        ? [
-            {
-              label: i18n.t('showcase.snippet'),
-              path: 'snippet',
-              content: snippetPane,
-              pane: { hidden: !preview.open },
-            },
-          ]
-        : []),
-      ...(fields
-        ? [
-            {
-              label: i18n.t('showcase.props'),
-              path: 'props',
-              content: propsPane,
-              pane: { grow: 'fill', minHeight: PROPS_PANE_MIN_HEIGHT },
-            },
-          ]
-        : []),
-      {
-        label: i18n.t('showcase.related'),
-        path: 'related',
-        content: relatedPane,
-        pane: { hidden: true },
-      },
     ]
+    if (code && (!isTabbed || preview.open)) {
+      tabs.push({
+        label: i18n.t('showcase.snippet'),
+        path: 'snippet',
+        content: snippetPane,
+        pane: { hidden: !preview.open },
+      })
+    }
+    if (fields) {
+      tabs.push({
+        label: i18n.t('showcase.props'),
+        path: 'props',
+        content: propsPane,
+        pane: { grow: 'fill', minHeight: PROPS_PANE_MIN_HEIGHT },
+      })
+    }
+    tabs.push({
+      label: i18n.t('showcase.related'),
+      path: 'related',
+      content: relatedPane,
+      pane: { hidden: true },
+    })
+    return tabs
   }
 
   // The Snippet tab opens the editor; it stays rendered while another pane is
@@ -304,6 +319,14 @@
   <ResetIcon />
 {/snippet}
 
+{#snippet undoIcon()}
+  <UndoIcon />
+{/snippet}
+
+{#snippet redoIcon()}
+  <RedoIcon />
+{/snippet}
+
 {#snippet codeIcon()}
   <CodeIcon />
 {/snippet}
@@ -320,10 +343,7 @@
       carries no paint containment: containment clips at the box edge, and the
       demo sits flush at that edge, so a focus ring or border there would be cut
       (the host below still clips what outgrows the frame, with a margin). -->
-    <div
-      data-showcase-demo
-      data-showcase-live={preview.live ? '' : undefined}
-      class={FRAME_ROW}>
+    <div data-showcase-demo data-showcase-live={preview.live ? '' : undefined} class={FRAME_ROW}>
       <div class={FRAME_HOST}>
         <Resizable
           width={stageWidth}
@@ -348,15 +368,9 @@
       </div>
     </div>
   {:else if preview.live}
-    <div
-      bind:this={preview.liveEl}
-      data-showcase-demo
-      data-showcase-live=""
-      class={FRAME_ROW}></div>
+    <div bind:this={preview.liveEl} data-showcase-demo data-showcase-live="" class={FRAME_ROW}></div>
   {:else}
-    <div
-      data-showcase-demo
-      class={FRAME_ROW}>
+    <div data-showcase-demo class={FRAME_ROW}>
       {@render children()}
     </div>
   {/if}
@@ -372,9 +386,7 @@
       when the remaining props height no longer reaches its floor. -->
     <div
       tabindex="-1"
-      class={tabbed
-        ? 'flex min-h-0 flex-1 flex-col gap-3'
-        : 'max-h-[60dvh] overflow-x-clip overflow-y-auto'}>
+      class={tabbed ? 'flex min-h-0 flex-1 flex-col gap-3' : 'max-h-[60dvh] overflow-x-clip overflow-y-auto'}>
       {#if preview.error}
         <p
           role="alert"
@@ -420,10 +432,12 @@
   <header data-showcase-titlebar class="flex shrink-0 items-start justify-between gap-3">
     <h2 class="text-lg font-semibold tracking-tight sm:text-xl">{title}</h2>
     <div class="flex items-center gap-2">
-      {#if code || onReset}
+      {#if code || history}
         <!-- The titlebar actions sit in a content-sized flex group; the
           default `w-full` row would resolve against that content width and
-          overflow the pane at narrow viewports. Keep the row content-sized. -->
+          overflow the pane at narrow viewports. Keep the row content-sized.
+          History actions read Undo, Redo, Reset: the navigation pair first,
+          then Reset as the destructive restore. -->
         <Buttons className="flex shrink-0 items-center gap-[var(--buttons-gap)]">
           {#if code}
             <!-- The toggle stays in both modes: stacked it opens the editor in
@@ -436,13 +450,27 @@
               tooltip={preview.open ? i18n.t('showcase.hideCode') : i18n.t('showcase.showCode')}
               onClick={toggleCode} />
           {/if}
-          {#if onReset}
+          {#if history}
+            <Button
+              variant="ghost"
+              icon={undoIcon}
+              ariaLabel={i18n.t('common.undo')}
+              tooltip={history.canUndo ? i18n.t('common.undo') : i18n.t('common.nothingToUndo')}
+              disabled={!history.canUndo}
+              onClick={() => history.undo()} />
+            <Button
+              variant="ghost"
+              icon={redoIcon}
+              ariaLabel={i18n.t('common.redo')}
+              tooltip={history.canRedo ? i18n.t('common.redo') : i18n.t('common.nothingToRedo')}
+              disabled={!history.canRedo}
+              onClick={() => history.redo()} />
             <Button
               variant="ghost"
               icon={resetIcon}
               ariaLabel={i18n.t('common.reset')}
               tooltip={i18n.t('common.reset')}
-              onClick={onReset} />
+              onClick={resetPlayground} />
           {/if}
         </Buttons>
       {/if}
@@ -458,11 +486,8 @@
       floor rides its `pane.minHeight` data (`PROPS_PANE_MIN_HEIGHT`) rather than
       a stylesheet rule, and the fit rule reads that rendered `min-height` back
       instead of restating it. -->
-    <section
-      data-showcase-props
-      aria-label={i18n.t('showcase.props')}
-      class="flex min-h-0 flex-1 flex-col">
-      <FieldTable {fields} {...docsHeaders(i18n)} />
+    <section data-showcase-props aria-label={i18n.t('showcase.props')} class="flex min-h-0 flex-1 flex-col">
+      <FieldTable {fields} {rowHistory} {...docsHeaders(i18n)} />
     </section>
   {/if}
 {/snippet}
@@ -474,9 +499,7 @@
     clip margin (see the stylesheet), so a control's invisible hit-area overhang
     cannot scroll it. A page with no props table cannot tab away, so its stacked
     body keeps scrolling. -->
-  <div
-    data-showcase-pane-body
-    class="flex min-h-0 flex-1 flex-col gap-3 overflow-x-clip overflow-y-auto">
+  <div data-showcase-pane-body class="flex min-h-0 flex-1 flex-col gap-3 overflow-x-clip overflow-y-auto">
     <div data-showcase-demo-content class="flex min-h-0 flex-1 flex-col gap-3">
       {@render demoStage()}
       {#if configPanel}
@@ -512,8 +535,9 @@
   bind:this={pageEl}
   data-showcase-block
   data-showcase-layout={tabbed ? 'tabs' : 'stacked'}
+  data-showcase-force-tabs={forceTabs ? '' : undefined}
   data-showcase-tab-capable={fields ? '' : undefined}
-  class="showcase-page mx-auto flex h-full w-full flex-col gap-3 px-4 pt-3 pb-3 max-w-7xl"
+  class="showcase-page flex h-full w-full flex-col gap-3 px-4 pt-3 pb-3 sm:px-7"
   onfocusin={event => {
     focusedPane = paneOf(event.target)
     // While tabbed, the pane the reader focuses is the one presented, so a
@@ -529,7 +553,7 @@
     <RelatedNav />
   </div>
   <Tabs
-    tabs={tabs}
+    {tabs}
     state={tabState}
     activePath={presentedTab}
     onSelect={selectTab}
@@ -567,6 +591,16 @@
      being compressed and the shell can measure it. */
   .showcase-page[data-showcase-layout='stacked'] [data-showcase-demo-content] {
     flex: 0 0 auto;
+  }
+
+  /* A forced-tabs page bounds its Demo pane for a stage that needs the full
+     height (e.g. DataTable's fill layout), so the demo fills the content block
+     and therefore the pane. Other tabbed pages keep their demo's natural height
+     (a config panel stays directly under it), and stacked keeps natural height
+     so the fit rule can measure it. */
+  .showcase-page[data-showcase-layout='tabs'][data-showcase-force-tabs] [data-showcase-demo] {
+    flex: 1 1 auto;
+    min-height: 0;
   }
 
   /* Fill the pane's height. Only a page that can tab has already proven the

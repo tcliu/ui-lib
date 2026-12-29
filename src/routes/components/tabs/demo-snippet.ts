@@ -5,6 +5,8 @@
 import { boolAttrLine, enumAttrLine, sizeAttrLine, textAttrLine } from '#showcase/playground/snippet-build.js'
 import type { TriState } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
+import type { TabsRatioOverrides } from '#lib/components/Tabs.svelte'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 
 export interface TabsSnippetState {
   routeMode: string
@@ -21,6 +23,7 @@ export interface TabsSnippetState {
   paneGrow: PaneGrow
   paneFloor: string
   paneHidden: boolean
+  ratios?: Staged<TabsRatioOverrides>
 }
 
 export type PaneGrow = 'auto' | 'shrink' | 'fill'
@@ -41,7 +44,7 @@ function paneLiteral(grow: PaneGrow, floor: string, hidden: boolean): string {
   return `{ ${entries.join(', ')} }`
 }
 
-export function buildTabsSnippet({ routeMode, activePath, className, keepMounted, ariaLabel, pathname, matchPath, size, variant, paneGrow, paneFloor, paneHidden }: TabsSnippetState): string {
+export function buildTabsSnippet({ routeMode, activePath, className, keepMounted, ariaLabel, pathname, matchPath, size, variant, paneGrow, paneFloor, paneHidden, ratios }: TabsSnippetState): string {
   const overviewPath = routeMode ? '#overview' : 'overview'
   const detailsPath = routeMode ? '#details' : 'details'
   const pathnameAttr = textAttrLine('pathname', pathname)
@@ -74,6 +77,7 @@ export function buildTabsSnippet({ routeMode, activePath, className, keepMounted
     ...enumAttrLine('variant', variant, 'underline'),
     // The size row prefills its `md` default; the builder omits it.
     ...sizeAttrLine(size),
+    ...(ratios ? ratiosAttrLine(ratios) : []),
     // A custom label renders as a literal; unset, the nav reads the scope label.
     ...(ariaLabelAttr.length ? ariaLabelAttr : ['  ariaLabel={componentsLabel}']),
     '/>',

@@ -34,6 +34,7 @@ const unset: AppShellSnippetState = {
   size: staged(''),
   className: staged(''),
   closeLabel: staged(''),
+  content: staged(''),
   classNames: staged({}, true),
   left: staged({}, true),
   right: staged({}, true),
@@ -203,6 +204,20 @@ describe('buildAppShellSnippet', () => {
     })
     expect(applied).toContain('\n    className="custom-shell"')
     expect(applied).toContain('\n    closeLabel="Close"')
+  })
+
+  it('emits the content width only off its 3xl default behind the eye', () => {
+    const tagOf = (state: AppShellSnippetState) => {
+      const source = buildAppShellSnippet(state)
+      return source.slice(source.indexOf('<AppShell'), source.indexOf('>', source.indexOf('<AppShell')))
+    }
+    expect(tagOf({ ...unset, content: staged('full', true) })).toContain('content="full"')
+    expect(tagOf({ ...unset, content: staged('lg', true) })).toContain('content="lg"')
+    expect(tagOf({ ...unset, content: staged('5xl', true) })).toContain('content="5xl"')
+    // The component default omits the attribute even while the eye applies it.
+    expect(tagOf({ ...unset, content: staged('3xl', true) })).not.toContain('content=')
+    // The eye gates a committed non-default value.
+    expect(tagOf({ ...unset, content: staged('lg') })).not.toContain('content=')
   })
 
   it('emits the right pane config object with its open state', () => {
@@ -497,6 +512,7 @@ describe('app-shell children snippet compilation', () => {
     const source = buildAppShellSnippet({
       ...unset,
       mode: staged('floating', true),
+      content: staged('lg', true),
       classNames: staged({ main: 'custom-main' }, true),
       left: staged({ open: false, size: 300, collapseMode: 'rail' as const }, true),
       right: staged({ open: true, size: 320 }, true),

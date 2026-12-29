@@ -18,6 +18,7 @@ function state(overrides: Partial<FormFieldSnippetState> = {}): FormFieldSnippet
     layout: staged('', true),
     size: staged(''),
     children: staged('', true),
+    ratios: staged({}),
     ...overrides,
   }
 }
@@ -78,6 +79,14 @@ describe('buildFormFieldSnippet', () => {
   it('emits a hand-typed className', () => {
     const source = buildFormFieldSnippet(state({ className: staged('mt-2', true) }))
     expect(source).toContain('className="mt-2"')
+  })
+
+  it('emits a ratios override inline only while its eye is on and non-empty', () => {
+    const off = buildFormFieldSnippet(state({ ratios: staged({ gap: 0.5 }) }))
+    expect(off).not.toContain('ratios=')
+    expect(buildFormFieldSnippet(state({ ratios: staged({}, true) }))).not.toContain('ratios=')
+    const on = buildFormFieldSnippet(state({ ratios: staged({ gap: 0.5 }, true) }))
+    expect(on).toContain('<FormField label={defaultLabel} ratios={{"gap":0.5}}>')
   })
 
   it('escapes quotes in the label', () => {

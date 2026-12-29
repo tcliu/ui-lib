@@ -5,10 +5,20 @@
   import SelectDropdown from '#lib/components/SelectDropdown.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
   import { enumField, textField, boolField, sizeField } from '#showcase/playground/snippet-field.js'
   import { appliedRatios, componentRatiosField } from '#showcase/playground/text-input-ratios.js'
-  import { applied, appliedFlag, eye, eyeFlag, eyeResetToggle, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
+  import {
+    applied,
+    appliedFlag,
+    eye,
+    eyeFlag,
+    eyeResetToggle,
+    eyeToggle,
+    stage,
+    staged,
+  } from '#showcase/playground/staged.js'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
   import { type TriState } from '#showcase/playground/snippet-build.js'
   import type { SearchInputRatioOverrides } from '#lib/components/SearchInput.svelte'
@@ -46,6 +56,12 @@
     variant: staged('bordered'),
   }
   let pg = $state(structuredClone(INITIAL))
+  const history = usePlaygroundHistory({
+    read: () => pg,
+    write: next => {
+      pg = next
+    },
+  })
   let demoInputRef = $state<HTMLInputElement | null>(null)
 
   onMount(() => {
@@ -100,21 +116,13 @@
   const demoWrapperClass = $derived(applied(pg.wrapperClass) || undefined)
   const demoInputClass = $derived(applied(pg.inputClass) || undefined)
   const demoClassName = $derived(applied(pg.className) || undefined)
-  const demoTextAlign = $derived(
-    (applied(pg.textAlign) || undefined) as 'start' | 'center' | 'end' | undefined,
-  )
-  const demoVariant = $derived(
-    (applied(pg.variant) || undefined) as 'bordered' | 'embedded' | undefined,
-  )
+  const demoTextAlign = $derived((applied(pg.textAlign) || undefined) as 'start' | 'center' | 'end' | undefined)
+  const demoVariant = $derived((applied(pg.variant) || undefined) as 'bordered' | 'embedded' | undefined)
 
   function handleKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       pg.query.value = ''
     }
-  }
-
-  function clearPlayground() {
-    pg = structuredClone(INITIAL)
   }
 
   const code = $derived.by(() =>
@@ -143,40 +151,183 @@
     }),
   )
 
-  
   // Editable rows first (primitives and plain data, A–Z), then the function
   // props (A–Z). The bound value edits through the Value column like the
   // SelectDropdown's committed value.
   const fields: SyncableFieldConfig[] = $derived([
-    { name: 'ariaLabel', type: 'string', defaultValue: '—', note: 'Required accessible name.', editor: 'text', clearable: true, ...eye(pg.ariaLabel), onChange: value => stage(pg.ariaLabel, value), toggle: eyeToggle(pg.ariaLabel), sync: { kind: 'scopeText', scopeRef: 'applyLabel' } },
-    textField({ name: 'className', type: 'string?', defaultValue: '—', note: 'Extra classes appended to the input after the base.', clearable: true, ...eye(pg.className) }),
-    textField({ name: 'clearLabel', type: 'string?', defaultValue: "'Clear'", note: 'Accessible name for the clear button.', editorDefaultValue: 'Clear', clearable: true, placeholder: 'Clear', ...eye(pg.clearLabel) }),
-    enumField({ name: 'clearPlacement', type: "'auto' | 'inside' | 'outside'", defaultValue: "'auto'", note: 'Inside overlays the field edge; outside sits after it; auto stays inside (no trailing adornment).', options: clearPlacementOptions, placeholder: 'auto', clearLabel: 'Clear placement', ...eye(pg.clearPlacement) }),
-    boolField({ name: 'clearable', defaultValue: 'false', note: 'Appends a cross button that clears the value.', ...eyeFlag(pg.clearable) }),
-    textField({ name: 'defaultValue', type: 'string?', defaultValue: "''", note: 'Baseline the clear button compares against; the cross hides while the value matches it.', editorDefaultValue: '', clearable: true, ...eye(pg.defaultValue) }),
+    {
+      name: 'ariaLabel',
+      type: 'string',
+      defaultValue: '—',
+      note: 'Required accessible name.',
+      editor: 'text',
+      clearable: true,
+      ...eye(pg.ariaLabel),
+      onChange: value => stage(pg.ariaLabel, value),
+      toggle: eyeToggle(pg.ariaLabel),
+      sync: { kind: 'scopeText', scopeRef: 'applyLabel' },
+    },
+    textField({
+      name: 'className',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Extra classes appended to the input after the base.',
+      clearable: true,
+      ...eye(pg.className),
+    }),
+    textField({
+      name: 'clearLabel',
+      type: 'string?',
+      defaultValue: "'Clear'",
+      note: 'Accessible name for the clear button.',
+      editorDefaultValue: 'Clear',
+      clearable: true,
+      placeholder: 'Clear',
+      ...eye(pg.clearLabel),
+    }),
+    enumField({
+      name: 'clearPlacement',
+      type: "'auto' | 'inside' | 'outside'",
+      defaultValue: "'auto'",
+      note: 'Inside overlays the field edge; outside sits after it; auto stays inside (no trailing adornment).',
+      options: clearPlacementOptions,
+      placeholder: 'auto',
+      clearLabel: 'Clear placement',
+      ...eye(pg.clearPlacement),
+    }),
+    boolField({
+      name: 'clearable',
+      defaultValue: 'false',
+      note: 'Appends a cross button that clears the value.',
+      ...eyeFlag(pg.clearable),
+    }),
+    textField({
+      name: 'defaultValue',
+      type: 'string?',
+      defaultValue: "''",
+      note: 'Baseline the clear button compares against; the cross hides while the value matches it.',
+      editorDefaultValue: '',
+      clearable: true,
+      ...eye(pg.defaultValue),
+    }),
     boolField({ name: 'disabled', defaultValue: 'false', note: 'Disables the search field.', ...eyeFlag(pg.disabled) }),
-    boolField({ name: 'fullWidth', defaultValue: 'false', note: 'Stretches the field to its container width, for a field in a flex or grid row.', ...eyeFlag(pg.fullWidth) }),
-    boolField({ name: 'hideOutline', defaultValue: 'false', note: 'Drops the field’s border and focus border while keeping its surface, padding, and text metrics.', ...eyeFlag(pg.hideOutline) }),
-    textField({ name: 'id', type: 'string?', defaultValue: '—', note: 'Native input id.', clearable: true, ...eye(pg.id) }),
-    textField({ name: 'inputClass', type: 'string?', defaultValue: 'built-in', note: 'Replaces the default input classes.', clearable: true, ...eye(pg.inputClass) }),
+    boolField({
+      name: 'fullWidth',
+      defaultValue: 'false',
+      note: 'Stretches the field to its container width, for a field in a flex or grid row.',
+      ...eyeFlag(pg.fullWidth),
+    }),
+    boolField({
+      name: 'hideOutline',
+      defaultValue: 'false',
+      note: 'Drops the field’s border and focus border while keeping its surface, padding, and text metrics.',
+      ...eyeFlag(pg.hideOutline),
+    }),
+    textField({
+      name: 'id',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Native input id.',
+      clearable: true,
+      ...eye(pg.id),
+    }),
+    textField({
+      name: 'inputClass',
+      type: 'string?',
+      defaultValue: 'built-in',
+      note: 'Replaces the default input classes.',
+      clearable: true,
+      ...eye(pg.inputClass),
+    }),
     { name: 'inputRef', type: 'HTMLInputElement | null', defaultValue: 'null', note: 'Bindable native input.' },
-    textField({ name: 'name', type: 'string?', defaultValue: '—', note: 'Native input name.', clearable: true, ...eye(pg.name) }),
-    textField({ name: 'placeholder', type: 'string?', defaultValue: "'Search...'", note: 'Native placeholder.', editorDefaultValue: 'Search...', clearable: true, placeholder: 'Search...', ...eye(pg.placeholder) }),
-    componentRatiosField({ base: SEARCH_INPUT_RATIOS, type: 'SearchInputRatioOverrides?', note: 'Partial override of the field and search-icon ratios; the gutter derives from the icon inset, glyph, and gap.', value: pg.ratios }),
+    textField({
+      name: 'name',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Native input name.',
+      clearable: true,
+      ...eye(pg.name),
+    }),
+    textField({
+      name: 'placeholder',
+      type: 'string?',
+      defaultValue: "'Search...'",
+      note: 'Native placeholder.',
+      editorDefaultValue: 'Search...',
+      clearable: true,
+      placeholder: 'Search...',
+      ...eye(pg.placeholder),
+    }),
+    componentRatiosField({
+      base: SEARCH_INPUT_RATIOS,
+      type: 'SearchInputRatioOverrides?',
+      note: 'Partial override of the field and search-icon ratios; the icon drives its inset and gap shares, and the text gutter sums them.',
+      value: pg.ratios,
+    }),
     boolField({ name: 'readonly', defaultValue: 'false', note: 'Makes the field read-only.', ...eyeFlag(pg.readonly) }),
     boolField({ name: 'required', defaultValue: 'false', note: 'Native required flag.', ...eyeFlag(pg.required) }),
-    sizeField({ note: 'Box, text, and icon scale together; numbers are icon-scale pixels interpolated between the steps.', ...eye(pg.size) }),
-    enumField({ name: 'textAlign', type: "'start' | 'center' | 'end'", defaultValue: '—', note: 'Text alignment of the value and placeholder; start/end follow the writing direction.', options: textAlignOptions, placeholder: 'default', clearLabel: 'Clear text align', ...eye(pg.textAlign) }),
-    { name: 'value', type: 'string', defaultValue: '—', note: 'Bindable search text; the eye resets it to empty.', editor: 'text', clearable: true, ...eye(pg.query), onChange: value => stage(pg.query, value), toggle: eyeResetToggle(pg.query, () => (pg.query.value = '')), sync: { kind: 'script', attr: 'query' } },
-    enumField({ name: 'variant', type: "'bordered' | 'embedded'", defaultValue: "'bordered'", note: 'Bordered keeps the shared chrome and metrics; embedded drops them so the caller’s class owns the box.', options: variantOptions, placeholder: 'bordered', clearLabel: 'Clear variant', ...eye(pg.variant) }),
-    textField({ name: 'wrapperClass', type: 'string?', defaultValue: "''", note: 'Extra classes for the outer wrapper.', editorDefaultValue: '', clearable: true, ...eye(pg.wrapperClass) }),
-    { name: 'onClear', type: '() => void', defaultValue: 'clears value', note: 'Clear handler; falls back to clearing the bound value when omitted.' },
+    sizeField({
+      note: 'Box, text, and icon scale together; numbers are icon-scale pixels interpolated between the steps.',
+      ...eye(pg.size),
+    }),
+    enumField({
+      name: 'textAlign',
+      type: "'start' | 'center' | 'end'",
+      defaultValue: '—',
+      note: 'Text alignment of the value and placeholder; start/end follow the writing direction.',
+      options: textAlignOptions,
+      placeholder: 'default',
+      clearLabel: 'Clear text align',
+      ...eye(pg.textAlign),
+    }),
+    {
+      name: 'value',
+      type: 'string',
+      defaultValue: '—',
+      note: 'Bindable search text; the eye resets it to empty.',
+      editor: 'text',
+      clearable: true,
+      historyScope: 'query',
+      ...eye(pg.query),
+      onChange: value => stage(pg.query, value),
+      toggle: eyeResetToggle(pg.query, () => (pg.query.value = '')),
+      sync: { kind: 'script', attr: 'query' },
+    },
+    enumField({
+      name: 'variant',
+      type: "'bordered' | 'embedded'",
+      defaultValue: "'bordered'",
+      note: 'Bordered keeps the shared chrome and metrics; embedded drops them so the caller’s class owns the box.',
+      options: variantOptions,
+      placeholder: 'bordered',
+      clearLabel: 'Clear variant',
+      ...eye(pg.variant),
+    }),
+    textField({
+      name: 'wrapperClass',
+      type: 'string?',
+      defaultValue: "''",
+      note: 'Extra classes for the outer wrapper.',
+      editorDefaultValue: '',
+      clearable: true,
+      ...eye(pg.wrapperClass),
+    }),
+    {
+      name: 'onClear',
+      type: '() => void',
+      defaultValue: 'clears value',
+      note: 'Clear handler; falls back to clearing the bound value when omitted.',
+    },
     { name: 'onblur', type: '(event: FocusEvent) => void', defaultValue: '—', note: 'Blur callback.' },
     { name: 'onfocus', type: '(event: FocusEvent) => void', defaultValue: '—', note: 'Focus callback.' },
     { name: 'oninput', type: '(event: Event) => void', defaultValue: '—', note: 'Input callback.' },
-    { name: 'onkeydown', type: '(event: KeyboardEvent) => void', defaultValue: '—', note: 'Keydown callback; Escape clears in this demo.' },
+    {
+      name: 'onkeydown',
+      type: '(event: KeyboardEvent) => void',
+      defaultValue: '—',
+      note: 'Keydown callback; Escape clears in this demo.',
+    },
   ])
-
 </script>
 
 {#snippet settingsPanel()}
@@ -226,38 +377,36 @@
 {/snippet}
 
 <ShowcasePage
-    {fields}
-    title="SearchInput"
-    {code}
-    onReset={clearPlayground}
-    configPanel={settingsPanel}
-    scope={{ applyLabel: i18n.t('common.apply'), handleKeydown }}
-
-    sync={{ tag: 'SearchInput' }}
-  >
-    <SearchInput
-      bind:value={pg.query.value}
-      bind:inputRef={demoInputRef}
-      ariaLabel={demoAriaLabel}
-      id={demoId}
-      name={demoName}
-      disabled={disabled}
-      required={required}
-      readonly={readonly}
-      onkeydown={handleKeydown}
-      placeholder={demoPlaceholder}
-      size={demoSize}
-      ratios={demoRatios}
-      wrapperClass={demoWrapperClass}
-      inputClass={demoInputClass}
-      className={demoClassName}
-      hideOutline={hideOutline}
-      fullWidth={fullWidth}
-      variant={demoVariant}
-      {clearable}
-      clearLabel={demoClearLabel}
-      clearPlacement={demoClearPlacement}
-      defaultValue={demoDefaultValue}
-      textAlign={demoTextAlign} />
-    <span class="text-sm text-slate-400">value: {pg.query.value || '—'}</span>
-  </ShowcasePage>
+  {fields}
+  title="SearchInput"
+  {code}
+  {history}
+  configPanel={settingsPanel}
+  scope={{ applyLabel: i18n.t('common.apply'), handleKeydown }}
+  sync={{ tag: 'SearchInput' }}>
+  <SearchInput
+    bind:value={pg.query.value}
+    bind:inputRef={demoInputRef}
+    ariaLabel={demoAriaLabel}
+    id={demoId}
+    name={demoName}
+    {disabled}
+    {required}
+    {readonly}
+    onkeydown={handleKeydown}
+    placeholder={demoPlaceholder}
+    size={demoSize}
+    ratios={demoRatios}
+    wrapperClass={demoWrapperClass}
+    inputClass={demoInputClass}
+    className={demoClassName}
+    {hideOutline}
+    {fullWidth}
+    variant={demoVariant}
+    {clearable}
+    clearLabel={demoClearLabel}
+    clearPlacement={demoClearPlacement}
+    defaultValue={demoDefaultValue}
+    textAlign={demoTextAlign} />
+  <span class="text-sm text-slate-400">value: {pg.query.value || '—'}</span>
+</ShowcasePage>

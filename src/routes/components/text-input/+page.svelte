@@ -4,20 +4,24 @@
   import TextInput from '#lib/components/TextInput.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
-  import { applied, appliedFlag, eye, eyeFlag, eyeResetToggle, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
+  import {
+    applied,
+    appliedFlag,
+    eye,
+    eyeFlag,
+    eyeResetToggle,
+    eyeToggle,
+    stage,
+    staged,
+  } from '#showcase/playground/staged.js'
   import { enumField, textField, boolField, sizeField, snippetField } from '#showcase/playground/snippet-field.js'
   import { type TriState } from '#showcase/playground/snippet-build.js'
   import { appliedRatios, componentRatiosField } from '#showcase/playground/text-input-ratios.js'
   import { TEXT_INPUT_RATIOS, type TextInputRatioOverrides } from '#lib/components/text-input-metrics.js'
-  import {
-    buildTextInputSnippet,
-    adornmentClassName,
-    LEADING_SPAN,
-    TRAILING_SPAN,
-    TRAILER_SPAN,
-  } from './demo-snippet'
+  import { buildTextInputSnippet, adornmentClassName, LEADING_SPAN, TRAILING_SPAN, TRAILER_SPAN } from './demo-snippet'
 
   const i18n = getI18nContext()
 
@@ -57,6 +61,12 @@
     trailer: staged('', true),
   }
   let pg = $state(structuredClone(INITIAL))
+  const history = usePlaygroundHistory({
+    read: () => pg,
+    write: next => {
+      pg = next
+    },
+  })
   let demoInputRef = $state<HTMLInputElement | null>(null)
 
   onMount(() => {
@@ -80,9 +90,7 @@
   ]
 
   const demoAriaLabel = $derived(applied(pg.ariaLabel) || i18n.t('common.apply'))
-  const demoAutocomplete = $derived(
-    (applied(pg.autocomplete) || undefined) as HTMLInputAttributes['autocomplete'],
-  )
+  const demoAutocomplete = $derived((applied(pg.autocomplete) || undefined) as HTMLInputAttributes['autocomplete'])
   const demoInputmode = $derived((applied(pg.inputmode) || undefined) as HTMLInputAttributes['inputmode'])
   const demoSize = $derived.by(() => {
     const value = applied(pg.size)
@@ -101,20 +109,11 @@
     (applied(pg.clearPlacement) || undefined) as 'auto' | 'inside' | 'outside' | undefined,
   )
   const demoDefaultValue = $derived(applied(pg.defaultValue) || undefined)
-  const demoVariant = $derived(
-    (applied(pg.variant) || undefined) as 'bordered' | 'embedded' | undefined,
-  )
+  const demoVariant = $derived((applied(pg.variant) || undefined) as 'bordered' | 'embedded' | undefined)
   const demoClassName = $derived(
-    adornmentClassName(applied(pg.className) ?? '', applied(pg.leading) ?? '', applied(pg.trailing) ?? '') ||
-      undefined,
+    adornmentClassName(applied(pg.className) ?? '', applied(pg.leading) ?? '', applied(pg.trailing) ?? '') || undefined,
   )
-  const demoTextAlign = $derived(
-    (applied(pg.textAlign) || undefined) as 'start' | 'center' | 'end' | undefined,
-  )
-
-  function clearPlayground() {
-    pg = structuredClone(INITIAL)
-  }
+  const demoTextAlign = $derived((applied(pg.textAlign) || undefined) as 'start' | 'center' | 'end' | undefined)
 
   const code = $derived.by(() =>
     buildTextInputSnippet({
@@ -150,7 +149,6 @@
     }),
   )
 
-  
   // Editable rows first (primitives and plain data, A–Z), then the remaining
   // non-editable props (the bound ref and the function props, A–Z). The bound
   // value edits through the Value column like the SelectDropdown's committed
@@ -168,20 +166,109 @@
       toggle: eyeToggle(pg.ariaLabel),
       sync: { kind: 'scopeText', scopeRef: 'applyLabel' },
     },
-    textField({ name: 'autocomplete', type: 'string?', defaultValue: '—', note: 'Native autocomplete token.', clearable: true, ...eye(pg.autocomplete) }),
-    textField({ name: 'className', type: 'string?', defaultValue: "''", note: 'Extra classes appended to the input.', editorDefaultValue: '', clearable: true, ...eye(pg.className) }),
-    textField({ name: 'clearLabel', type: 'string?', defaultValue: "'Clear'", note: 'Accessible name for the clear button.', editorDefaultValue: 'Clear', clearable: true, placeholder: 'Clear', ...eye(pg.clearLabel) }),
-    enumField({ name: 'clearPlacement', type: "'auto' | 'inside' | 'outside'", defaultValue: "'auto'", note: 'Inside overlays the field edge; outside sits after it; auto picks outside when a trailing adornment is set.', options: clearPlacementOptions, placeholder: 'auto', clearLabel: 'Clear placement', ...eye(pg.clearPlacement) }),
-    boolField({ name: 'clearable', defaultValue: 'false', note: 'Appends a cross button that clears the value.', ...eyeFlag(pg.clearable) }),
-    boolField({ name: 'copyable', defaultValue: 'false', note: 'Adds a copy button beside the field.', ...eyeFlag(pg.copyable) }),
-    textField({ name: 'defaultValue', type: 'string?', defaultValue: "''", note: 'Baseline the clear button compares against; the cross hides while the value matches it.', editorDefaultValue: '', clearable: true, ...eye(pg.defaultValue) }),
+    textField({
+      name: 'autocomplete',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Native autocomplete token.',
+      clearable: true,
+      ...eye(pg.autocomplete),
+    }),
+    textField({
+      name: 'className',
+      type: 'string?',
+      defaultValue: "''",
+      note: 'Extra classes appended to the input.',
+      editorDefaultValue: '',
+      clearable: true,
+      ...eye(pg.className),
+    }),
+    textField({
+      name: 'clearLabel',
+      type: 'string?',
+      defaultValue: "'Clear'",
+      note: 'Accessible name for the clear button.',
+      editorDefaultValue: 'Clear',
+      clearable: true,
+      placeholder: 'Clear',
+      ...eye(pg.clearLabel),
+    }),
+    enumField({
+      name: 'clearPlacement',
+      type: "'auto' | 'inside' | 'outside'",
+      defaultValue: "'auto'",
+      note: 'Inside overlays the field edge; outside sits after it; auto picks outside when a trailing adornment is set.',
+      options: clearPlacementOptions,
+      placeholder: 'auto',
+      clearLabel: 'Clear placement',
+      ...eye(pg.clearPlacement),
+    }),
+    boolField({
+      name: 'clearable',
+      defaultValue: 'false',
+      note: 'Appends a cross button that clears the value.',
+      ...eyeFlag(pg.clearable),
+    }),
+    boolField({
+      name: 'copyable',
+      defaultValue: 'false',
+      note: 'Adds a copy button beside the field.',
+      ...eyeFlag(pg.copyable),
+    }),
+    textField({
+      name: 'defaultValue',
+      type: 'string?',
+      defaultValue: "''",
+      note: 'Baseline the clear button compares against; the cross hides while the value matches it.',
+      editorDefaultValue: '',
+      clearable: true,
+      ...eye(pg.defaultValue),
+    }),
     boolField({ name: 'disabled', defaultValue: 'false', note: 'Disables the input.', ...eyeFlag(pg.disabled) }),
-    boolField({ name: 'fullWidth', defaultValue: 'false', note: 'Stretches the field to its container width, for a field in a flex or grid row.', ...eyeFlag(pg.fullWidth) }),
-    boolField({ name: 'hideOutline', defaultValue: 'false', note: 'Drops the bordered field’s border and focus border while keeping its surface, padding, and text metrics.', ...eyeFlag(pg.hideOutline) }),
-    textField({ name: 'id', type: 'string?', defaultValue: '—', note: 'Native input id.', clearable: true, ...eye(pg.id) }),
-    textField({ name: 'inputClass', type: 'string?', defaultValue: 'built-in', note: 'Replaces the default input classes.', clearable: true, ...eye(pg.inputClass) }),
-    textField({ name: 'inputStyle', type: 'string?', defaultValue: '—', note: 'Inline style appended after the size metrics; sizes the field at runtime.', clearable: true, ...eye(pg.inputStyle) }),
-    textField({ name: 'inputmode', type: 'string?', defaultValue: '—', note: 'Native inputmode; NumberInput drives numeric/decimal.', clearable: true, ...eye(pg.inputmode) }),
+    boolField({
+      name: 'fullWidth',
+      defaultValue: 'false',
+      note: 'Stretches the field to its container width, for a field in a flex or grid row.',
+      ...eyeFlag(pg.fullWidth),
+    }),
+    boolField({
+      name: 'hideOutline',
+      defaultValue: 'false',
+      note: 'Drops the bordered field’s border and focus border while keeping its surface, padding, and text metrics.',
+      ...eyeFlag(pg.hideOutline),
+    }),
+    textField({
+      name: 'id',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Native input id.',
+      clearable: true,
+      ...eye(pg.id),
+    }),
+    textField({
+      name: 'inputClass',
+      type: 'string?',
+      defaultValue: 'built-in',
+      note: 'Replaces the default input classes.',
+      clearable: true,
+      ...eye(pg.inputClass),
+    }),
+    textField({
+      name: 'inputStyle',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Inline style appended after the size metrics; sizes the field at runtime.',
+      clearable: true,
+      ...eye(pg.inputStyle),
+    }),
+    textField({
+      name: 'inputmode',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Native inputmode; NumberInput drives numeric/decimal.',
+      clearable: true,
+      ...eye(pg.inputmode),
+    }),
     snippetField({
       name: 'leading',
       note: 'Adornment block rendered before the text, positioned inside the frame.',
@@ -189,8 +276,22 @@
       onChange: value => stage(pg.leading, value),
       toggle: eyeToggle(pg.leading),
     }),
-    textField({ name: 'name', type: 'string?', defaultValue: '—', note: 'Native input name.', clearable: true, ...eye(pg.name) }),
-    textField({ name: 'placeholder', type: 'string?', defaultValue: '—', note: 'Native placeholder.', clearable: true, ...eye(pg.placeholder) }),
+    textField({
+      name: 'name',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Native input name.',
+      clearable: true,
+      ...eye(pg.name),
+    }),
+    textField({
+      name: 'placeholder',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Native placeholder.',
+      clearable: true,
+      ...eye(pg.placeholder),
+    }),
     componentRatiosField({
       base: TEXT_INPUT_RATIOS,
       type: 'TextInputRatioOverrides?',
@@ -199,8 +300,20 @@
     }),
     boolField({ name: 'readonly', defaultValue: 'false', note: 'Read-only input.', ...eyeFlag(pg.readonly) }),
     boolField({ name: 'required', defaultValue: 'false', note: 'Native required flag.', ...eyeFlag(pg.required) }),
-    sizeField({ note: 'Control scale; numbers are icon-scale pixels interpolated between the steps.', ...eye(pg.size) }),
-    enumField({ name: 'textAlign', type: "'start' | 'center' | 'end'", defaultValue: '—', note: 'Text alignment of the value and placeholder; start/end follow the writing direction.', options: textAlignOptions, placeholder: 'default', clearLabel: 'Clear text align', ...eye(pg.textAlign) }),
+    sizeField({
+      note: 'Control scale; numbers are icon-scale pixels interpolated between the steps.',
+      ...eye(pg.size),
+    }),
+    enumField({
+      name: 'textAlign',
+      type: "'start' | 'center' | 'end'",
+      defaultValue: '—',
+      note: 'Text alignment of the value and placeholder; start/end follow the writing direction.',
+      options: textAlignOptions,
+      placeholder: 'default',
+      clearLabel: 'Clear text align',
+      ...eye(pg.textAlign),
+    }),
     snippetField({
       name: 'trailer',
       note: 'Content rendered outside the field, after it, in a size-scaled row.',
@@ -215,7 +328,16 @@
       onChange: value => stage(pg.trailing, value),
       toggle: eyeToggle(pg.trailing),
     }),
-    textField({ name: 'type', type: 'string?', defaultValue: "'text'", note: 'Native input type; PasswordInput and SearchInput drive it.', editorDefaultValue: 'text', clearable: true, placeholder: 'text', ...eye(pg.type) }),
+    textField({
+      name: 'type',
+      type: 'string?',
+      defaultValue: "'text'",
+      note: 'Native input type; PasswordInput and SearchInput drive it.',
+      editorDefaultValue: 'text',
+      clearable: true,
+      placeholder: 'text',
+      ...eye(pg.type),
+    }),
     {
       name: 'value',
       type: 'string',
@@ -228,8 +350,24 @@
       toggle: eyeResetToggle(pg.value, () => (pg.value.value = '')),
       sync: { kind: 'script' },
     },
-    enumField({ name: 'variant', type: "'bordered' | 'embedded'", defaultValue: "'bordered'", note: 'Chrome variant; embedded drops the border, the background, and the focus ring for a field rendered inside another surface.', options: variantOptions, placeholder: 'bordered', clearLabel: 'Clear variant', ...eye(pg.variant) }),
-    textField({ name: 'wrapperStyle', type: 'string?', defaultValue: '—', note: 'Style for the wrapping frame: the adornments’ metric custom properties and any frame-level layout a composite supplies.', clearable: true, ...eye(pg.wrapperStyle) }),
+    enumField({
+      name: 'variant',
+      type: "'bordered' | 'embedded'",
+      defaultValue: "'bordered'",
+      note: 'Chrome variant; embedded drops the border, the background, and the focus ring for a field rendered inside another surface.',
+      options: variantOptions,
+      placeholder: 'bordered',
+      clearLabel: 'Clear variant',
+      ...eye(pg.variant),
+    }),
+    textField({
+      name: 'wrapperStyle',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Style for the wrapping frame: the adornments’ metric custom properties and any frame-level layout a composite supplies.',
+      clearable: true,
+      ...eye(pg.wrapperStyle),
+    }),
     { name: 'inputRef', type: 'HTMLInputElement | null', defaultValue: 'null', note: 'Bindable native input.' },
     {
       name: 'onClear',
@@ -250,7 +388,6 @@
     { name: 'onpointerdown', type: '(event: PointerEvent) => void', defaultValue: '—', note: 'Pointer-down callback.' },
     { name: 'onpointerup', type: '(event: PointerEvent) => void', defaultValue: '—', note: 'Pointer-up callback.' },
   ])
-
 </script>
 
 {#snippet demoLeading()}
@@ -266,44 +403,42 @@
 {/snippet}
 
 <ShowcasePage
-    {fields}
-    title="TextInput"
-    {code}
-    onReset={clearPlayground}
-    scope={{ applyLabel: i18n.t('common.apply') }}
-
-    sync={{ tag: 'TextInput' }}
-  >
-    <TextInput
-      bind:value={pg.value.value}
-      bind:inputRef={demoInputRef}
-      ariaLabel={demoAriaLabel}
-      placeholder={applied(pg.placeholder) || undefined}
-      size={demoSize}
-      ratios={demoRatios}
-      {disabled}
-      {readonly}
-      {required}
-      hideOutline={hideOutline}
-      fullWidth={fullWidth}
-      id={applied(pg.id) || undefined}
-      type={applied(pg.type) || undefined}
-      autocomplete={demoAutocomplete}
-      inputmode={demoInputmode}
-      name={applied(pg.name) || undefined}
-      inputClass={applied(pg.inputClass) || undefined}
-      variant={demoVariant}
-      inputStyle={applied(pg.inputStyle) || undefined}
-      wrapperStyle={applied(pg.wrapperStyle) || undefined}
-      className={demoClassName}
-      textAlign={demoTextAlign}
-      {clearable}
-      {copyable}
-      clearLabel={demoClearLabel}
-      clearPlacement={demoClearPlacement}
-      defaultValue={demoDefaultValue}
-      leading={applied(pg.leading) ? demoLeading : undefined}
-      trailing={applied(pg.trailing) ? demoTrailing : undefined}
-      trailer={applied(pg.trailer) ? demoTrailer : undefined} />
-    <span class="text-sm text-slate-400">value: {pg.value.value || '—'}</span>
-  </ShowcasePage>
+  {fields}
+  title="TextInput"
+  {code}
+  {history}
+  scope={{ applyLabel: i18n.t('common.apply') }}
+  sync={{ tag: 'TextInput' }}>
+  <TextInput
+    bind:value={pg.value.value}
+    bind:inputRef={demoInputRef}
+    ariaLabel={demoAriaLabel}
+    placeholder={applied(pg.placeholder) || undefined}
+    size={demoSize}
+    ratios={demoRatios}
+    {disabled}
+    {readonly}
+    {required}
+    {hideOutline}
+    {fullWidth}
+    id={applied(pg.id) || undefined}
+    type={applied(pg.type) || undefined}
+    autocomplete={demoAutocomplete}
+    inputmode={demoInputmode}
+    name={applied(pg.name) || undefined}
+    inputClass={applied(pg.inputClass) || undefined}
+    variant={demoVariant}
+    inputStyle={applied(pg.inputStyle) || undefined}
+    wrapperStyle={applied(pg.wrapperStyle) || undefined}
+    className={demoClassName}
+    textAlign={demoTextAlign}
+    {clearable}
+    {copyable}
+    clearLabel={demoClearLabel}
+    clearPlacement={demoClearPlacement}
+    defaultValue={demoDefaultValue}
+    leading={applied(pg.leading) ? demoLeading : undefined}
+    trailing={applied(pg.trailing) ? demoTrailing : undefined}
+    trailer={applied(pg.trailer) ? demoTrailer : undefined} />
+  <span class="text-sm text-slate-400">value: {pg.value.value || '—'}</span>
+</ShowcasePage>

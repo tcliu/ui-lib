@@ -2,6 +2,7 @@
   import Splitter from '#lib/components/Splitter.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import ShowcaseStage from '#showcase/shell/ShowcaseStage.svelte'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
   import { applied, appliedFlag, eye, eyeFlag, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
@@ -36,6 +37,44 @@
   let pgMax = $state(staged('', true))
   // Divider position: interaction state, not a curated option.
   let pgSplit = $state(160)
+
+  const HISTORY_SCOPES: Record<string, string> = {
+    ariaLabel: 'pgAriaLabel',
+    className: 'pgClassName',
+    invert: 'pgInvert',
+    lineClass: 'pgLineClass',
+    max: 'pgMax',
+    min: 'pgMin',
+    orientation: 'pgOrientation',
+    unit: 'pgUnit',
+    value: 'pgSplit',
+  }
+
+  const history = usePlaygroundHistory({
+    read: () => ({
+      pgOrientation,
+      pgUnit,
+      pgAriaLabel,
+      pgClassName,
+      pgLineClass,
+      pgInvert,
+      pgMin,
+      pgMax,
+      pgSplit,
+    }),
+    write: next => {
+      pgOrientation = next.pgOrientation
+      pgUnit = next.pgUnit
+      pgAriaLabel = next.pgAriaLabel
+      pgClassName = next.pgClassName
+      pgLineClass = next.pgLineClass
+      pgInvert = next.pgInvert
+      pgMin = next.pgMin
+      pgMax = next.pgMax
+      pgSplit = next.pgSplit
+    },
+    resolveScope: scope => HISTORY_SCOPES[scope] ?? scope,
+  })
 
   const orientationOptions = [
     { value: 'vertical', label: 'Vertical' },
@@ -81,26 +120,6 @@
     pgSplit = splitterPreset(orientation, (value || 'px') as SplitterUnit).value
   }
 
-  function clearPlayground(): void {
-    pgOrientation.value = 'vertical'
-    pgOrientation.on = false
-    pgUnit.value = 'px'
-    pgUnit.on = false
-    pgAriaLabel.value = ''
-    pgAriaLabel.on = false
-    pgClassName.value = ''
-    pgClassName.on = false
-    pgLineClass.value = ''
-    pgLineClass.on = false
-    pgInvert.value = 'no'
-    pgInvert.on = false
-    pgMin.value = ''
-    pgMin.on = true
-    pgMax.value = ''
-    pgMax.on = true
-    pgSplit = 160
-  }
-
   // The divider is interaction state shared with the drag handle: empty or
   // non-numeric edits leave it alone instead of clobbering the drag position.
   function applySplit(text: string): void {
@@ -122,7 +141,6 @@
     }),
   )
 
-  
   // Each editable row declares its Value editor and its snippet write-back
   // shape once; the sync table below derives from the same declarations.
   // Snippet edits surface in the Value column, and `syncSeed` holds the
@@ -130,60 +148,150 @@
   // and unit reseed the divider through the same appliers as the demo, so
   // snippet edits stay in range too.
   const fields: SyncableFieldConfig[] = $derived([
-    textField({ name: 'ariaLabel', type: 'string?', defaultValue: "i18n 'splitter.resize'", note: 'Accessible name for the separator.', clearable: true, ...eye(pgAriaLabel) }),
-    textField({ name: 'className', type: 'string?', defaultValue: "''", note: 'Extra classes for the separator handle.', editorDefaultValue: '', clearable: true, ...eye(pgClassName) }),
-    boolField({ name: 'invert', defaultValue: 'false', note: 'Flips drag and arrow-key deltas for a pane anchored on the far side of the handle (right or bottom panes).', ...eyeFlag(pgInvert) }),
-    textField({ name: 'lineClass', type: 'string?', defaultValue: "''", note: 'Extra classes for the visible divider line.', editorDefaultValue: '', clearable: true, ...eye(pgLineClass) }),
-    { name: 'max', type: 'number?', defaultValue: '—', note: 'Upper clamp for the divider position; unset follows the orientation/unit preset.', editor: 'number', clearable: true, ...eye(pgMax), onChange: value => stage(pgMax, value), toggle: eyeToggle(pgMax), sync: { kind: 'number' } },
-    { name: 'min', type: 'number?', defaultValue: '—', note: 'Lower clamp for the divider position; unset follows the orientation/unit preset.', editor: 'number', clearable: true, ...eye(pgMin), onChange: value => stage(pgMin, value), toggle: eyeToggle(pgMin), sync: { kind: 'number' } },
-    enumField({ name: 'orientation', type: "'vertical' | 'horizontal'", defaultValue: "'vertical'", note: 'Vertical splits left/right; horizontal splits top/bottom.', options: orientationOptions, placeholder: 'vertical', clearLabel: 'Clear orientation', ...eye(pgOrientation), onChange: applyOrientation }),
-    enumField({ name: 'unit', type: "'px' | '%'", defaultValue: "'px'", note: 'Unit for the value, drag delta, and arrow-key step.', options: unitOptions, placeholder: 'px', clearLabel: 'Clear unit', ...eye(pgUnit), onChange: applyUnit }),
-    { name: 'value', type: 'number', defaultValue: '—', note: 'Divider position in pixels or percent; drive it from onChange (the seed reads it from scope).', editor: 'number', value: String(pgSplit), onChange: applySplit },
-    { name: 'getContainer', type: '() => HTMLElement | null', defaultValue: '—', note: 'Explicit flex container that establishes the % basis; unset measures the wrapper’s parent.' },
-    { name: 'onChange', type: '(value: number) => void', defaultValue: '—', note: 'Fires while dragging and on arrow-key nudges.' },
-    { name: 'onDragEnd', type: '() => void', defaultValue: '—', note: 'Fires after a drag or keyboard nudge completes.' },
+    textField({
+      name: 'ariaLabel',
+      type: 'string?',
+      defaultValue: "i18n 'splitter.resize'",
+      note: 'Accessible name for the separator.',
+      clearable: true,
+      ...eye(pgAriaLabel),
+    }),
+    textField({
+      name: 'className',
+      type: 'string?',
+      defaultValue: "''",
+      note: 'Extra classes for the separator handle.',
+      editorDefaultValue: '',
+      clearable: true,
+      ...eye(pgClassName),
+    }),
+    boolField({
+      name: 'invert',
+      defaultValue: 'false',
+      note: 'Flips drag and arrow-key deltas for a pane anchored on the far side of the handle (right or bottom panes).',
+      ...eyeFlag(pgInvert),
+    }),
+    textField({
+      name: 'lineClass',
+      type: 'string?',
+      defaultValue: "''",
+      note: 'Extra classes for the visible divider line.',
+      editorDefaultValue: '',
+      clearable: true,
+      ...eye(pgLineClass),
+    }),
+    {
+      name: 'max',
+      type: 'number?',
+      defaultValue: '—',
+      note: 'Upper clamp for the divider position; unset follows the orientation/unit preset.',
+      editor: 'number',
+      clearable: true,
+      ...eye(pgMax),
+      onChange: value => stage(pgMax, value),
+      toggle: eyeToggle(pgMax),
+      sync: { kind: 'number' },
+    },
+    {
+      name: 'min',
+      type: 'number?',
+      defaultValue: '—',
+      note: 'Lower clamp for the divider position; unset follows the orientation/unit preset.',
+      editor: 'number',
+      clearable: true,
+      ...eye(pgMin),
+      onChange: value => stage(pgMin, value),
+      toggle: eyeToggle(pgMin),
+      sync: { kind: 'number' },
+    },
+    enumField({
+      name: 'orientation',
+      type: "'vertical' | 'horizontal'",
+      defaultValue: "'vertical'",
+      note: 'Vertical splits left/right; horizontal splits top/bottom.',
+      options: orientationOptions,
+      placeholder: 'vertical',
+      clearLabel: 'Clear orientation',
+      ...eye(pgOrientation),
+      onChange: applyOrientation,
+    }),
+    enumField({
+      name: 'unit',
+      type: "'px' | '%'",
+      defaultValue: "'px'",
+      note: 'Unit for the value, drag delta, and arrow-key step.',
+      options: unitOptions,
+      placeholder: 'px',
+      clearLabel: 'Clear unit',
+      ...eye(pgUnit),
+      onChange: applyUnit,
+    }),
+    {
+      name: 'value',
+      type: 'number',
+      defaultValue: '—',
+      note: 'Divider position in pixels or percent; drive it from onChange (the seed reads it from scope).',
+      editor: 'number',
+      value: String(pgSplit),
+      onChange: applySplit,
+    },
+    {
+      name: 'getContainer',
+      type: '() => HTMLElement | null',
+      defaultValue: '—',
+      note: 'Explicit flex container that establishes the % basis; unset measures the wrapper’s parent.',
+    },
+    {
+      name: 'onChange',
+      type: '(value: number) => void',
+      defaultValue: '—',
+      note: 'Fires while dragging and on arrow-key nudges.',
+    },
+    {
+      name: 'onDragEnd',
+      type: '() => void',
+      defaultValue: '—',
+      note: 'Fires after a drag or keyboard nudge completes.',
+    },
   ])
-
 
   // The seed covers every override except the divider position and pane labels
   // (the snippet reads them from scope), so only drags and locale changes need
   // a scope refresh; everything else reseeds. The refresh preserves the editor
   // text by recompiling the draft.
-  </script>
+</script>
 
 <ShowcasePage
-    {fields}
-    title="Splitter"
-    {code}
-    onReset={clearPlayground}
-    scope={{
-      initialSplit: pgSplit,
-      leftLabel,
-      rightLabel,
-    }}
-
-    sync={{ tag: 'Splitter' }}
-    scopeRefresh={() => [pgSplit, leftLabel, rightLabel]}
-  >
-    <ShowcaseStage paneClass="w-full">
-      <div class={orientation === 'horizontal' ? `${SPLITTER_WRAPPER} flex-col` : SPLITTER_WRAPPER}>
-        <div
-          class={SPLITTER_PANE}
-          style={orientation === 'horizontal' ? `height:${pgSplit}${unit}` : `width:${pgSplit}${unit}`}>
-          {leftLabel}
-        </div>
-        <Splitter
-          value={pgSplit}
-          min={demoMin}
-          max={demoMax}
-          onChange={next => (pgSplit = next)}
-          orientation={demoOrientation}
-          unit={demoUnit}
-          ariaLabel={demoAriaLabel}
-          className={demoClassName}
-          lineClass={demoLineClass}
-          invert={demoInvert} />
-        <div class={SPLITTER_MAIN}>{rightLabel}</div>
+  {fields}
+  title="Splitter"
+  {code}
+  {history}
+  scope={{
+    initialSplit: pgSplit,
+    leftLabel,
+    rightLabel,
+  }}
+  sync={{ tag: 'Splitter' }}
+  scopeRefresh={() => [pgSplit, leftLabel, rightLabel]}>
+  <ShowcaseStage paneClass="w-full">
+    <div class={orientation === 'horizontal' ? `${SPLITTER_WRAPPER} flex-col` : SPLITTER_WRAPPER}>
+      <div
+        class={SPLITTER_PANE}
+        style={orientation === 'horizontal' ? `height:${pgSplit}${unit}` : `width:${pgSplit}${unit}`}>
+        {leftLabel}
       </div>
-    </ShowcaseStage>
-  </ShowcasePage>
+      <Splitter
+        value={pgSplit}
+        min={demoMin}
+        max={demoMax}
+        onChange={next => (pgSplit = next)}
+        orientation={demoOrientation}
+        unit={demoUnit}
+        ariaLabel={demoAriaLabel}
+        className={demoClassName}
+        lineClass={demoLineClass}
+        invert={demoInvert} />
+      <div class={SPLITTER_MAIN}>{rightLabel}</div>
+    </div>
+  </ShowcaseStage>
+</ShowcasePage>

@@ -10,6 +10,8 @@
 // cleared form applies no overrides.
 import { boolAttrLine, enumAttrLine, sizeAttrLine, textAttrLine, type TriState } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
+import type { EditorRatioOverrides } from '#lib/components/code-editor-styles'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 
 // The document types the wrapped editor loads a language pack for (see
 // CodeEditor's LANGUAGE_LOADERS). Offering only these keeps every panel choice
@@ -45,6 +47,7 @@ export interface LazyCodeEditorSnippetState {
   editorAriaLabel: Staged<string>
   recreateKey: Staged<string>
   size: Staged<string>
+  ratios?: Staged<EditorRatioOverrides>
 }
 
 // A max-length line: omitted while the eye is off, unset, at the component
@@ -57,7 +60,7 @@ function maxLengthLine(pair: Staged<string>, indent: number, def = ''): string[]
   return Number.isInteger(parsed) && parsed >= 0 ? [`${' '.repeat(indent)}maxContentLength={${parsed}}`] : []
 }
 
-export function buildLazyCodeEditorSnippet({ docType, editable, containerClass, editorClass, maxContentLength, autoFocus, editorAriaLabel, recreateKey, size }: LazyCodeEditorSnippetState): string {
+export function buildLazyCodeEditorSnippet({ docType, editable, containerClass, editorClass, maxContentLength, autoFocus, editorAriaLabel, recreateKey, size, ratios }: LazyCodeEditorSnippetState): string {
   const resolvedDocType = docType.value || DEFAULT_DOC_TYPE
   return [
     '<div class="h-64 w-full max-w-xl">',
@@ -69,6 +72,7 @@ export function buildLazyCodeEditorSnippet({ docType, editable, containerClass, 
     ...enumAttrLine('docType', { on: docType.on, value: resolvedDocType }, 'text', '    '),
     ...boolAttrLine('editable', editable, 'yes', '    '),
     ...sizeAttrLine(size, '    '),
+    ...(ratios ? ratiosAttrLine(ratios, '    ') : []),
     ...textAttrLine('containerClass', containerClass, '    '),
     ...textAttrLine('editorClass', editorClass, '    '),
     ...maxLengthLine(maxContentLength, 4, '0'),

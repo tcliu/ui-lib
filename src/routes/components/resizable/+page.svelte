@@ -1,8 +1,18 @@
 <script lang="ts">
   import Resizable from '#lib/components/Resizable.svelte'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
-  import { applied, appliedFlag, eye, eyeFlag, eyeResetToggle, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
+  import {
+    applied,
+    appliedFlag,
+    eye,
+    eyeFlag,
+    eyeResetToggle,
+    eyeToggle,
+    stage,
+    staged,
+  } from '#showcase/playground/staged.js'
   import { textField, boolField, snippetDialog, snippetField } from '#showcase/playground/snippet-field.js'
   import { type TriState } from '#showcase/playground/snippet-build.js'
   import {
@@ -42,6 +52,44 @@
   // Pointer-only handles stay out of the tab order; totals are still announced
   // by the pointer drag.
   let pgPointerOnlyHandles = $state(staged('no' as TriState))
+
+  const HISTORY_SCOPES: Record<string, string> = {
+    children: 'pgChildren',
+    className: 'pgClassName',
+    height: 'pgHeight',
+    maxHeight: 'pgMaxHeight',
+    maxWidth: 'pgMaxWidth',
+    minHeight: 'pgMinHeight',
+    minWidth: 'pgMinWidth',
+    pointerOnlyHandles: 'pgPointerOnlyHandles',
+    width: 'pgWidth',
+  }
+
+  const history = usePlaygroundHistory({
+    read: () => ({
+      pgMinWidth,
+      pgMinHeight,
+      pgMaxWidth,
+      pgMaxHeight,
+      pgChildren,
+      pgWidth,
+      pgHeight,
+      pgClassName,
+      pgPointerOnlyHandles,
+    }),
+    write: next => {
+      pgMinWidth = next.pgMinWidth
+      pgMinHeight = next.pgMinHeight
+      pgMaxWidth = next.pgMaxWidth
+      pgMaxHeight = next.pgMaxHeight
+      pgChildren = next.pgChildren
+      pgWidth = next.pgWidth
+      pgHeight = next.pgHeight
+      pgClassName = next.pgClassName
+      pgPointerOnlyHandles = next.pgPointerOnlyHandles
+    },
+    resolveScope: scope => HISTORY_SCOPES[scope] ?? scope,
+  })
 
   const minWidth = $derived.by(() => {
     const value = applied(pgMinWidth)
@@ -84,25 +132,6 @@
     }
   }
 
-  function clearPlayground(): void {
-    pgMinWidth.value = '0'
-    pgMinWidth.on = false
-    pgMinHeight.value = '0'
-    pgMinHeight.on = false
-    pgMaxWidth.value = ''
-    pgMaxWidth.on = false
-    pgMaxHeight.value = ''
-    pgMaxHeight.on = false
-    pgChildren.value = ''
-    pgChildren.on = true
-    pgWidth = RESIZABLE_DEFAULT_WIDTH
-    pgHeight = RESIZABLE_DEFAULT_HEIGHT
-    pgClassName.value = ''
-    pgClassName.on = false
-    pgPointerOnlyHandles.value = 'no'
-    pgPointerOnlyHandles.on = false
-  }
-
   const code = $derived.by(() =>
     buildResizableSnippet({
       minWidth: pgMinWidth,
@@ -115,7 +144,6 @@
     }),
   )
 
-  
   // Each editable row declares its Value editor and its snippet write-back
   // shape once; the sync table below derives from the same declarations.
   // Snippet edits surface in the Value column, and `syncSeed` holds the
@@ -140,71 +168,156 @@
       ),
       toggle: eyeResetToggle(pgChildren, () => (pgChildren.value = '')),
     }),
-    textField({ name: 'className', type: 'string?', defaultValue: "''", note: 'Extra classes for the container.', editorDefaultValue: '', clearable: true, ...eye(pgClassName) }),
-    { name: 'height', type: 'number', defaultValue: '—', note: 'Container height in pixels; drive it from onResize.', editor: 'number', value: String(pgHeight), onChange: applyHeightText }, // No eye: required live state driving onResize; omission would break the demo.
-    { name: 'maxHeight', type: "number | 'parent'?", defaultValue: 'unbounded', note: "Upper clamp for the container height; 'parent' bounds it to the parent's content box.", editor: 'text', clearable: true, ...eye(pgMaxHeight), onChange: value => stage(pgMaxHeight, value), toggle: eyeToggle(pgMaxHeight), sync: { kind: 'custom', read: attrs => {
-      const attr = attrs?.get('maxHeight')
-      // Absent restores the default, like the builder omitting the line;
-      // 'parent' and numeric shapes set, anything else is custom code the
-      // playground leaves alone.
-      if (!attr) return ''
-      if (attr.kind === 'string' && attr.value === 'parent') return 'parent'
-      if (attr.kind === 'expression' && /^\d+(\.\d+)?$/.test(attr.value)) return attr.value
-      return undefined
-    } } },
-    { name: 'maxWidth', type: "number | 'parent'?", defaultValue: 'unbounded', note: "Upper clamp for the container width; 'parent' bounds it to the parent's content box.", editor: 'text', clearable: true, ...eye(pgMaxWidth), onChange: value => stage(pgMaxWidth, value), toggle: eyeToggle(pgMaxWidth), sync: { kind: 'custom', read: attrs => {
-      const attr = attrs?.get('maxWidth')
-      // Absent restores the default, like the builder omitting the line;
-      // 'parent' and numeric shapes set, anything else is custom code the
-      // playground leaves alone.
-      if (!attr) return ''
-      if (attr.kind === 'string' && attr.value === 'parent') return 'parent'
-      if (attr.kind === 'expression' && /^\d+(\.\d+)?$/.test(attr.value)) return attr.value
-      return undefined
-    } } },
-    { name: 'minHeight', type: 'number?', defaultValue: '0', editorDefaultValue: '0', note: 'Lower clamp for the container height.', editor: 'number', clearable: true, ...eye(pgMinHeight), onChange: value => stage(pgMinHeight, value), placeholder: '0', toggle: eyeToggle(pgMinHeight), sync: { kind: 'number' } },
-    { name: 'minWidth', type: 'number?', defaultValue: '0', editorDefaultValue: '0', note: 'Lower clamp for the container width.', editor: 'number', clearable: true, ...eye(pgMinWidth), onChange: value => stage(pgMinWidth, value), placeholder: '0', toggle: eyeToggle(pgMinWidth), sync: { kind: 'number' } },
-    boolField({ name: 'pointerOnlyHandles', defaultValue: 'false', note: 'Keeps the drag handles out of the tab order; pointer drags still work.', ...eyeFlag(pgPointerOnlyHandles) }),
-    { name: 'width', type: 'number', defaultValue: '—', note: 'Container width in pixels; drive it from onResize.', editor: 'number', value: String(pgWidth), onChange: applyWidthText }, // No eye: required live state driving onResize; omission would break the demo.
-    { name: 'onResize', type: '(width: number, height?: number) => void', defaultValue: '—', note: 'Fires while dragging and on arrow-key nudges (`height` is `undefined` in width-only mode).' },
+    textField({
+      name: 'className',
+      type: 'string?',
+      defaultValue: "''",
+      note: 'Extra classes for the container.',
+      editorDefaultValue: '',
+      clearable: true,
+      ...eye(pgClassName),
+    }),
+    {
+      name: 'height',
+      type: 'number',
+      defaultValue: '—',
+      note: 'Container height in pixels; drive it from onResize.',
+      editor: 'number',
+      value: String(pgHeight),
+      onChange: applyHeightText,
+    }, // No eye: required live state driving onResize; omission would break the demo.
+    {
+      name: 'maxHeight',
+      type: "number | 'parent'?",
+      defaultValue: 'unbounded',
+      note: "Upper clamp for the container height; 'parent' bounds it to the parent's content box.",
+      editor: 'text',
+      clearable: true,
+      ...eye(pgMaxHeight),
+      onChange: value => stage(pgMaxHeight, value),
+      toggle: eyeToggle(pgMaxHeight),
+      sync: {
+        kind: 'custom',
+        read: attrs => {
+          const attr = attrs?.get('maxHeight')
+          // Absent restores the default, like the builder omitting the line;
+          // 'parent' and numeric shapes set, anything else is custom code the
+          // playground leaves alone.
+          if (!attr) return ''
+          if (attr.kind === 'string' && attr.value === 'parent') return 'parent'
+          if (attr.kind === 'expression' && /^\d+(\.\d+)?$/.test(attr.value)) return attr.value
+          return undefined
+        },
+      },
+    },
+    {
+      name: 'maxWidth',
+      type: "number | 'parent'?",
+      defaultValue: 'unbounded',
+      note: "Upper clamp for the container width; 'parent' bounds it to the parent's content box.",
+      editor: 'text',
+      clearable: true,
+      ...eye(pgMaxWidth),
+      onChange: value => stage(pgMaxWidth, value),
+      toggle: eyeToggle(pgMaxWidth),
+      sync: {
+        kind: 'custom',
+        read: attrs => {
+          const attr = attrs?.get('maxWidth')
+          // Absent restores the default, like the builder omitting the line;
+          // 'parent' and numeric shapes set, anything else is custom code the
+          // playground leaves alone.
+          if (!attr) return ''
+          if (attr.kind === 'string' && attr.value === 'parent') return 'parent'
+          if (attr.kind === 'expression' && /^\d+(\.\d+)?$/.test(attr.value)) return attr.value
+          return undefined
+        },
+      },
+    },
+    {
+      name: 'minHeight',
+      type: 'number?',
+      defaultValue: '0',
+      editorDefaultValue: '0',
+      note: 'Lower clamp for the container height.',
+      editor: 'number',
+      clearable: true,
+      ...eye(pgMinHeight),
+      onChange: value => stage(pgMinHeight, value),
+      placeholder: '0',
+      toggle: eyeToggle(pgMinHeight),
+      sync: { kind: 'number' },
+    },
+    {
+      name: 'minWidth',
+      type: 'number?',
+      defaultValue: '0',
+      editorDefaultValue: '0',
+      note: 'Lower clamp for the container width.',
+      editor: 'number',
+      clearable: true,
+      ...eye(pgMinWidth),
+      onChange: value => stage(pgMinWidth, value),
+      placeholder: '0',
+      toggle: eyeToggle(pgMinWidth),
+      sync: { kind: 'number' },
+    },
+    boolField({
+      name: 'pointerOnlyHandles',
+      defaultValue: 'false',
+      note: 'Keeps the drag handles out of the tab order; pointer drags still work.',
+      ...eyeFlag(pgPointerOnlyHandles),
+    }),
+    {
+      name: 'width',
+      type: 'number',
+      defaultValue: '—',
+      note: 'Container width in pixels; drive it from onResize.',
+      editor: 'number',
+      value: String(pgWidth),
+      onChange: applyWidthText,
+    }, // No eye: required live state driving onResize; omission would break the demo.
+    {
+      name: 'onResize',
+      type: '(width: number, height?: number) => void',
+      defaultValue: '—',
+      note: 'Fires while dragging and on arrow-key nudges (`height` is `undefined` in width-only mode).',
+    },
   ])
-
 
   // The seed covers every override except the live size (the snippet reads it
   // from scope through script-locals), so only drags need a scope refresh;
   // everything else reseeds. The refresh preserves the editor text by
   // recompiling the draft.
-  </script>
+</script>
 
 <ShowcasePage
-    {fields}
-    title="Resizable"
-    {code}
-    onReset={clearPlayground}
-    scope={{
-      initialWidth: pgWidth,
-      initialHeight: pgHeight,
-      contentLabel: sizeLabel,
-    }}
-
-    sync={{ tag: 'Resizable' }}
-    scopeRefresh={() => [pgWidth, pgHeight]}
-  >
-    <div class={RESIZABLE_SCROLLPORT} tabindex="-1">
-      <Resizable
-        width={pgWidth}
-        height={pgHeight}
-        onResize={(nextWidth, nextHeight) => {
-          pgWidth = nextWidth
-          pgHeight = nextHeight
-        }}
-        {minWidth}
-        {minHeight}
-        {maxWidth}
-        {maxHeight}
-        className={demoClassName}
-        {pointerOnlyHandles}>
-        <div class={demoContentClass}>{sizeLabel}</div>
-      </Resizable>
-    </div>
-  </ShowcasePage>
+  {fields}
+  title="Resizable"
+  {code}
+  {history}
+  scope={{
+    initialWidth: pgWidth,
+    initialHeight: pgHeight,
+    contentLabel: sizeLabel,
+  }}
+  sync={{ tag: 'Resizable' }}
+  scopeRefresh={() => [pgWidth, pgHeight]}>
+  <div class={RESIZABLE_SCROLLPORT} tabindex="-1">
+    <Resizable
+      width={pgWidth}
+      height={pgHeight}
+      onResize={(nextWidth, nextHeight) => {
+        pgWidth = nextWidth
+        pgHeight = nextHeight
+      }}
+      {minWidth}
+      {minHeight}
+      {maxWidth}
+      {maxHeight}
+      className={demoClassName}
+      {pointerOnlyHandles}>
+      <div class={demoContentClass}>{sizeLabel}</div>
+    </Resizable>
+  </div>
+</ShowcasePage>

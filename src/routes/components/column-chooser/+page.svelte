@@ -2,6 +2,7 @@
   import ColumnChooser from '#lib/components/ColumnChooser.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
   import { applied, eye, eyeResetToggle, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
@@ -16,6 +17,8 @@
     parseColumnsValue,
     seedColumns,
   } from './demo-snippet'
+  import { appliedRatios, componentRatiosField } from '#showcase/playground/text-input-ratios.js'
+  import { COLCHOOSER_RATIOS, type ColumnChooserRatioOverrides } from '#lib/components/ColumnChooser.svelte'
 
   const i18n = getI18nContext()
 
@@ -31,8 +34,30 @@
   let pgTriggerLabel = $state(staged(CHOOSER_LABEL, true))
   let pgResetAriaLabel = $state(staged(CHOOSER_RESET_LABEL, true))
   let pgSize = $state(staged('md'))
+  let pgRatios = $state(staged({} as ColumnChooserRatioOverrides))
   // Stage width is interaction state, not a curated option; Reset restores it.
   let pgStageWidth = $state(COLUMNS_STAGE_DEFAULT_WIDTH)
+
+  const HISTORY_SCOPES: Record<string, string> = {
+    columns: 'pgColumns',
+    ratios: 'pgRatios',
+    resetAriaLabel: 'pgResetAriaLabel',
+    size: 'pgSize',
+    triggerLabel: 'pgTriggerLabel',
+  }
+
+  const history = usePlaygroundHistory({
+    read: () => ({ pgColumns, pgTriggerLabel, pgResetAriaLabel, pgSize, pgRatios, pgStageWidth }),
+    write: next => {
+      pgColumns = next.pgColumns
+      pgTriggerLabel = next.pgTriggerLabel
+      pgResetAriaLabel = next.pgResetAriaLabel
+      pgSize = next.pgSize
+      pgRatios = next.pgRatios
+      pgStageWidth = next.pgStageWidth
+    },
+    resolveScope: scope => HISTORY_SCOPES[scope] ?? scope,
+  })
 
   const hiddenCount = $derived(pgColumns.value.filter(column => !column.checked).length)
   const demoSize = $derived.by(() => {
@@ -48,17 +73,7 @@
     pgColumns.value = pgColumns.value.map(column => ({ ...column, checked: true }))
   }
 
-  function clearPlayground(): void {
-    pgTriggerLabel.value = CHOOSER_LABEL
-    pgTriggerLabel.on = true
-    pgResetAriaLabel.value = CHOOSER_RESET_LABEL
-    pgResetAriaLabel.on = true
-    pgSize.value = 'md'
-    pgSize.on = false
-    pgColumns.value = seedColumns()
-    pgColumns.on = true
-    pgStageWidth = COLUMNS_STAGE_DEFAULT_WIDTH
-  }
+  const demoRatios = $derived(appliedRatios(pgRatios))
 
   const code = $derived.by(() =>
     buildColumnChooserSnippet({
@@ -66,10 +81,10 @@
       resetAriaLabel: pgResetAriaLabel,
       columns: pgColumns,
       size: pgSize,
+      ratios: pgRatios,
     }),
   )
 
-  
   // Editable rows first (primitives and plain data, A–Z), then the function
   // props (A–Z).
   const fields: SyncableFieldConfig[] = $derived([
@@ -82,45 +97,77 @@
         const parsed = parseColumnsJson(draft)
         if (parsed) stage(pgColumns, parsed)
       },
-      dialog: { valid: (draft: string) => parseColumnsJson(draft) != null, invalidMessage: 'Invalid columns JSON. Use an array of { key, header, checked? } objects.' },
+      dialog: {
+        valid: (draft: string) => parseColumnsJson(draft) != null,
+        invalidMessage: 'Invalid columns JSON. Use an array of { key, header, checked? } objects.',
+      },
       toggle: eyeResetToggle(pgColumns, () => (pgColumns.value = seedColumns())),
-      sync: { kind: 'scriptJson', parseJson: parseColumnsValue, setJson: value => (pgColumns.value = value as typeof pgColumns.value) },
+      sync: {
+        kind: 'scriptJson',
+        parseJson: parseColumnsValue,
+        setJson: value => (pgColumns.value = value as typeof pgColumns.value),
+      },
     }),
     {
       name: 'resetAriaLabel',
       type: 'string',
       defaultValue: '—',
-      note: 'Accessible name and tooltip for the reset button.', editor: 'text', clearable: true, ...eye(pgResetAriaLabel), onChange: value => stage(pgResetAriaLabel, value), toggle: eyeToggle(pgResetAriaLabel), sync: { kind: 'scopeText', scopeRef: 'resetLabel' } },
-    sizeField({ note: 'Trigger, reset, and option scale; numbers are icon-scale pixels interpolated between the steps.', ...eye(pgSize) }),
-    { name: 'triggerLabel', type: 'string', defaultValue: '—', note: 'Accessible name and tooltip for the trigger.', editor: 'text', clearable: true, ...eye(pgTriggerLabel), onChange: value => stage(pgTriggerLabel, value), toggle: eyeToggle(pgTriggerLabel), sync: { kind: 'scopeText', scopeRef: 'chooserLabel' } },
+      note: 'Accessible name and tooltip for the reset button.',
+      editor: 'text',
+      clearable: true,
+      ...eye(pgResetAriaLabel),
+      onChange: value => stage(pgResetAriaLabel, value),
+      toggle: eyeToggle(pgResetAriaLabel),
+      sync: { kind: 'scopeText', scopeRef: 'resetLabel' },
+    },
+    sizeField({
+      note: 'Trigger, reset, and option scale; numbers are icon-scale pixels interpolated between the steps.',
+      ...eye(pgSize),
+    }),
+    componentRatiosField({
+      base: COLCHOOSER_RATIOS,
+      type: 'ColumnChooserRatioOverrides?',
+      note: 'Chooser layout, panel, and row ratios.',
+      value: pgRatios,
+    }),
+    {
+      name: 'triggerLabel',
+      type: 'string',
+      defaultValue: '—',
+      note: 'Accessible name and tooltip for the trigger.',
+      editor: 'text',
+      clearable: true,
+      ...eye(pgTriggerLabel),
+      onChange: value => stage(pgTriggerLabel, value),
+      toggle: eyeToggle(pgTriggerLabel),
+      sync: { kind: 'scopeText', scopeRef: 'chooserLabel' },
+    },
     { name: 'onReset', type: '() => void', defaultValue: '—', note: 'Fires when the reset button is pressed.' },
     {
       name: 'onToggle',
       type: '(key: string, checked: boolean) => void',
       defaultValue: '—',
       note: 'Fires when a column checkbox changes.',
-    }
+    },
   ])
-
 </script>
 
 <ShowcasePage
-    {fields}
-    title="ColumnChooser"
-    {code}
-    onReset={clearPlayground}
-    scope={{ chooserLabel: CHOOSER_LABEL, resetLabel: CHOOSER_RESET_LABEL }}
-    stage={{ minWidth: COLUMNS_STAGE_MIN_WIDTH }}
-    bind:stageWidth={pgStageWidth}
-
-    sync={{ tag: 'ColumnChooser' }}
-  >
-    <ColumnChooser
-      triggerLabel={applied(pgTriggerLabel) || CHOOSER_LABEL}
-      resetAriaLabel={applied(pgResetAriaLabel) || CHOOSER_RESET_LABEL}
-      columns={pgColumns.value}
-      size={demoSize}
-      onToggle={handleToggleColumn}
-      onReset={handleResetColumns} />
-    <span class="text-sm text-slate-400">hidden: {hiddenCount}</span>
-  </ShowcasePage>
+  {fields}
+  title="ColumnChooser"
+  {code}
+  {history}
+  scope={{ chooserLabel: CHOOSER_LABEL, resetLabel: CHOOSER_RESET_LABEL }}
+  stage={{ minWidth: COLUMNS_STAGE_MIN_WIDTH }}
+  bind:stageWidth={pgStageWidth}
+  sync={{ tag: 'ColumnChooser' }}>
+  <ColumnChooser
+    triggerLabel={applied(pgTriggerLabel) || CHOOSER_LABEL}
+    resetAriaLabel={applied(pgResetAriaLabel) || CHOOSER_RESET_LABEL}
+    columns={pgColumns.value}
+    size={demoSize}
+    ratios={demoRatios}
+    onToggle={handleToggleColumn}
+    onReset={handleResetColumns} />
+  <span class="text-sm text-slate-400">hidden: {hiddenCount}</span>
+</ShowcasePage>

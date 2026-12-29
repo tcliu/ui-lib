@@ -17,6 +17,7 @@ function state(overrides: Partial<ChipSnippetState> = {}): ChipSnippetState {
     removeButtonStyle: staged(''),
     style: staged(''),
     tooltip: staged(''),
+    ratios: staged({}),
     ...overrides,
   }
 }
@@ -115,6 +116,27 @@ describe('buildChipSnippet', () => {
   it('omits component defaults (the Value column prefills them)', () => {
     const source = buildChipSnippet(state({ removable: staged('yes', true), label: staged('Draft', true), disabled: staged('no', true) }))
     expect(source).not.toContain('disabled')
+  })
+
+  it('emits a partial ratios override in each branch only while its eye is on and non-empty', () => {
+    expect(buildChipSnippet(state({ ratios: staged({ padX: 0.75 }, true) }))).toContain(
+      '  ratios={{"padX":0.75}}',
+    )
+    expect(
+      buildChipSnippet(state({ active: staged('yes', true), ratios: staged({ padX: 0.75 }, true) })),
+    ).toContain('  ratios={{"padX":0.75}}')
+    expect(
+      buildChipSnippet(state({ removable: staged('yes', true), ratios: staged({ padX: 0.75 }, true) })),
+    ).toContain('    ratios={{"padX":0.75}}')
+
+    expect(buildChipSnippet(state({ ratios: staged({ padX: 0.75 }) }))).not.toContain('ratios=')
+    expect(buildChipSnippet(state({ ratios: staged({}, true) }))).not.toContain('ratios=')
+    expect(
+      buildChipSnippet(state({ active: staged('yes', true), ratios: staged({ padX: 0.75 }) })),
+    ).not.toContain('ratios=')
+    expect(
+      buildChipSnippet(state({ removable: staged('yes', true), ratios: staged({ padX: 0.75 }) })),
+    ).not.toContain('ratios=')
   })
 
   it('stages the eye-gated text rows until applied', () => {

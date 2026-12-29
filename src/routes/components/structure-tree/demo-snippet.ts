@@ -8,6 +8,8 @@
 import { extractScriptConst } from '#showcase/playground/snippet-attributes.js'
 import { boolAttrLine, sizeAttrLine, textAttrLine, type TriState } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
+import type { StructureRatioOverrides } from '#lib/components/StructureNode.svelte'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 
 export interface StructureTreeSnippetState {
   value: Staged<unknown>
@@ -15,6 +17,7 @@ export interface StructureTreeSnippetState {
   containerRowClass: Staged<string>
   leafRowClass: Staged<string>
   size: Staged<string>
+  ratios?: Staged<StructureRatioOverrides>
 }
 
 // Default tree contents, shared by the page and the snippet seed so the static
@@ -54,6 +57,7 @@ export function buildStructureTreeSnippet({
   containerRowClass,
   leafRowClass,
   size,
+  ratios,
 }: StructureTreeSnippetState): string {
   return [
     '<script>',
@@ -70,6 +74,7 @@ export function buildStructureTreeSnippet({
     // The size prefills its `md` default in the Value column; the builder omits
     // the default so Show-code stays minimal.
     ...sizeAttrLine(size),
+    ...(ratios ? ratiosAttrLine(ratios) : []),
     '/>',
   ].join('\n')
 }

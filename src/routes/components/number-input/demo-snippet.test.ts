@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createSnippetComponent } from '#showcase/playground/snippet-playground.js'
+import { syncSnippetToState } from '#showcase/playground/snippet-sync.js'
 import { staged } from '#showcase/playground/staged.js'
 import { buildNumberInputSnippet, type NumberInputSnippetState } from './demo-snippet'
 
@@ -10,6 +11,7 @@ function state(overrides: Partial<NumberInputSnippetState> = {}): NumberInputSni
     caretAtEnd: staged('', true),
     min: staged('', true),
     max: staged('', true),
+    snapBase: staged(''),
     step: staged('', true),
     placeholder: staged('', true),
     size: staged('', true),
@@ -69,6 +71,7 @@ describe('buildNumberInputSnippet', () => {
         ariaLabel: staged('Quantity', true),
         min: staged('0', true),
         max: staged('10', true),
+        snapBase: staged('0', true),
         step: staged('0.5', true),
         placeholder: staged('0', true),
         disabled: staged('yes', true),
@@ -88,6 +91,7 @@ describe('buildNumberInputSnippet', () => {
     expect(source).toContain('ariaLabel="Quantity"')
     expect(source).toContain('min={0}')
     expect(source).toContain('max={10}')
+    expect(source).toContain('snapBase={0}')
     expect(source).toContain('step={0.5}')
     expect(source).toContain('decrementLabel="Down"')
     expect(source).toContain('incrementLabel="Up"')
@@ -221,5 +225,20 @@ describe('buildNumberInputSnippet', () => {
   it('omits the size line when the key is absent', () => {
     const source = buildNumberInputSnippet({ ...state(), size: undefined })
     expect(source).not.toContain('size=')
+  })
+})
+
+describe('NumberInput show-code sync', () => {
+  it('syncs an edited value seed despite the bind directive', () => {
+    const writes: string[] = []
+    syncSnippetToState(
+      buildNumberInputSnippet(state()).replace('let value = $state("5")', 'let value = $state("12")'),
+      {
+        tag: 'NumberInput',
+        fields: [{ attr: 'value', kind: 'script', set: value => writes.push(value) }],
+        onDone: () => {},
+      },
+    )
+    expect(writes).toEqual(['12'])
   })
 })

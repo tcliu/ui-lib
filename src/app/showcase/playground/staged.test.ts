@@ -101,4 +101,17 @@ describe('eyeResetToggle', () => {
     expect(pair.value).toBe('Apply')
     expect(resets).toBe(1)
   })
+
+  it('forwards setEnabled to the pair without resetting the committed data', () => {
+    const pair = staged('Apply', true)
+    let resets = 0
+    const toggle = eyeResetToggle(pair, () => {
+      resets += 1
+      pair.value = 'Apply'
+    })
+    expect(toggle.setEnabled).toBeTypeOf('function')
+    toggle.setEnabled?.(false)
+    expect(pair.on).toBe(false)
+    expect(resets).toBe(0)
+  })
 })

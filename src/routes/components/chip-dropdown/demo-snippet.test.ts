@@ -22,6 +22,7 @@ function state(overrides: Partial<ChipDropdownSnippetState> = {}): ChipDropdownS
     clearLabel: staged('', true),
     autoPlace: staged('', true),
     panelClass: staged('', true),
+    ratios: staged({}),
     ...overrides,
   }
 }
@@ -149,6 +150,15 @@ describe('buildChipDropdownSnippet', () => {
     // The `md` default and an eye-off override both emit nothing.
     expect(buildChipDropdownSnippet(state({ size: staged('md', true) }))).not.toContain('size')
     expect(buildChipDropdownSnippet(state({ size: staged('lg') }))).not.toContain('size')
+  })
+
+  it('emits a partial ratios override only while its eye is on and non-empty', () => {
+    const off = buildChipDropdownSnippet(state({ ratios: staged({ padX: 0.75 }) }))
+    expect(off).not.toContain('ratios=')
+    expect(buildChipDropdownSnippet(state({ ratios: staged({}, true) }))).not.toContain('ratios=')
+    expect(buildChipDropdownSnippet(state({ ratios: staged({ padX: 0.75 }, true) }))).toContain(
+      '  ratios={{"padX":0.75}}',
+    )
   })
 
   it('seeds the committed value as script-local state', () => {

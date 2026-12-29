@@ -1,7 +1,10 @@
 <script lang="ts">
   import FieldTable, { type FieldConfig } from '#lib/components/FieldTable.svelte'
+  import { FIELD_TABLE_RATIOS, type FieldTableRatioOverrides } from '#lib/components/FieldTable.svelte'
+  import { appliedRatios, componentRatiosField } from '#showcase/playground/text-input-ratios.js'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
   import { jsonField, sizeField } from '#showcase/playground/snippet-field.js'
   import { applied, eye, eyeResetToggle, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
@@ -26,8 +29,15 @@
     notes: staged('', true),
     headers: staged({ prop: 'Prop', type: 'Type', default: 'Default', value: 'Value', note: 'Notes' }, true),
     tableSize: staged('md'),
+    ratios: staged({} as FieldTableRatioOverrides),
   }
   let pg = $state(structuredClone(INITIAL))
+  const history = usePlaygroundHistory({
+    read: () => pg,
+    write: next => {
+      pg = next
+    },
+  })
   // The header overrides apply while their eye toggle is on; the notes sample
   // is bound demo state, so its row eye resets the text instead.
 
@@ -170,9 +180,7 @@
     }),
   )
 
-  function clearPlayground() {
-    pg = structuredClone(INITIAL)
-  }
+  const demoRatios = $derived(appliedRatios(pg.ratios))
 
   const code = $derived.by(() =>
     buildFieldTableSnippet({
@@ -183,17 +191,18 @@
       notes: pg.notes.value,
       headers: pg.headers,
       tableSize: pg.tableSize,
+      ratios: pg.ratios,
     }),
   )
 
-  
   // Snippet write-backs for the sample values derive from `fields` below
   // through `syncFieldsOf`; those values have no prop row, so their
   // write-backs stay explicit.
 
-  // Editable rows first (plain data, A–Z), then the read-only rows: `fields`
-  // carries functions and `value` is a snippet override, so both stay
-  // read-only. `headers` is plain data, so it edits through a JSON dialog.
+  // Editable rows first (plain data, A–Z: headers, ratios, size), then the
+  // read-only rows: `fields` carries functions, `value` is a snippet override,
+  // and `rowHistory` is a function, so they stay read-only. Plain-data rows
+  // (`headers`, `ratios`) edit through a JSON dialog.
   const fields: SyncableFieldConfig[] = $derived([
     jsonField({
       name: 'headers',
@@ -201,13 +210,42 @@
       note: 'Column labels; omitted keys keep the English defaults. The eye applies the overrides.',
       value: headersDraft,
       onChange: commitHeadersDraft,
-      dialog: { valid: (draft: string) => parseHeadersJson(draft) != null, invalidMessage: 'Invalid headers JSON. Use an object with string prop, type, default, value, and note keys.', title: 'Edit headers' },
+      dialog: {
+        valid: (draft: string) => parseHeadersJson(draft) != null,
+        invalidMessage: 'Invalid headers JSON. Use an object with string prop, type, default, value, and note keys.',
+        title: 'Edit headers',
+      },
       toggle: eyeToggle(pg.headers),
       sync: { kind: 'custom', read: readHeadersAttribute, set: commitHeadersWriteBack },
     }),
-    sizeField({ note: 'Editor and action scale; numbers are icon-scale pixels interpolated between the steps.', ...eye(pg.tableSize) }),
-    { name: 'fields', type: 'FieldConfig[]', defaultValue: '—', note: 'Field defs in display order; editors render from editor/value/onChange.' },
-    { name: 'value', type: 'Snippet<[FieldConfig]>', defaultValue: '—', note: 'Per-row Value cell override; wins over the built-in editors.' },
+    componentRatiosField({
+      base: FIELD_TABLE_RATIOS,
+      type: 'FieldTableRatioOverrides?',
+      note: 'Props-table cell padding and row gap ratios; the editors use the shared field defaults.',
+      value: pg.ratios,
+    }),
+    sizeField({
+      note: 'Editor and action scale; numbers are icon-scale pixels interpolated between the steps.',
+      ...eye(pg.tableSize),
+    }),
+    {
+      name: 'fields',
+      type: 'FieldConfig[]',
+      defaultValue: '—',
+      note: 'Field defs in display order; editors render from editor/value/onChange.',
+    },
+    {
+      name: 'value',
+      type: 'Snippet<[FieldConfig]>',
+      defaultValue: '—',
+      note: 'Per-row Value cell override; wins over the built-in editors.',
+    },
+    {
+      name: 'rowHistory',
+      type: '(field: FieldConfig) => FieldHistoryControls | undefined',
+      defaultValue: '—',
+      note: 'Per-row history resolver; when set, appends Undo, Redo, and Reset inside each editable row’s Value cell.',
+    },
   ])
 
   const syncFields: SyncField[] = $derived([
@@ -222,22 +260,21 @@
 </script>
 
 <ShowcasePage
-    {fields}
-    title="FieldTable"
-    {code}
-    onReset={clearPlayground}
-    scope={{
-      propText: i18n.t('showcase.prop'),
-      typeText: i18n.t('showcase.type'),
-      defaultText: i18n.t('showcase.default'),
-      valueText: i18n.t('showcase.value'),
-      noteText: i18n.t('showcase.note'),
-    }}
-
-    sync={{ tag: 'FieldTable', getFields: () => syncFields }}
-  >
-    <FieldTable
-      fields={demoFields}
-      size={demoTableSize}
-      headers={pg.headers.on ? demoHeaders : undefined} />
-  </ShowcasePage>
+  {fields}
+  title="FieldTable"
+  {code}
+  {history}
+  scope={{
+    propText: i18n.t('showcase.prop'),
+    typeText: i18n.t('showcase.type'),
+    defaultText: i18n.t('showcase.default'),
+    valueText: i18n.t('showcase.value'),
+    noteText: i18n.t('showcase.note'),
+  }}
+  sync={{ tag: 'FieldTable', getFields: () => syncFields }}>
+  <FieldTable
+    fields={demoFields}
+    size={demoTableSize}
+    ratios={demoRatios}
+    headers={pg.headers.on ? demoHeaders : undefined} />
+</ShowcasePage>

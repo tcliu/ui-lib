@@ -137,6 +137,21 @@ describe('syncSnippetToState', () => {
     expect(withCustom.writes).toEqual([['value', 'two']])
   })
 
+  it('syncs numeric script state by name', () => {
+    const source =
+      '<script>\n  let from = $state(25)\n  let to = $state(-12.5)\n</script>\n<Widget />'
+    const { writes } = run(source, 'Widget', [
+      { attr: 'from', kind: 'scriptNumber' },
+      { attr: 'to', kind: 'scriptNumber' },
+      { attr: 'missing', kind: 'scriptNumber', unsetAbsent: true },
+    ])
+    expect(writes).toEqual([
+      ['from', '25'],
+      ['to', '-12.5'],
+      ['missing', ''],
+    ])
+  })
+
   it('validates script arrays before setting', () => {
     const good = '<script>\n  let columns = $state([{"key":"a"}])\n</script>\n<Widget />'
     const { writes } = run(good, 'Widget', [
@@ -297,13 +312,13 @@ describe('syncFieldsOf', () => {
 
   it('unstages an eye row when the compiled value is its literal default', () => {
     const writes: string[] = []
-    const toggles: boolean[] = []
+    const toggles: string[] = []
     const fields = syncFieldsOf([
-      { name: 'size', type: "'md' | 'lg'", defaultValue: "'md'", placeholder: 'md', note: '', editor: 'size', value: 'lg', onChange: value => writes.push(`size:${value}`), toggle: { enabled: true, onToggle: enabled => toggles.push(enabled) }, sync: { kind: 'text' } },
+      { name: 'size', type: "'md' | 'lg'", defaultValue: "'md'", placeholder: 'md', note: '', editor: 'size', value: 'lg', onChange: value => writes.push(`size:${value}`), toggle: { enabled: true, onToggle: enabled => toggles.push(`onToggle:${enabled}`), setEnabled: enabled => toggles.push(`setEnabled:${enabled}`) }, sync: { kind: 'text' } },
     ])
     syncSnippetToState('<Widget size="md" />', { tag: 'Widget', fields, onDone: () => {} })
     expect(writes).toEqual(['size:md'])
-    expect(toggles).toEqual([false])
+    expect(toggles).toEqual(['setEnabled:false'])
   })
 
   it('keeps an eye tri row current on an absent attribute', () => {
@@ -315,5 +330,158 @@ describe('syncFieldsOf', () => {
     syncSnippetToState('<Widget />', { tag: 'Widget', fields, onDone: () => {} })
     expect(writes).toEqual(['disabled:yes'])
     expect(toggles).toEqual([])
+  })
+
+  it('skips absent writes while the eye is off so parked data and eye stay parked', () => {
+    const writes: string[] = []
+    const toggles: boolean[] = []
+    const offToggle = { enabled: false, onToggle: (enabled: boolean) => toggles.push(enabled) }
+    const fields = syncFieldsOf([
+      { name: 'content', type: "enum", defaultValue: "'3xl'", placeholder: '3xl', note: '', editor: 'enum', options: [], value: 'lg', onChange: value => { writes.push(`content:${value}`); offToggle.onToggle(true) }, toggle: offToggle, sync: { kind: 'text' } },
+      { name: 'scale', type: 'number?', defaultValue: '1', editorDefaultValue: '1', note: '', editor: 'number', value: '0.8', onChange: value => { writes.push(`scale:${value}`); offToggle.onToggle(true) }, toggle: offToggle, sync: { kind: 'number' } },
+      { name: 'disabled', type: 'boolean', defaultValue: 'false', note: '', editor: 'boolean', value: 'yes', onChange: value => { writes.push(`disabled:${value}`); offToggle.onToggle(true) }, toggle: offToggle, sync: { kind: 'tri' } },
+      { name: 'label', type: 'string?', defaultValue: "'Hi'", editorDefaultValue: 'Hi', note: '', editor: 'text', value: 'Custom', onChange: value => { writes.push(`label:${value}`); offToggle.onToggle(true) }, toggle: offToggle, sync: { kind: 'scopeText', scopeRef: 'label' } },
+      { name: 'size', type: "'xs' | 'sm' | 'md' | 'lg' | 'xl' | number", defaultValue: "'md'", note: '', editor: 'size', placeholder: 'md', value: 'lg', onChange: value => { writes.push(`size:${value}`); offToggle.onToggle(true) }, toggle: offToggle, sync: { kind: 'custom', read: attrs => (attrs?.has('size') ? 'sm' : 'lg') } },
+    ])
+    syncSnippetToState('<Widget />', { tag: 'Widget', fields, onDone: () => {} })
+    expect(writes).toEqual([])
+    expect(toggles).toEqual([])
+  })
+
+  it('treats a scope-ref attribute as absent while the eye is off', () => {
+    const writes: string[] = []
+    const toggles: boolean[] = []
+    const offToggle = { enabled: false, onToggle: (enabled: boolean) => toggles.push(enabled) }
+    const fields = syncFieldsOf([
+      { name: 'ariaLabel', type: 'string?', defaultValue: '—', note: '', editor: 'text', clearable: true, value: 'Apply', onChange: value => { writes.push(`ariaLabel:${value}`); offToggle.onToggle(true) }, toggle: offToggle, sync: { kind: 'scopeText', scopeRef: 'applyLabel' } },
+      { name: 'palette', type: 'string?', defaultValue: '—', note: '', editor: 'enum', options: [], value: 'alt', onChange: value => { writes.push(`palette:${value}`); offToggle.onToggle(true) }, toggle: offToggle, sync: { kind: 'scopeReset', scopeRef: 'altPalette' } },
+    ])
+    syncSnippetToState('<Widget ariaLabel={applyLabel} palette={altPalette} />', {
+      tag: 'Widget',
+      fields,
+      onDone: () => {},
+    })
+    expect(writes).toEqual([])
+    expect(toggles).toEqual([])
+  })
+
+  it('updates a parked script value while the eye is off and restores the eye', () => {
+    const writes: string[] = []
+    const toggles: string[] = []
+    const offToggle = {
+      enabled: false,
+      onToggle: (enabled: boolean) => toggles.push(`onToggle:${enabled}`),
+      setEnabled: (enabled: boolean) => toggles.push(`setEnabled:${enabled}`),
+    }
+    const fields = syncFieldsOf([
+      { name: 'value', type: 'string', defaultValue: '—', note: '', editor: 'text', clearable: true, value: 'parked', onChange: value => { writes.push(value); offToggle.onToggle(true) }, toggle: offToggle, sync: { kind: 'script' } },
+    ])
+    syncSnippetToState('<script>\n  let value = $state("edited")\n</script>\n<Widget />', {
+      tag: 'Widget',
+      fields,
+      onDone: () => {},
+    })
+    expect(writes).toEqual(['edited'])
+    expect(toggles).toEqual(['onToggle:true', 'setEnabled:false'])
+  })
+
+  it('updates a parked numeric script value while the eye is off and restores the eye', () => {
+    const writes: string[] = []
+    const toggles: string[] = []
+    const offToggle = {
+      enabled: false,
+      onToggle: (enabled: boolean) => toggles.push(`onToggle:${enabled}`),
+      setEnabled: (enabled: boolean) => toggles.push(`setEnabled:${enabled}`),
+    }
+    const fields = syncFieldsOf([
+      { name: 'value', type: 'number?', defaultValue: '—', note: '', editor: 'number', clearable: true, value: 'parked', onChange: value => { writes.push(value); offToggle.onToggle(true) }, toggle: offToggle, sync: { kind: 'scriptNumber' } },
+    ])
+    syncSnippetToState('<script>\n  let value = $state(64)\n</script>\n<Widget />', {
+      tag: 'Widget',
+      fields,
+      onDone: () => {},
+    })
+    expect(writes).toEqual(['64'])
+    expect(toggles).toEqual(['onToggle:true', 'setEnabled:false'])
+  })
+
+  it('skips a missing script declaration with unsetAbsent while the eye is off', () => {
+    const writes: string[] = []
+    const toggles: boolean[] = []
+    const offToggle = { enabled: false, onToggle: (enabled: boolean) => toggles.push(enabled) }
+    const fields = syncFieldsOf([
+      { name: 'value', type: 'string', defaultValue: '—', note: '', editor: 'text', clearable: true, value: 'parked', onChange: value => { writes.push(value); offToggle.onToggle(true) }, toggle: offToggle, sync: { kind: 'script', unsetAbsent: true } },
+    ])
+    syncSnippetToState('<script>\n  let other = $state("x")\n</script>\n<Widget />', {
+      tag: 'Widget',
+      fields,
+      onDone: () => {},
+    })
+    expect(writes).toEqual([])
+    expect(toggles).toEqual([])
+  })
+
+  it('skips a missing numeric script declaration with unsetAbsent while the eye is off', () => {
+    const writes: string[] = []
+    const toggles: boolean[] = []
+    const offToggle = { enabled: false, onToggle: (enabled: boolean) => toggles.push(enabled) }
+    const fields = syncFieldsOf([
+      { name: 'value', type: 'number?', defaultValue: '—', note: '', editor: 'number', clearable: true, value: 'parked', onChange: value => { writes.push(value); offToggle.onToggle(true) }, toggle: offToggle, sync: { kind: 'scriptNumber', unsetAbsent: true } },
+    ])
+    syncSnippetToState('<script>\n  let other = $state(1)\n</script>\n<Widget />', {
+      tag: 'Widget',
+      fields,
+      onDone: () => {},
+    })
+    expect(writes).toEqual([])
+    expect(toggles).toEqual([])
+  })
+
+  it('updates a parked script value from a literal attribute while the eye is off and restores the eye', () => {
+    const writes: string[] = []
+    const toggles: string[] = []
+    const offToggle = {
+      enabled: false,
+      onToggle: (enabled: boolean) => toggles.push(`onToggle:${enabled}`),
+      setEnabled: (enabled: boolean) => toggles.push(`setEnabled:${enabled}`),
+    }
+    const fields = syncFieldsOf([
+      { name: 'value', type: 'string', defaultValue: '—', note: '', editor: 'text', clearable: true, value: 'parked', onChange: value => { writes.push(value); offToggle.onToggle(true) }, toggle: offToggle, sync: { kind: 'script', literalAttr: 'activeValue' } },
+    ])
+    syncSnippetToState('<script>\n  let value = $state("two")\n</script>\n<Widget activeValue="three" />', {
+      tag: 'Widget',
+      fields,
+      onDone: () => {},
+    })
+    expect(writes).toEqual(['three'])
+    expect(toggles).toEqual(['onToggle:true', 'setEnabled:false'])
+  })
+
+  it('still syncs a present attribute while the eye is off', () => {
+    const writes: string[] = []
+    const offToggle = { enabled: false, onToggle: (_enabled: boolean) => {} }
+    const fields = syncFieldsOf([
+      { name: 'content', type: "enum", defaultValue: "'3xl'", placeholder: '3xl', note: '', editor: 'enum', options: [], value: 'lg', onChange: value => writes.push(`content:${value}`), toggle: offToggle, sync: { kind: 'text' } },
+      { name: 'scale', type: 'number?', defaultValue: '1', editorDefaultValue: '1', note: '', editor: 'number', value: '0.8', onChange: value => writes.push(`scale:${value}`), toggle: offToggle, sync: { kind: 'number' } },
+      { name: 'size', type: "'xs' | 'sm' | 'md' | 'lg' | 'xl' | number", defaultValue: "'md'", note: '', editor: 'size', placeholder: 'md', value: 'lg', onChange: value => writes.push(`size:${value}`), toggle: offToggle, sync: { kind: 'custom', read: attrs => { const attr = attrs?.get('size'); return attr?.kind === 'string' ? attr.value : undefined } } },
+    ])
+    syncSnippetToState('<Widget content="xl" scale={2} size="sm" />', { tag: 'Widget', fields, onDone: () => {} })
+    expect(writes).toEqual(['content:xl', 'scale:2', 'size:sm'])
+  })
+
+  it('does not re-apply an eye-off row when the compiled value matches its committed value', () => {
+    const writes: string[] = []
+    const toggles: boolean[] = []
+    const offToggle = { enabled: false, onToggle: (enabled: boolean) => toggles.push(enabled) }
+    const fields = syncFieldsOf([
+      { name: 'min', type: 'number', defaultValue: '0', editorDefaultValue: '0', note: '', editor: 'number', value: '0', onChange: value => { writes.push(value); offToggle.onToggle(true) }, toggle: offToggle, sync: { kind: 'number' } },
+    ])
+    syncSnippetToState('<Widget min={0} />', { tag: 'Widget', fields, onDone: () => {} })
+    expect(writes).toEqual([])
+    expect(toggles).toEqual([])
+
+    syncSnippetToState('<Widget min={25} />', { tag: 'Widget', fields, onDone: () => {} })
+    expect(writes).toEqual(['25'])
+    expect(toggles).toEqual([true])
   })
 })

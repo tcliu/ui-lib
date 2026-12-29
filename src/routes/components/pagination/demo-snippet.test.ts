@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { staged } from '#showcase/playground/staged.js'
-import { CUSTOM_LABELS, DEFAULT_PAGE_SIZE_OPTIONS, STYLED_CLASS, buildPaginationSnippet, parseLabelsJson, parseLabelsValue, parsePageSizeOptionsJson, parsePageSizeOptionsValue } from './demo-snippet'
+import { DEFAULT_PAGE_SIZE_OPTIONS } from '#lib/components/pagination-options.js'
+import {
+  CUSTOM_LABELS,
+  STYLED_CLASS,
+  buildPaginationSnippet,
+  parseLabelsJson,
+  parseLabelsValue,
+  parsePageSizeOptionsJson,
+  parsePageSizeOptionsValue,
+  parsePageSizeValue,
+} from './demo-snippet'
 
 const base = {
   size: staged('', true),
@@ -38,7 +48,7 @@ describe('buildPaginationSnippet', () => {
     })
     expect(source).toContain('size="lg"')
     expect(source).toContain(
-      'labels={{ previous: "Go back", next: "Go forward", pageSize: "Rows", current: "Page number", nav: "Results" }}',
+      'labels={{ previous: "Go back", next: "Go forward", pageSize: "Rows", current: "Page number", nav: "Results", all: "All rows", pageOf: "Page {page} of {total}" }}',
     )
     expect(source).toContain('className="rounded-lg border border-cyan-500/40 p-2"')
   })
@@ -53,9 +63,14 @@ describe('buildPaginationSnippet', () => {
     expect(source).not.toContain('next:')
   })
 
-  it('escapes quotes in a label value', () => {
+  it('escapes quotes, backslashes, and newlines in a label value', () => {
     const source = buildPaginationSnippet({ ...base, labels: staged({ previous: 'Go "back"' }, true) })
-    expect(source).toContain('labels={{ previous: "Go &quot;back&quot;" }}')
+    expect(source).toContain('labels={{ previous: "Go \\"back\\"" }}')
+    const tricky = buildPaginationSnippet({
+      ...base,
+      labels: staged({ previous: 'a\\b\nc' }, true),
+    })
+    expect(tricky).toContain('labels={{ previous: "a\\\\b\\nc" }}')
   })
 
   it('emits a non-default variant and omits the numbered default', () => {
@@ -66,14 +81,25 @@ describe('buildPaginationSnippet', () => {
     expect(buildPaginationSnippet({ ...base, variant: staged('compact') })).not.toContain('variant=')
   })
 
-  it('validates labels drafts as known-field string objects', () => {
+  it('emits the all label override in declaration order', () => {
+    const source = buildPaginationSnippet({ ...base, labels: staged({ all: 'Everything' }, true) })
+    expect(source).toContain('labels={{ all: "Everything" }}')
+  })
+
+  it('validates labels drafts as known-field string objects including all', () => {
     expect(parseLabelsValue({ previous: 'Back', nav: 'Results' })).toEqual({ previous: 'Back', nav: 'Results' })
+    expect(parseLabelsValue({ all: 'Everything' })).toEqual({ all: 'Everything' })
     expect(parseLabelsValue({})).toEqual({})
     expect(parseLabelsValue('labels')).toBeNull()
     expect(parseLabelsValue([{ previous: 'Back' }])).toBeNull()
     expect(parseLabelsValue({ previous: 'Back', unknown: 'x' })).toBeNull()
     expect(parseLabelsValue({ previous: 42 })).toBeNull()
+    expect(parseLabelsValue({ all: 42 })).toBeNull()
+    expect(parseLabelsValue({ previous: '' })).toBeNull()
+    expect(parseLabelsValue({ pageOf: 'Page {page} of {total}' })).toEqual({ pageOf: 'Page {page} of {total}' })
     expect(parseLabelsJson('{"previous": "Back"}')).toEqual({ previous: 'Back' })
+    expect(parseLabelsJson('{"all": "Everything"}')).toEqual({ all: 'Everything' })
+    expect(parseLabelsJson('{"previous": ""}')).toBeNull()
     expect(parseLabelsJson('not json')).toBeNull()
   })
 
@@ -125,16 +151,43 @@ describe('buildPaginationSnippet', () => {
     expect(source).toContain('pageSizeOptions={pageSizeOptions}')
   })
 
-  it('validates page-size options drafts as non-empty positive-integer arrays', () => {
+  it('validates page-size options drafts as non-empty positive-integer or "all" arrays', () => {
     expect(parsePageSizeOptionsValue([5, 15, 30])).toEqual([5, 15, 30])
-    expect(parsePageSizeOptionsValue([...DEFAULT_PAGE_SIZE_OPTIONS])).toEqual([10, 20, 50, 100])
+    expect(parsePageSizeOptionsValue([10, 20, 50, 100, 'all'])).toEqual([10, 20, 50, 100, 'all'])
+    expect(parsePageSizeOptionsValue([...DEFAULT_PAGE_SIZE_OPTIONS])).toEqual([10, 20, 50, 100, 'all'])
     expect(parsePageSizeOptionsValue([])).toBeNull()
     expect(parsePageSizeOptionsValue(['10'])).toBeNull()
+    expect(parsePageSizeOptionsValue(['ALL'])).toBeNull()
     expect(parsePageSizeOptionsValue([10, 0])).toBeNull()
     expect(parsePageSizeOptionsValue([10, 2.5])).toBeNull()
     expect(parsePageSizeOptionsValue('options')).toBeNull()
     expect(parsePageSizeOptionsJson('[5, 15, 30]')).toEqual([5, 15, 30])
+    expect(parsePageSizeOptionsJson('[10, "all"]')).toEqual([10, 'all'])
     expect(parsePageSizeOptionsJson('not json')).toBeNull()
     expect(parsePageSizeOptionsJson('{"pageSize": 10}')).toBeNull()
+  })
+
+  it('emits a non-empty ratios override while its eye is on and omits it otherwise', () => {
+    expect(buildPaginationSnippet({ ...base, ratios: staged({}, true) })).not.toContain('ratios=')
+    expect(buildPaginationSnippet({ ...base, ratios: staged({ padX: 0.75 }) })).not.toContain('ratios=')
+    expect(buildPaginationSnippet({ ...base, ratios: staged({ font: 0.5, radius: 0.5 }, true) })).toContain(
+      '  ratios={{"font":0.5,"radius":0.5}}',
+    )
+  })
+
+  it('parses the pageSize input as a positive integer or case-sensitive all', () => {
+    expect(parsePageSizeValue('25')).toBe(25)
+    expect(parsePageSizeValue(' 10 ')).toBe(10)
+    expect(parsePageSizeValue('1')).toBe(1)
+    expect(parsePageSizeValue('all')).toBe('all')
+    expect(parsePageSizeValue('ALL')).toBeNull()
+    expect(parsePageSizeValue('All')).toBeNull()
+    expect(parsePageSizeValue('0')).toBeNull()
+    expect(parsePageSizeValue('-5')).toBeNull()
+    expect(parsePageSizeValue('2.5')).toBeNull()
+    expect(parsePageSizeValue('10px')).toBeNull()
+    expect(parsePageSizeValue('')).toBeNull()
+    expect(parsePageSizeValue('  ')).toBeNull()
+    expect(parsePageSizeValue('9007199254740992')).toBeNull()
   })
 })

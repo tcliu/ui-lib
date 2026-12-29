@@ -15,6 +15,10 @@ interface ShowcaseFitOptions {
   // demo, the props pane when the page has rows, and the open editor). The gap
   // budget follows this count instead of re-deriving it from the props.
   paneCount: () => number
+  // A demo whose stage needs the tabbed Demo pane to bound or scroll it (a
+  // fill-height or sticky-pagination stage) requests tabs even when the stacked
+  // column would otherwise fit.
+  forceTabs?: () => boolean
   // Reveals the landing pane when the page enters tabs: the Snippet tab when
   // the stacked editor was open, else Demo.
   setActiveTab: (tab: ShowcaseLandingTab) => void
@@ -64,10 +68,11 @@ export function useShowcaseFit(options: ShowcaseFitOptions) {
       editorHeight -
       paneGapHeight,
   )
+  const forcedTabs = $derived(options.hasFields() && (options.forceTabs?.() ?? false))
   const contentForcesTabs = $derived(
     measured && snapshot !== null && propsRemainingHeight < (snapshot?.propsFloorHeight ?? 0),
   )
-  const tabbed = $derived(options.hasFields() && contentForcesTabs && !stale)
+  const tabbed = $derived(forcedTabs || (options.hasFields() && contentForcesTabs && !stale))
 
   // Cross the responsive threshold coherently: entering tabs lands on Snippet
   // when the stacked editor was open, else Demo. Leaving tabs changes nothing,
@@ -112,7 +117,7 @@ export function useShowcaseFit(options: ShowcaseFitOptions) {
       // numbers stale so the fit effect measures the stacked column again; a
       // tabbed page shows it only for that pass, with the landing rule quiet.
       stale = true
-      if (wasTabbed) remeasuring = true
+      if (wasTabbed && !forcedTabs) remeasuring = true
     }
     measure()
     const observer = new ResizeObserver(measure)

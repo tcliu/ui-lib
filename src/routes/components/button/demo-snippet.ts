@@ -3,6 +3,8 @@
 // the editor always shows the markup behind the demo above.
 import { boolAttrLine, enumAttrLine, popupAttrLine, sizeAttrLine, textAttrLine, type TriState } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
+import type { ButtonRatioOverrides } from '#lib/components/Button.svelte'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 
 export interface ButtonSnippetState {
   // The children content (the label) and whether the children snippet applies.
@@ -26,6 +28,7 @@ export interface ButtonSnippetState {
   focusRing: Staged<TriState>
   form: Staged<string>
   preventFocusSteal: Staged<TriState>
+  ratios?: Staged<ButtonRatioOverrides>
 }
 
 // A JS string literal for the leading script. JSON.stringify handles quotes and
@@ -57,6 +60,7 @@ export function buildButtonSnippet({
   focusRing,
   form,
   preventFocusSteal,
+  ratios,
 }: ButtonSnippetState): string {
   const lines = [
     // A custom label becomes a leading script-local; unset, the children read
@@ -70,6 +74,7 @@ export function buildButtonSnippet({
     ...enumAttrLine('variant', variant, 'secondary'),
     ...enumAttrLine('accent', accent, 'cyan'),
     ...sizeAttrLine(size),
+    ...(ratios ? ratiosAttrLine(ratios) : []),
     ...boolAttrLine('disabled', disabled, 'no'),
     ...boolAttrLine('pending', pending, 'no'),
     ...textAttrLine('className', className),

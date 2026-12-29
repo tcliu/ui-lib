@@ -4,6 +4,7 @@
   import { DIALOG_SIZE_VARIANTS } from '#lib/components/BaseDialog.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
   import { enumField, textField, boolField, sizeField } from '#showcase/playground/snippet-field.js'
@@ -35,21 +36,22 @@
     buttonSize: staged('md'),
   }
   let pg = $state(structuredClone(INITIAL))
+  const history = usePlaygroundHistory({
+    read: () => pg,
+    write: next => {
+      pg = next
+    },
+  })
 
   const demoWidthVariant = $derived(
     (applied(pg.widthVariant) || undefined) as
-      | 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl' | 'fit' | 'wide'
-      | undefined,
+      'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl' | 'fit' | 'wide' | undefined,
   )
   const demoHeightVariant = $derived(
     (applied(pg.heightVariant) || undefined) as 'auto' | (typeof DIALOG_SIZE_VARIANTS)[number] | undefined,
   )
-  const demoSize = $derived(
-    (applied(pg.size) || undefined) as (typeof DIALOG_SIZE_VARIANTS)[number] | undefined,
-  )
-  const demoAccent = $derived(
-    (applied(pg.accent) || undefined) as 'rose' | 'amber' | 'emerald' | 'cyan' | undefined,
-  )
+  const demoSize = $derived((applied(pg.size) || undefined) as (typeof DIALOG_SIZE_VARIANTS)[number] | undefined)
+  const demoAccent = $derived((applied(pg.accent) || undefined) as 'rose' | 'amber' | 'emerald' | 'cyan' | undefined)
   const pending = $derived(appliedFlag(pg.pending))
   const confirmOnDismiss = $derived(appliedFlag(pg.confirmOnDismiss))
   // Unset, each label renders the localized default (matching the seed's
@@ -69,10 +71,6 @@
   const sizeOptions = DIALOG_SIZE_VARIANTS.map(value => ({ value, label: value }))
   const accentOptions = ['cyan', 'emerald', 'amber', 'violet', 'rose'].map(value => ({ value, label: value }))
 
-  function clearPlayground() {
-    pg = structuredClone(INITIAL)
-  }
-
   const code = $derived.by(() =>
     buildConfirmDialogSnippet({
       widthVariant: pg.widthVariant,
@@ -90,66 +88,153 @@
     }),
   )
 
-  
   const fields: SyncableFieldConfig[] = $derived([
-    enumField({ name: 'accent', type: "'cyan' | 'emerald' | 'amber' | 'violet' | 'rose'", defaultValue: "'rose'", note: 'Confirm button accent.', options: accentOptions, placeholder: 'rose', clearLabel: 'Clear accent', ...eye(pg.accent) }),
-    sizeField({ note: 'Confirm button scale; numbers are icon-scale pixels interpolated between the steps.', name: 'buttonSize', clearLabel: 'Clear button size', ...eye(pg.buttonSize) }),
-    textField({ name: 'className', type: 'string?', defaultValue: "''", note: 'Extra classes for the dialog panel.', editorDefaultValue: '', clearable: true, ...eye(pg.className) }),
-    textField({ name: 'closeLabel', type: 'string?', defaultValue: 'locale', note: 'Accessible name for the dismiss affordances.', clearable: true, ...eye(pg.closeLabel) }),
-    textField({ name: 'confirmLabel', type: 'string', defaultValue: '—', note: 'Confirm button text.', clearable: true, ...eye(pg.confirmLabel) }),
-    boolField({ name: 'confirmOnDismiss', defaultValue: 'false', note: 'Routes Escape, overlay click, and the close icon to onConfirm instead of onCancel.', ...eyeFlag(pg.confirmOnDismiss) }),
-    enumField({ name: 'heightVariant', type: "'auto' | 'xs' | … | '7xl'", defaultValue: "'auto'", note: 'Panel height step; auto hugs the content.', options: heightVariantOptions, placeholder: 'auto', clearLabel: 'Clear height', ...eye(pg.heightVariant) }),
-    textField({ name: 'message', type: 'string', defaultValue: '—', note: 'Body copy explaining the action.', clearable: true, ...eye(pg.message) }),
-    boolField({ name: 'pending', defaultValue: 'false', note: 'Disables dismissal and marks the confirm button pending.', ...eyeFlag(pg.pending) }),
-    enumField({ name: 'size', type: "'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl'", defaultValue: '—', note: 'Shorthand setting both panel width and height; an explicit variant wins.', options: sizeOptions, clearLabel: 'Clear size', ...eye(pg.size) }),
-    textField({ name: 'title', type: 'string', defaultValue: '—', note: 'Dialog heading.', clearable: true, ...eye(pg.title) }),
-    enumField({ name: 'widthVariant', type: "'xs' | … | '7xl' | 'fit' | 'wide'", defaultValue: "'md'", note: 'Panel width variant.', options: widthVariantOptions, placeholder: 'md', clearLabel: 'Clear width', ...eye(pg.widthVariant) }),
-    { name: 'onCancel', type: '() => void', defaultValue: 'onConfirm', note: 'Dismiss handler; falls back to onConfirm when omitted.' },
+    enumField({
+      name: 'accent',
+      type: "'cyan' | 'emerald' | 'amber' | 'violet' | 'rose'",
+      defaultValue: "'rose'",
+      note: 'Confirm button accent.',
+      options: accentOptions,
+      placeholder: 'rose',
+      clearLabel: 'Clear accent',
+      ...eye(pg.accent),
+    }),
+    sizeField({
+      note: 'Confirm button scale; numbers are icon-scale pixels interpolated between the steps.',
+      name: 'buttonSize',
+      clearLabel: 'Clear button size',
+      ...eye(pg.buttonSize),
+    }),
+    textField({
+      name: 'className',
+      type: 'string?',
+      defaultValue: "''",
+      note: 'Extra classes for the dialog panel.',
+      editorDefaultValue: '',
+      clearable: true,
+      ...eye(pg.className),
+    }),
+    textField({
+      name: 'closeLabel',
+      type: 'string?',
+      defaultValue: 'locale',
+      note: 'Accessible name for the dismiss affordances.',
+      clearable: true,
+      ...eye(pg.closeLabel),
+    }),
+    textField({
+      name: 'confirmLabel',
+      type: 'string',
+      defaultValue: '—',
+      note: 'Confirm button text.',
+      clearable: true,
+      ...eye(pg.confirmLabel),
+    }),
+    boolField({
+      name: 'confirmOnDismiss',
+      defaultValue: 'false',
+      note: 'Routes Escape, overlay click, and the close icon to onConfirm instead of onCancel.',
+      ...eyeFlag(pg.confirmOnDismiss),
+    }),
+    enumField({
+      name: 'heightVariant',
+      type: "'auto' | 'xs' | … | '7xl'",
+      defaultValue: "'auto'",
+      note: 'Panel height step; auto hugs the content.',
+      options: heightVariantOptions,
+      placeholder: 'auto',
+      clearLabel: 'Clear height',
+      ...eye(pg.heightVariant),
+    }),
+    textField({
+      name: 'message',
+      type: 'string',
+      defaultValue: '—',
+      note: 'Body copy explaining the action.',
+      clearable: true,
+      ...eye(pg.message),
+    }),
+    boolField({
+      name: 'pending',
+      defaultValue: 'false',
+      note: 'Disables dismissal and marks the confirm button pending.',
+      ...eyeFlag(pg.pending),
+    }),
+    enumField({
+      name: 'size',
+      type: "'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl'",
+      defaultValue: '—',
+      note: 'Shorthand setting both panel width and height; an explicit variant wins.',
+      options: sizeOptions,
+      clearLabel: 'Clear size',
+      ...eye(pg.size),
+    }),
+    textField({
+      name: 'title',
+      type: 'string',
+      defaultValue: '—',
+      note: 'Dialog heading.',
+      clearable: true,
+      ...eye(pg.title),
+    }),
+    enumField({
+      name: 'widthVariant',
+      type: "'xs' | … | '7xl' | 'fit' | 'wide'",
+      defaultValue: "'md'",
+      note: 'Panel width variant.',
+      options: widthVariantOptions,
+      placeholder: 'md',
+      clearLabel: 'Clear width',
+      ...eye(pg.widthVariant),
+    }),
+    {
+      name: 'onCancel',
+      type: '() => void',
+      defaultValue: 'onConfirm',
+      note: 'Dismiss handler; falls back to onConfirm when omitted.',
+    },
     { name: 'onConfirm', type: '() => void', defaultValue: '—', note: 'Confirm handler.' },
   ])
-
 </script>
 
 <ShowcasePage
-    {fields}
-    title="ConfirmDialog"
-    {code}
-    onReset={clearPlayground}
-    scope={{
-      open: pg.open,
-      result: pg.result,
-      openLabel: i18n.t('showcase.delete'),
-      discardTitle: i18n.t('showcase.discardTitle'),
-      discardMessage: i18n.t('showcase.discardMessage'),
-      discardLabel: i18n.t('showcase.discard'),
-      closeLabel: i18n.t('common.close'),
-    }}
-
-    sync={{ tag: 'ConfirmDialog' }}
-  >
-    <Button variant="primary" accent="rose" onClick={() => (pg.open = true)}>{i18n.t('showcase.delete')}</Button>
-    {#if pg.open}
-      <ConfirmDialog
-        title={demoTitle}
-        message={demoMessage}
-        confirmLabel={demoConfirmLabel}
-        closeLabel={demoCloseLabel}
-        className={demoClassName}
-        widthVariant={demoWidthVariant}
-        heightVariant={demoHeightVariant}
-        size={demoSize}
-        accent={demoAccent}
-        {pending}
-        buttonSize={demoButtonSize}
-        {confirmOnDismiss}
-        onConfirm={() => {
-          pg.result = 'confirmed'
-          pg.open = false
-        }}
-        onCancel={() => {
-          pg.result = 'cancelled'
-          pg.open = false
-        }} />
-    {/if}
-    <p class="text-sm text-slate-400">result: {pg.result}</p>
-  </ShowcasePage>
+  {fields}
+  title="ConfirmDialog"
+  {code}
+  {history}
+  scope={{
+    open: pg.open,
+    result: pg.result,
+    openLabel: i18n.t('showcase.delete'),
+    discardTitle: i18n.t('showcase.discardTitle'),
+    discardMessage: i18n.t('showcase.discardMessage'),
+    discardLabel: i18n.t('showcase.discard'),
+    closeLabel: i18n.t('common.close'),
+  }}
+  sync={{ tag: 'ConfirmDialog' }}>
+  <Button variant="primary" accent="rose" onClick={() => (pg.open = true)}>{i18n.t('showcase.delete')}</Button>
+  {#if pg.open}
+    <ConfirmDialog
+      title={demoTitle}
+      message={demoMessage}
+      confirmLabel={demoConfirmLabel}
+      closeLabel={demoCloseLabel}
+      className={demoClassName}
+      widthVariant={demoWidthVariant}
+      heightVariant={demoHeightVariant}
+      size={demoSize}
+      accent={demoAccent}
+      {pending}
+      buttonSize={demoButtonSize}
+      {confirmOnDismiss}
+      onConfirm={() => {
+        pg.result = 'confirmed'
+        pg.open = false
+      }}
+      onCancel={() => {
+        pg.result = 'cancelled'
+        pg.open = false
+      }} />
+  {/if}
+  <p class="text-sm text-slate-400">result: {pg.result}</p>
+</ShowcasePage>

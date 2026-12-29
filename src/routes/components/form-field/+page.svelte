@@ -3,6 +3,7 @@
   import TextInput from '#lib/components/TextInput.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
   import { enumField, textField, sizeField, snippetDialog, snippetField } from '#showcase/playground/snippet-field.js'
@@ -15,6 +16,8 @@
     parseFormFieldChildrenMarkup,
     type FormFieldChildSegment,
   } from './demo-snippet'
+  import { appliedRatios, componentRatiosField } from '#showcase/playground/text-input-ratios.js'
+  import { FORM_FIELD_RATIOS, type FormFieldRatioOverrides } from '#lib/components/FormField.svelte'
 
   const i18n = getI18nContext()
 
@@ -33,11 +36,18 @@
     className: staged(''),
     layout: staged('stacked'),
     size: staged('md'),
+    ratios: staged({} as FormFieldRatioOverrides),
     // The laid-out children are demo data: the pair carries the committed
     // markup and its eye whether the snippet applies.
     children: staged('', true),
   }
   let pg = $state(structuredClone(INITIAL))
+  const history = usePlaygroundHistory({
+    read: () => pg,
+    write: next => {
+      pg = next
+    },
+  })
 
   const layoutOptions = [{ value: 'inline', label: 'Inline' }]
 
@@ -64,9 +74,7 @@
   // the id keeps flowing from the htmlFor row.
   const childrenSnippet = $derived(pg.children.value || buildFormFieldChildrenMarkup({ htmlFor: htmlForId }))
 
-  function clearPlayground() {
-    pg = structuredClone(INITIAL)
-  }
+  const demoRatios = $derived(appliedRatios(pg.ratios))
 
   const code = $derived.by(() =>
     buildFormFieldSnippet({
@@ -75,11 +83,11 @@
       className: pg.className,
       layout: pg.layout,
       size: pg.size,
+      ratios: pg.ratios,
       children: pg.children,
     }),
   )
 
-  
   // Each editable row declares its Value editor and its snippet write-back
   // shape once; the sync table below derives from the same declarations.
   // Snippet edits surface in the Value column, and `syncSeed` holds the
@@ -103,17 +111,61 @@
       ),
       toggle: eyeToggle(pg.children),
     }),
-    textField({ name: 'className', type: 'string?', defaultValue: "''", note: 'Extra classes for the field wrapper.', editorDefaultValue: '', clearable: true, ...eye(pg.className) }),
-    textField({ name: 'htmlFor', type: 'string?', defaultValue: '—', note: 'Associates the label with a control id.', clearable: true, ...eye(pg.htmlFor) }),
-    { name: 'label', type: 'string', defaultValue: '—', note: 'Visible field label.', editor: 'text', clearable: true, ...eye(pg.label), onChange: value => stage(pg.label, value), toggle: eyeToggle(pg.label), sync: { kind: 'scopeText', scopeRef: 'defaultLabel' } },
-    enumField({ name: 'layout', type: "'stacked' | 'inline'", defaultValue: "'stacked'", note: 'Stacked puts the label above the control; inline puts it in the size-scaled inline column beside it (6rem at md).', options: layoutOptions, placeholder: 'stacked', clearLabel: 'Clear layout', ...eye(pg.layout) }),
-    sizeField({ note: 'Control scale; numbers are icon-scale pixels. Scales the label, gaps, and inline label column.', ...eye(pg.size) }),
+    textField({
+      name: 'className',
+      type: 'string?',
+      defaultValue: "''",
+      note: 'Extra classes for the field wrapper.',
+      editorDefaultValue: '',
+      clearable: true,
+      ...eye(pg.className),
+    }),
+    textField({
+      name: 'htmlFor',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Associates the label with a control id.',
+      clearable: true,
+      ...eye(pg.htmlFor),
+    }),
+    {
+      name: 'label',
+      type: 'string',
+      defaultValue: '—',
+      note: 'Visible field label.',
+      editor: 'text',
+      clearable: true,
+      ...eye(pg.label),
+      onChange: value => stage(pg.label, value),
+      toggle: eyeToggle(pg.label),
+      sync: { kind: 'scopeText', scopeRef: 'defaultLabel' },
+    },
+    enumField({
+      name: 'layout',
+      type: "'stacked' | 'inline'",
+      defaultValue: "'stacked'",
+      note: 'Stacked puts the label above the control; inline puts it in the size-scaled inline column beside it (6rem at md).',
+      options: layoutOptions,
+      placeholder: 'stacked',
+      clearLabel: 'Clear layout',
+      ...eye(pg.layout),
+    }),
+    sizeField({
+      note: 'Control scale; numbers are icon-scale pixels. Scales the label, gaps, and inline label column.',
+      ...eye(pg.size),
+    }),
+    componentRatiosField({
+      base: FORM_FIELD_RATIOS,
+      type: 'FormFieldRatioOverrides?',
+      note: 'FormField label font, gap, and inline column ratios.',
+      value: pg.ratios,
+    }),
   ])
 
   // With an unset label the demo reads the localized default from scope, which
   // reseeding never refreshes; recompile the draft on those scope changes
   // without touching the editor text. Customized labels ride the seed instead.
-  </script>
+</script>
 
 {#snippet fieldChildren()}
   {#each demoChildren as segment}
@@ -126,21 +178,20 @@
 {/snippet}
 
 <ShowcasePage
-    {fields}
-    title="FormField"
-    {code}
-    onReset={clearPlayground}
-    scope={{ value: pg.value, defaultLabel: i18n.t('showcase.default') }}
-
-    sync={{ tag: 'FormField' }}
-    scopeRefresh={() => [demoLabel]}
-    scopeRefreshWhen={() => !applied(pg.label)}
-  >
-    <FormField
-      label={demoLabel}
-      htmlFor={demoHtmlFor}
-      className={demoClassName}
-      layout={demoLayout}
-      size={demoSize}
-      children={pg.children.on ? fieldChildren : undefined} />
-  </ShowcasePage>
+  {fields}
+  title="FormField"
+  {code}
+  {history}
+  scope={{ value: pg.value, defaultLabel: i18n.t('showcase.default') }}
+  sync={{ tag: 'FormField' }}
+  scopeRefresh={() => [demoLabel]}
+  scopeRefreshWhen={() => !applied(pg.label)}>
+  <FormField
+    label={demoLabel}
+    htmlFor={demoHtmlFor}
+    className={demoClassName}
+    layout={demoLayout}
+    size={demoSize}
+    ratios={demoRatios}
+    children={pg.children.on ? fieldChildren : undefined} />
+</ShowcasePage>

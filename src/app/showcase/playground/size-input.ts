@@ -1,6 +1,7 @@
 // Shared playground size input: a step name, an icon-scale pixel number, or
 // unset. Anything else is invalid and renders the component default.
 
+import { MAX_ICON_SCALE, MIN_ICON_SCALE } from '#lib/icons/icon-size.js'
 import { SIZE_ORDER, type SizeName } from '#lib/size-scale.js'
 
 export type { SizeName }
@@ -34,4 +35,32 @@ export function sizeAttributeFragment(size: string): string {
     return ''
   }
   return typeof parsed === 'number' ? ` size={${parsed}}` : ` size="${parsed}"`
+}
+
+// Positive decimal text for an icon's artwork `scale` within the bounded
+// 0.01–100 range; zero, out-of-range, non-finite, and non-numeric drafts fall
+// back to the full-size glyph. Shared by the parser and the snippet sync
+// pattern so neither stages nor emits an invalid scale.
+export const SCALE_VALUE_PATTERN =
+  /^(?:0*(?:100(?:\.0+)?|[1-9]\d?(?:\.\d+)?)|0+\.(?:[1-9]\d*|0[1-9]\d*))$/
+
+export function parseScaleValue(scale: string): number | undefined {
+  const text = scale.trim()
+  if (!SCALE_VALUE_PATTERN.test(text)) {
+    return undefined
+  }
+  const parsed = Number(text)
+  return Number.isFinite(parsed) && parsed >= MIN_ICON_SCALE && parsed <= MAX_ICON_SCALE
+    ? parsed
+    : undefined
+}
+
+// A `scale` attribute fragment for inline snippets (leading space, no indent);
+// the default fill (1) and invalid values emit nothing.
+export function scaleAttributeFragment(scale: string): string {
+  const parsed = parseScaleValue(scale)
+  if (parsed === undefined || parsed === 1) {
+    return ''
+  }
+  return ` scale={${parsed}}`
 }

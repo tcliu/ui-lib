@@ -6,6 +6,8 @@
 
 import { boolAttrLine, sizeAttrLine, textAttrLine, type TriState } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
+import type { DataGridRatioOverrides } from '#lib/components/DataGrid.svelte'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 import { stageStaticCloseLines, stageStaticOpenLines } from '#showcase/shell/resizable-stage.js'
 
 // Default grid contents, shared by the page and the snippet's scope so the
@@ -33,6 +35,7 @@ export interface DataGridSnippetState {
   storageKey: Staged<string>
   storagePrefix: Staged<string>
   size: Staged<string>
+  ratios?: Staged<DataGridRatioOverrides>
 }
 
 // A max-columns line: omitted while the eye is off or the value is unset or
@@ -111,7 +114,7 @@ export function parseGridValueJson(text: string): string[][] | null {
   }
 }
 
-export function buildDataGridSnippet({ editable, showHeaders, hideHeaderToggle, columnLabels, initialColumnWidths, value, maxColumns, storageKey, storagePrefix, size }: DataGridSnippetState): string {
+export function buildDataGridSnippet({ editable, showHeaders, hideHeaderToggle, columnLabels, initialColumnWidths, value, maxColumns, storageKey, storagePrefix, size, ratios }: DataGridSnippetState): string {
   // JSON.stringify keeps the seeded lists and cell data valid no matter what
   // the labels or cells hold. The lists seed script-local state only while set;
   // unset omits both the declaration and the attribute. The cell data follows
@@ -139,6 +142,7 @@ export function buildDataGridSnippet({ editable, showHeaders, hideHeaderToggle, 
     ...textAttrLine('storageKey', storageKey, '      '),
     ...textAttrLine('storagePrefix', storagePrefix, '      '),
     ...sizeAttrLine(size, '      '),
+    ...(ratios ? ratiosAttrLine(ratios, '      ') : []),
     '    />',
     ...stageStaticCloseLines(''),
   ].join('\n')

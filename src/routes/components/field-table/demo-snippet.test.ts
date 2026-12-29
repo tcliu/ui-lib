@@ -27,6 +27,7 @@ function state(overrides: Partial<FieldTableSnippetState> = {}): FieldTableSnipp
     notes: '',
     headers: headerPair(),
     tableSize: staged('', true),
+    ratios: staged({}),
     ...overrides,
   }
 }
@@ -109,8 +110,19 @@ describe('buildFieldTableSnippet', () => {
     expect(buildFieldTableSnippet(state({ tableSize: staged('lg') }))).not.toMatch(/^\s*size=/m)
   })
 
+  it('emits an applied ratios override and omits it while off or empty', () => {
+    expect(buildFieldTableSnippet(state({ ratios: staged({ cellPadX: 1.5, cellPadY: 1 }, true) }))).toContain(
+      '  ratios={{"cellPadX":1.5,"cellPadY":1}}',
+    )
+    expect(buildFieldTableSnippet(state({ ratios: staged({ cellPadX: 1.5 }, false) }))).not.toMatch(/^\s*ratios=/m)
+    expect(buildFieldTableSnippet(state({ ratios: staged({}, true) }))).not.toMatch(/^\s*ratios=/m)
+  })
+
   it('compiles the generated snippet', { timeout: 30000 }, async () => {
-    const component = await createSnippetComponent(buildFieldTableSnippet(state({ name: 'Ada' })), scope)
+    const component = await createSnippetComponent(
+      buildFieldTableSnippet(state({ name: 'Ada', ratios: staged({ cellPadX: 1.5 }, true) })),
+      scope,
+    )
     expect(typeof component).toBe('function')
   })
 })

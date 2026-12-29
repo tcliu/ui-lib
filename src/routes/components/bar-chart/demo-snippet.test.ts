@@ -18,6 +18,7 @@ function state(overrides: Partial<BarChartSnippetState> = {}): BarChartSnippetSt
     legend: staged(''),
     ariaLabel: staged(''),
     className: staged(''),
+    ratios: staged({}),
     ...overrides,
   }
 }
@@ -93,6 +94,15 @@ describe('buildBarChartSnippet', () => {
     const unset = buildBarChartSnippet(state())
     expect(unset).not.toContain('ariaLabel=')
     expect(unset).not.toContain('className=')
+  })
+
+  it('emits a partial ratios override only while its eye is on and non-empty', () => {
+    const off = buildBarChartSnippet(state({ ratios: staged({ plotHeight: 10 }) }))
+    expect(off).not.toContain('ratios=')
+    expect(buildBarChartSnippet(state({ ratios: staged({}, true) }))).not.toContain('ratios=')
+    expect(buildBarChartSnippet(state({ ratios: staged({ plotHeight: 10 }, true) }))).toContain(
+      '    ratios={{"plotHeight":10}}',
+    )
   })
 
   it('wraps the chart in the demo panel', () => {

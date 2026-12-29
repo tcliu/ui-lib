@@ -14,6 +14,7 @@ export interface NumberInputSnippetState {
   caretAtEnd: Staged<TriState>
   min: Staged<string>
   max: Staged<string>
+  snapBase: Staged<string>
   step: Staged<string>
   placeholder: Staged<string>
   size?: Staged<string>
@@ -65,6 +66,7 @@ export function buildNumberInputSnippet(state: NumberInputSnippetState): string 
     caretAtEnd,
     min,
     max,
+    snapBase,
     step,
     placeholder,
     size,
@@ -103,6 +105,7 @@ export function buildNumberInputSnippet(state: NumberInputSnippetState): string 
     ...boolAttrLine('caretAtEnd', caretAtEnd, 'no'),
     ...numberLine('min', min),
     ...numberLine('max', max),
+    ...numberLine('snapBase', snapBase),
     // The step row prefills its component default in the Value column; the
     // builder omits the default so Show-code stays minimal.
     ...(step.on && step.value !== '' && step.value !== '1' ? numberLine('step', step) : []),

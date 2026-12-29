@@ -6,11 +6,14 @@
   import Toast from '#lib/components/Toast.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
   import { applied, eye, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
   import { enumField, textField, sizeField } from '#showcase/playground/snippet-field.js'
   import { buildToastSnippet } from './demo-snippet'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
+  import { appliedRatios, componentRatiosField } from '#showcase/playground/text-input-ratios.js'
+  import { TOAST_RATIOS, type ToastRatioOverrides } from '#lib/components/Toast.svelte'
 
   const i18n = getI18nContext()
 
@@ -26,11 +29,18 @@
     type: staged('info'),
     position: staged('bottom-right'),
     size: staged('md'),
+    ratios: staged({} as ToastRatioOverrides),
     action: '',
     closeLabel: staged(''),
     variant: staged('soft'),
   }
   let pg = $state(structuredClone(INITIAL))
+  const history = usePlaygroundHistory({
+    read: () => pg,
+    write: next => {
+      pg = next
+    },
+  })
 
   const typeOptions = ['success', 'info', 'warning', 'error'].map(value => ({ value, label: value }))
   const variantOptions = ['soft', 'solid', 'outline'].map(value => ({ value, label: value }))
@@ -54,18 +64,12 @@
     const value = applied(pg.size)
     return value === undefined ? undefined : parseSizeValue(value)
   })
-  const demoVariant = $derived(
-    (applied(pg.variant) || undefined) as 'soft' | 'solid' | 'outline' | undefined,
-  )
+  const demoVariant = $derived((applied(pg.variant) || undefined) as 'soft' | 'solid' | 'outline' | undefined)
   const demoMessage = $derived(applied(pg.message) || i18n.t('showcase.default'))
   const demoCloseLabel = $derived(applied(pg.closeLabel) || i18n.t('common.close'))
-  const demoAction = $derived(
-    pg.action ? { label: pg.action, onClick: () => (pg.actionTaken = pg.action) } : undefined,
-  )
+  const demoAction = $derived(pg.action ? { label: pg.action, onClick: () => (pg.actionTaken = pg.action) } : undefined)
 
-  function clearPlayground() {
-    pg = structuredClone(INITIAL)
-  }
+  const demoRatios = $derived(appliedRatios(pg.ratios))
 
   const code = $derived.by(() =>
     buildToastSnippet({
@@ -73,21 +77,77 @@
       toastType: pg.type,
       position: pg.position,
       size: pg.size,
+      ratios: pg.ratios,
       action: pg.action,
       closeLabel: pg.closeLabel,
       variant: pg.variant,
     }),
   )
 
-  
   const fields: SyncableFieldConfig[] = $derived([
-    textField({ name: 'closeLabel', type: 'string', defaultValue: '—', note: 'Accessible name for the dismiss button.', clearable: true, ...eye(pg.closeLabel) }),
-    { name: 'message', type: 'string', defaultValue: '—', note: 'Toast body text.', editor: 'text', clearable: true, ...eye(pg.message), onChange: value => stage(pg.message, value), toggle: eyeToggle(pg.message), sync: { kind: 'scopeText', scopeRef: 'defaultMessage' } },
-    enumField({ name: 'position', type: "'top-right' | 'top-center' | 'bottom-right' | 'bottom-center'", defaultValue: "'bottom-right'", note: 'Viewport edge the toast docks to.', options: positionOptions, placeholder: 'bottom-right', clearLabel: 'Clear position', ...eye(pg.position) }),
+    textField({
+      name: 'closeLabel',
+      type: 'string',
+      defaultValue: '—',
+      note: 'Accessible name for the dismiss button.',
+      clearable: true,
+      ...eye(pg.closeLabel),
+    }),
+    {
+      name: 'message',
+      type: 'string',
+      defaultValue: '—',
+      note: 'Toast body text.',
+      editor: 'text',
+      clearable: true,
+      ...eye(pg.message),
+      onChange: value => stage(pg.message, value),
+      toggle: eyeToggle(pg.message),
+      sync: { kind: 'scopeText', scopeRef: 'defaultMessage' },
+    },
+    enumField({
+      name: 'position',
+      type: "'top-right' | 'top-center' | 'bottom-right' | 'bottom-center'",
+      defaultValue: "'bottom-right'",
+      note: 'Viewport edge the toast docks to.',
+      options: positionOptions,
+      placeholder: 'bottom-right',
+      clearLabel: 'Clear position',
+      ...eye(pg.position),
+    }),
     sizeField({ note: 'Text scale; every metric is a fixed ratio of the size.', ...eye(pg.size) }),
-    enumField({ name: 'type', type: "'success' | 'info' | 'warning' | 'error'", defaultValue: "'info'", note: 'Accent treatment.', options: typeOptions, placeholder: 'info', clearLabel: 'Clear type', ...eye(pg.type) }),
-    enumField({ name: 'variant', type: "'soft' | 'solid' | 'outline'", defaultValue: "'soft'", note: 'Presentation: tinted surface, filled with the type color, or a dark surface with a type-colored frame.', options: variantOptions, placeholder: 'soft', clearLabel: 'Clear variant', ...eye(pg.variant) }),
-    { name: 'action', type: '{ label: string; onClick: () => void }?', defaultValue: '—', note: 'Action button; renders only when set.' },
+    componentRatiosField({
+      base: TOAST_RATIOS,
+      type: 'ToastRatioOverrides?',
+      note: 'Toast text, padding, gap, and action ratios; the line box follows the font.',
+      value: pg.ratios,
+    }),
+    enumField({
+      name: 'type',
+      type: "'success' | 'info' | 'warning' | 'error'",
+      defaultValue: "'info'",
+      note: 'Accent treatment.',
+      options: typeOptions,
+      placeholder: 'info',
+      clearLabel: 'Clear type',
+      ...eye(pg.type),
+    }),
+    enumField({
+      name: 'variant',
+      type: "'soft' | 'solid' | 'outline'",
+      defaultValue: "'soft'",
+      note: 'Presentation: tinted surface, filled with the type color, or a dark surface with a type-colored frame.',
+      options: variantOptions,
+      placeholder: 'soft',
+      clearLabel: 'Clear variant',
+      ...eye(pg.variant),
+    }),
+    {
+      name: 'action',
+      type: '{ label: string; onClick: () => void }?',
+      defaultValue: '—',
+      note: 'Action button; renders only when set.',
+    },
     { name: 'onClose', type: '() => void', defaultValue: '—', note: 'Dismiss handler (button and Escape).' },
   ])
 
@@ -95,7 +155,7 @@
   // which reseeding never refreshes; recompile the draft on those scope
   // changes without touching the editor text. Customized messages ride the
   // seed instead.
-  </script>
+</script>
 
 {#snippet settingsPanel()}
   <!-- The action is one object prop, so its label edits here instead of
@@ -123,35 +183,34 @@
 {/snippet}
 
 <ShowcasePage
-    {fields}
-    title="Toast"
-    {code}
-    onReset={clearPlayground}
-    configPanel={settingsPanel}
-    scope={{
-      open: pg.open,
-      actionTaken: pg.actionTaken,
-      actionLabel: pg.action,
-      defaultMessage: i18n.t('showcase.default'),
-      closeLabel: i18n.t('common.close'),
-      showLabel: i18n.t('showcase.openDialog'),
-    }}
-
-    sync={{ tag: 'Toast' }}
-    scopeRefresh={() => [demoMessage]}
-    scopeRefreshWhen={() => !applied(pg.message)}
-  >
-    <Button variant="primary" onClick={() => (pg.open = true)}>{i18n.t('showcase.openDialog')}</Button>
-    {#if pg.open}
-      <Toast
-        message={demoMessage}
-        closeLabel={demoCloseLabel}
-        type={demoType}
-        position={demoPosition}
-        size={demoSize}
-        action={demoAction}
-        variant={demoVariant}
-        onClose={() => (pg.open = false)} />
-    {/if}
-    <span class="text-sm text-slate-400">action: {pg.actionTaken || '—'}</span>
-  </ShowcasePage>
+  {fields}
+  title="Toast"
+  {code}
+  {history}
+  configPanel={settingsPanel}
+  scope={{
+    open: pg.open,
+    actionTaken: pg.actionTaken,
+    actionLabel: pg.action,
+    defaultMessage: i18n.t('showcase.default'),
+    closeLabel: i18n.t('common.close'),
+    showLabel: i18n.t('showcase.openDialog'),
+  }}
+  sync={{ tag: 'Toast' }}
+  scopeRefresh={() => [demoMessage]}
+  scopeRefreshWhen={() => !applied(pg.message)}>
+  <Button variant="primary" onClick={() => (pg.open = true)}>{i18n.t('showcase.openDialog')}</Button>
+  {#if pg.open}
+    <Toast
+      message={demoMessage}
+      closeLabel={demoCloseLabel}
+      type={demoType}
+      position={demoPosition}
+      size={demoSize}
+      ratios={demoRatios}
+      action={demoAction}
+      variant={demoVariant}
+      onClose={() => (pg.open = false)} />
+  {/if}
+  <span class="text-sm text-slate-400">action: {pg.actionTaken || '—'}</span>
+</ShowcasePage>

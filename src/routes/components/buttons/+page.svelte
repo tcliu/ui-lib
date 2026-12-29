@@ -5,11 +5,20 @@
   import SelectDropdown from '#lib/components/SelectDropdown.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
   import { enumField, textField, sizeField, snippetDialog, snippetField } from '#showcase/playground/snippet-field.js'
   import { applied, eye, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
-  import { buildButtonsSnippet, buttonsChildrenSnippet, normalizeButtonsDraft, parseButtonsList, type ButtonsChildSegment } from './demo-snippet'
+  import { appliedRatios, componentRatiosField } from '#showcase/playground/text-input-ratios.js'
+  import { BUTTONS_RATIOS, type ButtonsRatioOverrides } from '#lib/components/Buttons.svelte'
+  import {
+    buildButtonsSnippet,
+    buttonsChildrenSnippet,
+    normalizeButtonsDraft,
+    parseButtonsList,
+    type ButtonsChildSegment,
+  } from './demo-snippet'
 
   const i18n = getI18nContext()
 
@@ -23,6 +32,7 @@
     align: staged('left'),
     className: staged(''),
     size: staged('md'),
+    ratios: staged({} as ButtonsRatioOverrides),
     // The size every button in the row takes (demo data: the buttons are the
     // page's own markup, so the size rides them, not the row).
     buttonSize: 'md',
@@ -31,6 +41,12 @@
     children: staged('', true),
   }
   let pg = $state(structuredClone(INITIAL))
+  const history = usePlaygroundHistory({
+    read: () => pg,
+    write: next => {
+      pg = next
+    },
+  })
 
   const alignOptions = [
     { value: 'left', label: 'left' },
@@ -72,18 +88,31 @@
   // from scope (e.g. on locale change).
   const childrenSnippet = $derived(pg.children.value || buttonsChildrenSnippet(okLabel, cancelLabel))
 
-  function clearPlayground() {
-    pg = structuredClone(INITIAL)
-  }
+  const demoRatios = $derived(appliedRatios(pg.ratios))
 
   const code = $derived.by(() =>
-    buildButtonsSnippet({ align: pg.align, className: pg.className, size: pg.size, buttonSize: pg.buttonSize, children: pg.children }),
+    buildButtonsSnippet({
+      align: pg.align,
+      className: pg.className,
+      size: pg.size,
+      ratios: pg.ratios,
+      buttonSize: pg.buttonSize,
+      children: pg.children,
+    }),
   )
 
-  
   // Editable rows first (A–Z).
   const fields: SyncableFieldConfig[] = $derived([
-    enumField({ name: 'align', type: "'left' | 'center' | 'right'", defaultValue: "'left'", note: 'Horizontal alignment of the default row.', options: alignOptions, placeholder: 'left', clearLabel: 'Clear align', ...eye(pg.align) }),
+    enumField({
+      name: 'align',
+      type: "'left' | 'center' | 'right'",
+      defaultValue: "'left'",
+      note: 'Horizontal alignment of the default row.',
+      options: alignOptions,
+      placeholder: 'left',
+      clearLabel: 'Clear align',
+      ...eye(pg.align),
+    }),
     snippetField({
       name: 'children',
       note: 'Buttons to lay out; committing applies it.',
@@ -96,16 +125,30 @@
       dialog: snippetDialog(parseButtonsList, 'Use valid <Button> markup, e.g. <Button variant="primary">OK</Button>.'),
       toggle: eyeToggle(pg.children),
     }),
-    textField({ name: 'className', type: 'string?', defaultValue: '—', note: 'Replaces the default layout classes (align is ignored).', clearable: true, ...eye(pg.className) }),
+    textField({
+      name: 'className',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Replaces the default layout classes (align is ignored).',
+      clearable: true,
+      ...eye(pg.className),
+    }),
     sizeField({ note: 'Row scale; the gap between the buttons follows it, and numbers are pixels.', ...eye(pg.size) }),
+    componentRatiosField({
+      base: BUTTONS_RATIOS,
+      type: 'ButtonsRatioOverrides?',
+      note: 'Gap between the buttons in the row.',
+      value: pg.ratios,
+    }),
   ])
 
   // The seed reads both labels from scope while unset, which reseeding never
   // refreshes; recompile the draft on those scope changes without touching the
   // editor text (e.g. on locale change).
-  </script>
+</script>
 
 <!-- Whitespace-sensitive: segments join with explicit single spaces to match the seed's line breaks; keep this snippet on one line. -->
+<!-- prettier-ignore -->
 {#snippet buttonsChildren()}{#each demoButtons as child, index}{#if index > 0}{' '}{/if}{#if child.kind === 'button'}<Button variant={child.variant} size={demoButtonSize}>{child.label}</Button>{:else if child.kind === 'html'}{#if child.tag === 'div'}<div>{child.text}</div>{:else if child.tag === 'span'}<span>{child.text}</span>{:else}<p>{child.text}</p>{/if}{:else}{child.text}{/if}{/each}{/snippet}
 
 {#snippet settingsPanel()}
@@ -136,15 +179,18 @@
 {/snippet}
 
 <ShowcasePage
-    {fields}
-    title="Buttons"
-    {code}
-    onReset={clearPlayground}
-    configPanel={settingsPanel}
-    scope={{ okLabel, cancelLabel }}
-
-    sync={{ tag: 'Buttons' }}
-    scopeRefresh={() => [okLabel, cancelLabel]}
-  >
-    <Buttons align={demoClassName ? undefined : demoAlign} size={demoClassName ? undefined : demoSize} className={demoClassName} children={pg.children.on ? buttonsChildren : undefined} />
-  </ShowcasePage>
+  {fields}
+  title="Buttons"
+  {code}
+  {history}
+  configPanel={settingsPanel}
+  scope={{ okLabel, cancelLabel }}
+  sync={{ tag: 'Buttons' }}
+  scopeRefresh={() => [okLabel, cancelLabel]}>
+  <Buttons
+    align={demoClassName ? undefined : demoAlign}
+    size={demoClassName ? undefined : demoSize}
+    ratios={demoRatios}
+    className={demoClassName}
+    children={pg.children.on ? buttonsChildren : undefined} />
+</ShowcasePage>

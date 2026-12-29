@@ -8,7 +8,8 @@
 // snippet carries only the demo content the page authors inside that frame.
 import { escapeAttr, sizeAttrLine } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
-import type { ChooserColumn } from '#lib/components/ColumnChooser.svelte'
+import type { ChooserColumn, ColumnChooserRatioOverrides } from '#lib/components/ColumnChooser.svelte'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 
 export const COLUMNS_STAGE_DEFAULT_WIDTH = 560
 export const COLUMNS_STAGE_MIN_WIDTH = 240
@@ -75,9 +76,10 @@ export interface ColumnChooserSnippetState {
   resetAriaLabel: Staged<string>
   columns: Staged<ChooserColumn[]>
   size: Staged<string>
+  ratios?: Staged<ColumnChooserRatioOverrides>
 }
 
-export function buildColumnChooserSnippet({ triggerLabel, resetAriaLabel, columns, size }: ColumnChooserSnippetState): string {
+export function buildColumnChooserSnippet({ triggerLabel, resetAriaLabel, columns, size, ratios }: ColumnChooserSnippetState): string {
   // The frame is shell chrome, so the component sits at the snippet root with
   // its attributes one step in.
   const indent = '  '
@@ -106,6 +108,7 @@ export function buildColumnChooserSnippet({ triggerLabel, resetAriaLabel, column
     // The size prefills its component default in the Value column; the
     // builder omits the default so Show-code stays minimal.
     ...sizeAttrLine(size, indent),
+    ...(ratios ? ratiosAttrLine(ratios, indent) : []),
     `${indent}onToggle={handleToggleColumn}`,
     `${indent}onReset={handleResetColumns} />`,
     '<span class="text-sm text-slate-400">hidden: {columns.filter(column => !column.checked).length}</span>',

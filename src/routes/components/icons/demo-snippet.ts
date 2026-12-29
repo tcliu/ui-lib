@@ -4,7 +4,7 @@
 
 import type { Component } from 'svelte'
 import { escapeAttr } from '#showcase/playground/snippet-build.js'
-import { sizeAttributeFragment } from '#showcase/playground/size-input.js'
+import { scaleAttributeFragment, sizeAttributeFragment } from '#showcase/playground/size-input.js'
 import type { Staged } from '#showcase/playground/staged.js'
 import { VARIANT_LADDERS } from '#lib/icons/icon-variants.js'
 import ArrowDownIcon from '#lib/icons/ArrowDownIcon.svelte'
@@ -81,6 +81,7 @@ import ShareIcon from '#lib/icons/ShareIcon.svelte'
 import SignOutIcon from '#lib/icons/SignOutIcon.svelte'
 import SparklesIcon from '#lib/icons/SparklesIcon.svelte'
 import SpeakerIcon from '#lib/icons/SpeakerIcon.svelte'
+import StarIcon from '#lib/icons/StarIcon.svelte'
 import StopIcon from '#lib/icons/StopIcon.svelte'
 import SunIcon from '#lib/icons/SunIcon.svelte'
 import TableIcon from '#lib/icons/TableIcon.svelte'
@@ -94,6 +95,7 @@ export interface IconsSnippetState {
   tint: string
   className: Staged<string>
   variant: Staged<string>
+  scale: Staged<string>
 }
 
 export interface IconEntry {
@@ -177,6 +179,7 @@ export const ICON_ENTRIES: IconEntry[] = [
   { name: 'SignOut' },
   { name: 'Sparkles' },
   { name: 'Speaker' },
+  { name: 'Star' },
   { name: 'Stop' },
   { name: 'Sun' },
   { name: 'Table' },
@@ -296,6 +299,7 @@ export const ICON_COMPONENTS: Record<string, Component> = {
   SignOut: SignOutIcon,
   Sparkles: SparklesIcon,
   Speaker: SpeakerIcon,
+  Star: StarIcon,
   Stop: StopIcon,
   Sun: SunIcon,
   Table: TableIcon,
@@ -305,7 +309,7 @@ export const ICON_COMPONENTS: Record<string, Component> = {
   Upload: UploadIcon,
 }
 
-export function buildIconsSnippet({ size, tint, className, variant }: IconsSnippetState): string {
+export function buildIconsSnippet({ size, tint, className, variant, scale }: IconsSnippetState): string {
   const classes = iconClassFor(tint, className.on ? className.value : '')
   // The size Value prefills the component default; the builder omits it so
   // Show-code stays minimal.
@@ -313,11 +317,14 @@ export function buildIconsSnippet({ size, tint, className, variant }: IconsSnipp
   const classFragment = classes ? ` className="${classes}"` : ''
   // The variant rides the glyphs that carry it; the rest keep their default.
   const variantFragment = variant.on && variant.value !== '' ? ` variant="${escapeAttr(variant.value)}"` : ''
+  // The scale Value prefills the default 1; the shared fragment helper omits
+  // the default and invalid drafts, leaving the full-size glyph.
+  const scaleFragment = scale.on ? scaleAttributeFragment(scale.value) : ''
   const lines = [
     '<div class="grid grid-cols-4 gap-3 text-xs text-slate-400 sm:grid-cols-8 [&>span]:flex [&>span]:flex-col [&>span]:items-center [&>span]:gap-1">',
     ...ICON_ENTRIES.map(entry => {
       const entryVariant = variantFragment && variantsFor(entry.name).includes(variant.value) ? variantFragment : ''
-      return `  <span><${entry.name}Icon${sizeFragment}${classFragment}${entryVariant} />${iconLabel(entry)}</span>`
+      return `  <span><${entry.name}Icon${sizeFragment}${classFragment}${entryVariant}${scaleFragment} />${iconLabel(entry)}</span>`
     }),
     '</div>',
   ]

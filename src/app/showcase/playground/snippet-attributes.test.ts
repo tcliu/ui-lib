@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { extractComponentAttributes, extractScriptJsonConst, extractScriptValue } from './snippet-attributes'
+import { escapeAttr } from './snippet-build'
+import {
+  extractComponentAttributes,
+  extractScriptJsonConst,
+  extractScriptNumber,
+  extractScriptValue,
+} from './snippet-attributes'
 
 describe('extractComponentAttributes', () => {
   it('extracts string, bare, and expression attributes without tripping on arrows', () => {
@@ -26,6 +32,54 @@ describe('extractComponentAttributes', () => {
     expect(attrs?.get('label')).toEqual({ kind: 'string', value: 'x' })
   })
 
+  it('records bind directives under their prop name and skips other directives', () => {
+    const attrs = extractComponentAttributes(
+      [
+        '<NumberRange',
+        '  bind:from={from}',
+        '  bind:to={to}',
+        '  min={0}',
+        '  on:click|preventDefault={handle}',
+        '  use:action',
+        '  bind:value',
+        '  ariaLabel="Amount" />',
+      ].join('\n'),
+      'NumberRange',
+    )
+    expect(attrs?.get('from')).toEqual({ kind: 'expression', value: 'from' })
+    expect(attrs?.get('to')).toEqual({ kind: 'expression', value: 'to' })
+    expect(attrs?.get('min')).toEqual({ kind: 'expression', value: '0' })
+    expect(attrs?.get('value')).toEqual({ kind: 'expression', value: 'value' })
+    expect(attrs?.get('ariaLabel')).toEqual({ kind: 'string', value: 'Amount' })
+    expect(attrs?.has('click')).toBe(false)
+    expect(attrs?.has('action')).toBe(false)
+  })
+
+  it('unescapes quoted attribute values so they round-trip through escapeAttr', () => {
+    const attrs = extractComponentAttributes(
+      '<Widget ariaLabel="A &quot;range&quot; &amp; more" />',
+      'Widget',
+    )
+    expect(attrs?.get('ariaLabel')).toEqual({ kind: 'string', value: 'A "range" & more' })
+  })
+
+  it('round-trips trailing backslashes and embedded escaped quotes through escapeAttr', () => {
+    for (const value of ['tail\\', 'C:\\path\\', 'A "range" & more', 'slash and quote "\\']) {
+      const attrs = extractComponentAttributes(`<Widget ariaLabel="${escapeAttr(value)}" />`, 'Widget')
+      expect(attrs?.get('ariaLabel'), value).toEqual({ kind: 'string', value })
+    }
+  })
+
+  it('handles escaped quotes and backslash pairs in expression strings', () => {
+    const attrs = extractComponentAttributes(
+      `<Widget text={'a\\'b'} slash={'a\\\\'} other={1} />`,
+      'Widget',
+    )
+    expect(attrs?.get('text')).toEqual({ kind: 'expression', value: "'a\\'b'" })
+    expect(attrs?.get('slash')).toEqual({ kind: 'expression', value: "'a\\\\'" })
+    expect(attrs?.get('other')).toEqual({ kind: 'expression', value: '1' })
+  })
+
   it('returns null without a complete named tag', () => {
     expect(extractComponentAttributes('<Button>Hi</Button>', 'SelectDropdown')).toBeNull()
     expect(extractComponentAttributes('<SelectDropdown size="lg"', 'SelectDropdown')).toBeNull()
@@ -45,6 +99,16 @@ describe('extractComponentAttributes', () => {
     expect(extractScriptValue(declarations, 'to')).toBe('')
     expect(extractScriptValue(declarations, 'value')).toBeNull()
     expect(extractScriptValue(declarations, 'fro')).toBeNull()
+  })
+
+  it('reads script-local numeric state back out', () => {
+    expect(extractScriptNumber('let value = $state(40)')).toBe('40')
+    expect(extractScriptNumber('let from = $state(-12.5)', 'from')).toBe('-12.5')
+    expect(extractScriptNumber('let to = $state(1e+21)', 'to')).toBe('1e+21')
+    expect(extractScriptNumber('let value = $state(undefined)')).toBeNull()
+    expect(extractScriptNumber('let value = $state("four")')).toBeNull()
+    expect(extractScriptNumber('let other = $state(25)', 'value')).toBeNull()
+    expect(extractScriptNumber('no script here')).toBeNull()
   })
 
   it('reads script-local array state back out', () => {

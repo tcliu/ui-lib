@@ -14,7 +14,7 @@ import type { FieldSyncMeta, SyncableFieldConfig } from './snippet-sync'
 // the page's live flag, `setEnabled` its setter. Optional props omit while
 // off (committed data preserved); required content resets to its default.
 export function snippetToggle(enabled: boolean, setEnabled: (enabled: boolean) => void): FieldToggle {
-  return { enabled, onToggle: setEnabled }
+  return { enabled, onToggle: setEnabled, setEnabled }
 }
 
 // The eye toggle for required dialog content (no unset state to fall back
@@ -33,6 +33,7 @@ export function resetToggle(
       setEnabled(next)
       if (!next) onReset()
     },
+    setEnabled,
   }
 }
 
@@ -55,6 +56,7 @@ export interface SnippetFieldOptions {
   placeholder?: string
   dialog?: FieldDialog
   toggle?: FieldToggle
+  historyScope?: string
   sync?: FieldSyncMeta
 }
 
@@ -69,6 +71,7 @@ export function snippetField({
   placeholder,
   dialog,
   toggle,
+  historyScope,
   sync,
 }: SnippetFieldOptions): SyncableFieldConfig {
   return {
@@ -82,6 +85,7 @@ export function snippetField({
     ...(placeholder ? { placeholder } : {}),
     ...(dialog ? { dialog } : {}),
     ...(toggle ? { toggle } : {}),
+    ...(historyScope ? { historyScope } : {}),
     ...(sync ? { sync } : {}),
   }
 }
@@ -99,6 +103,7 @@ export interface JsonFieldOptions {
   placeholder?: string
   dialog?: FieldDialog
   toggle?: FieldToggle
+  historyScope?: string
   sync?: FieldSyncMeta
 }
 
@@ -115,6 +120,7 @@ export function jsonField({
   placeholder,
   dialog,
   toggle,
+  historyScope,
   sync,
 }: JsonFieldOptions): SyncableFieldConfig {
   return {
@@ -128,6 +134,7 @@ export function jsonField({
     ...(placeholder ? { placeholder } : {}),
     ...(dialog ? { dialog } : {}),
     ...(toggle ? { toggle } : {}),
+    ...(historyScope ? { historyScope } : {}),
     ...(sync ? { sync } : {}),
   }
 }
@@ -169,6 +176,7 @@ export interface SizeFieldOptions {
   clearLabel?: string
   // Optional narrowing of the named steps (e.g. the icon gallery's list).
   options?: FieldOption[]
+  historyScope?: string
   // Replaces the default size write-back (e.g. a `scopeText` size).
   sync?: FieldSyncMeta
 }
@@ -187,6 +195,7 @@ export function sizeField({
   name = 'size',
   clearLabel = 'Clear size',
   options,
+  historyScope,
   sync,
 }: SizeFieldOptions): SyncableFieldConfig {
   return withEye(
@@ -198,6 +207,7 @@ export function sizeField({
       editor: 'size',
       allowCustomValue: true,
       ...(options ? { options } : {}),
+      ...(historyScope ? { historyScope } : {}),
       value,
       onChange,
       placeholder: 'md',
@@ -233,6 +243,7 @@ export interface BoolFieldOptions {
   // Pass both to stage the row behind the eye; omit for an always-applied row.
   enabled?: boolean
   setEnabled?: (enabled: boolean) => void
+  historyScope?: string
   // Replaces the default `{ kind: 'tri' }` write-back.
   sync?: FieldSyncMeta
 }
@@ -240,7 +251,7 @@ export interface BoolFieldOptions {
 // A `boolean`-editor prop row: the shared type/editor/tri-sync boilerplate plus,
 // when `enabled`/`setEnabled` are given, the staged-eye toggle. Only the row's
 // note and its state pair stay page-specific.
-export function boolField({ name, type = 'boolean', defaultValue, note, value, onChange, enabled, setEnabled, sync }: BoolFieldOptions): SyncableFieldConfig {
+export function boolField({ name, type = 'boolean', defaultValue, note, value, onChange, enabled, setEnabled, historyScope, sync }: BoolFieldOptions): SyncableFieldConfig {
   const row: SyncableFieldConfig = {
     name,
     type,
@@ -249,6 +260,7 @@ export function boolField({ name, type = 'boolean', defaultValue, note, value, o
     editor: 'boolean',
     value,
     onChange,
+    ...(historyScope ? { historyScope } : {}),
     sync: sync ?? { kind: 'tri' },
   }
   if (enabled !== undefined && setEnabled !== undefined) {
@@ -270,6 +282,7 @@ export interface TextFieldOptions {
   clearLabel?: string
   enabled?: boolean
   setEnabled?: (enabled: boolean) => void
+  historyScope?: string
   // Replaces the default `{ kind: 'text' }` write-back.
   sync?: FieldSyncMeta
 }
@@ -290,6 +303,7 @@ export function textField({
   clearLabel,
   enabled,
   setEnabled,
+  historyScope,
   sync,
 }: TextFieldOptions): SyncableFieldConfig {
   const row: SyncableFieldConfig = {
@@ -304,6 +318,7 @@ export function textField({
     onChange,
     ...(placeholder ? { placeholder } : {}),
     ...(clearLabel ? { clearLabel } : {}),
+    ...(historyScope ? { historyScope } : {}),
     sync: sync ?? { kind: 'text' },
   }
   if (enabled !== undefined && setEnabled !== undefined) {
@@ -324,6 +339,7 @@ export interface EnumFieldOptions {
   clearLabel?: string
   enabled?: boolean
   setEnabled?: (enabled: boolean) => void
+  historyScope?: string
   // Replaces the default `{ kind: 'text' }` write-back.
   sync?: FieldSyncMeta
 }
@@ -343,6 +359,7 @@ export function enumField({
   clearLabel,
   enabled,
   setEnabled,
+  historyScope,
   sync,
 }: EnumFieldOptions): SyncableFieldConfig {
   const row: SyncableFieldConfig = {
@@ -356,6 +373,7 @@ export function enumField({
     onChange,
     ...(placeholder ? { placeholder } : {}),
     ...(clearLabel ? { clearLabel } : {}),
+    ...(historyScope ? { historyScope } : {}),
     sync: sync ?? { kind: 'text' },
   }
   if (enabled !== undefined && setEnabled !== undefined) {

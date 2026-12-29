@@ -29,6 +29,7 @@ function state(overrides: Partial<ButtonSnippetState> = {}): ButtonSnippetState 
     focusRing: staged('', true),
     form: staged(''),
     preventFocusSteal: staged('', true),
+    ratios: staged({}),
     ...overrides,
   }
 }
@@ -191,6 +192,15 @@ describe('buildButtonSnippet', () => {
     expect(source).not.toContain('type=')
     expect(source).not.toContain('focusRing')
     expect(source).not.toContain('preventFocusSteal')
+  })
+
+  it('emits a partial ratios override only while its eye is on and non-empty', () => {
+    const off = buildButtonSnippet(state({ ratios: staged({ padX: 0.75 }) }))
+    expect(off).not.toContain('ratios=')
+    expect(buildButtonSnippet(state({ ratios: staged({}, true) }))).not.toContain('ratios=')
+    expect(buildButtonSnippet(state({ ratios: staged({ padX: 0.75 }, true) }))).toContain(
+      '  ratios={{"padX":0.75}}',
+    )
   })
 
   it('emits the bare icon glyph inside the icon snippet', () => {

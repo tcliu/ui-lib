@@ -121,6 +121,25 @@ describe('buildCopyableSnippet', () => {
     expect(off).not.toMatch(/^\s*size=/m)
   })
 
+  it('emits a partial ratios override only while its eye is on and non-empty', () => {
+    const base = {
+      text: staged(''),
+      copyPosition: staged('', true),
+      textClass: staged(''),
+      containerClass: staged(''),
+      ariaLabel: staged(''),
+      tooltip: staged(''),
+      children: staged(''),
+      copyText: staged(''),
+      size: staged('', true),
+    }
+    expect(buildCopyableSnippet({ ...base, ratios: staged({ gap: 0.5 }) })).not.toContain('ratios=')
+    expect(buildCopyableSnippet({ ...base, ratios: staged({}, true) })).not.toContain('ratios=')
+    expect(buildCopyableSnippet({ ...base, ratios: staged({ gap: 0.5 }, true) })).toContain(
+      '  ratios={{"gap":0.5}}',
+    )
+  })
+
   it('falls back to the default text while the text eye is off', () => {
     const off = buildCopyableSnippet({ text: staged('Custom text', false), copyPosition: staged('', true), textClass: staged(''), containerClass: staged(''), ariaLabel: staged(''), tooltip: staged(''), children: staged(''), copyText: staged(''), size: staged('', true) })
     expect(off).not.toContain('Custom text')

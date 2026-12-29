@@ -22,6 +22,7 @@ export const SHOWCASE_COMPONENTS: ShowcaseComponent[] = [
   { slug: 'data-grid', name: 'DataGrid' },
   { slug: 'data-table', name: 'DataTable' },
   { slug: 'date-input', name: 'DateInput' },
+  { slug: 'date-range', name: 'DateRange' },
   { slug: 'form-dialog', name: 'FormDialog' },
   { slug: 'editable-text', name: 'EditableText' },
   { slug: 'field-table', name: 'FieldTable' },
@@ -30,11 +31,13 @@ export const SHOWCASE_COMPONENTS: ShowcaseComponent[] = [
   { slug: 'lazy-code-editor', name: 'LazyCodeEditor' },
   { slug: 'menu', name: 'Menu' },
   { slug: 'number-input', name: 'NumberInput' },
+  { slug: 'number-range', name: 'NumberRange' },
   { slug: 'pagination', name: 'Pagination' },
   { slug: 'password-input', name: 'PasswordInput' },
   { slug: 'resizable', name: 'Resizable' },
   { slug: 'search-input', name: 'SearchInput' },
   { slug: 'select-dropdown', name: 'SelectDropdown' },
+  { slug: 'slider', name: 'Slider' },
   { slug: 'spinner', name: 'Spinner' },
   { slug: 'splitter', name: 'Splitter' },
   { slug: 'structure-tree', name: 'StructureTree' },
@@ -44,6 +47,7 @@ export const SHOWCASE_COMPONENTS: ShowcaseComponent[] = [
   { slug: 'textarea', name: 'TextArea' },
   { slug: 'toast', name: 'Toast' },
   { slug: 'tooltip', name: 'Tooltip' },
+  { slug: 'volume-control', name: 'VolumeControl' },
 ]
 
 // Virtual browsing groups. They are not rendered and carry no user-facing
@@ -52,7 +56,7 @@ export const SHOWCASE_COMPONENTS: ShowcaseComponent[] = [
 // together, which makes the relation symmetric by construction.
 export const SHOWCASE_COMPONENT_GROUPS: Record<string, readonly string[]> = {
   // Overlay selectors built on the shared dropdown engine.
-  selectors: ['select-dropdown', 'autocomplete', 'chip-dropdown', 'menu', 'column-chooser', 'date-input'],
+  selectors: ['select-dropdown', 'autocomplete', 'chip-dropdown', 'menu', 'column-chooser', 'date-input', 'date-range'],
   // Surfaces where typing filters the option list.
   textFilter: ['select-dropdown', 'autocomplete', 'tag-input'],
   // Chip and tag editing surfaces.
@@ -60,7 +64,7 @@ export const SHOWCASE_COMPONENT_GROUPS: Record<string, readonly string[]> = {
   // Modal dialogs.
   dialogs: ['base-dialog', 'confirm-dialog', 'form-dialog'],
   // Form inputs.
-  inputs: ['number-input', 'search-input', 'text-input', 'autocomplete', 'textarea', 'password-input', 'editable-text', 'form-field', 'tag-input', 'checkbox'],
+  inputs: ['number-input', 'number-range', 'slider', 'volume-control', 'search-input', 'text-input', 'autocomplete', 'textarea', 'password-input', 'editable-text', 'form-field', 'tag-input', 'checkbox', 'date-input', 'date-range'],
   // Click/action affordances.
   actions: ['button', 'buttons', 'copyable', 'clear-button'],
   // Tabular and charted data display.

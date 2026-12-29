@@ -3,11 +3,20 @@
   import SelectDropdown from '#lib/components/SelectDropdown.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
   import { enumField, sizeField } from '#showcase/playground/snippet-field.js'
   import { applied, eye, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
-  import { ALL_VARIANTS, buildIconsSnippet, ICON_COMPONENTS, ICON_ENTRIES, iconClassFor, iconLabel, variantFor } from './demo-snippet'
-  import { parseSizeValue } from '#showcase/playground/size-input.js'
+  import {
+    ALL_VARIANTS,
+    buildIconsSnippet,
+    ICON_COMPONENTS,
+    ICON_ENTRIES,
+    iconClassFor,
+    iconLabel,
+    variantFor,
+  } from './demo-snippet'
+  import { parseScaleValue, parseSizeValue, SCALE_VALUE_PATTERN } from '#showcase/playground/size-input.js'
 
   const i18n = getI18nContext()
 
@@ -21,8 +30,15 @@
     tint: '',
     className: staged(''),
     variant: staged('regular'),
+    scale: staged('1'),
   }
   let pg = $state(structuredClone(INITIAL))
+  const history = usePlaygroundHistory({
+    read: () => pg,
+    write: next => {
+      pg = next
+    },
+  })
 
   const sizeOptions = [
     { value: 'xs', label: 'xs' },
@@ -44,13 +60,19 @@
   })
   // The variant rides the glyphs that carry it; the rest keep their default.
   const demoVariant = $derived(applied(pg.variant))
+  const demoScale = $derived.by(() => {
+    const value = applied(pg.scale)
+    if (value === undefined) {
+      return undefined
+    }
+    const parsed = parseScaleValue(value)
+    return parsed === undefined || parsed === 1 ? undefined : parsed
+  })
   const galleryClass = $derived(iconClassFor(pg.tint, applied(pg.className) || ''))
 
-  function clearPlayground() {
-    pg = structuredClone(INITIAL)
-  }
-
-  const code = $derived.by(() => buildIconsSnippet({ size: pg.size, tint: pg.tint, className: pg.className, variant: pg.variant }))
+  const code = $derived.by(() =>
+    buildIconsSnippet({ size: pg.size, tint: pg.tint, className: pg.className, variant: pg.variant, scale: pg.scale }),
+  )
 
   // The page owns the preview so the shell can host the code toggle (and the
   // playground Reset) in the sticky title row while it renders the demo and
@@ -58,12 +80,12 @@
   // resolves through the preamble's shared imports and needs no scope: passing
   // the component map would collide with the preamble (its `Menu` key
   // re-declares the imported `Menu` component).
-  
+
   // Each editable row declares its Value editor and its snippet write-back
   // shape once; the sync table below derives from the same declarations.
   // Snippet edits surface in the Value column, and `syncSeed` holds the
   // regenerated seed back so the editor keeps the user's text. Every gallery
-  // tag carries the same `size`/`className`, and the glyphs that take a
+  // tag carries the same `size`/`className`/`scale`, and the glyphs that take a
   // `variant` add it, so the sync reads a chevron tag (ChevronDownIcon), the
   // first tag carrying every attribute. `className` rides the seed combined
   // with the tint and has no write-back: a seed edit cannot split the tint
@@ -82,10 +104,37 @@
       onChange: value => stage(pg.className, value),
       toggle: eyeToggle(pg.className),
     },
-    sizeField({ note: 'Width/height attributes (12/16/20/24px for names, passthrough for numbers); composes with className.', ...eye(pg.size), options: sizeOptions }),
-    enumField({ name: 'variant', type: ALL_VARIANTS.map(v => `'${v}'`).join(' | '), defaultValue: "'regular'", note: 'The rendering the variant-capable glyphs take; the others keep their default.', options: variantOptions, placeholder: 'regular', clearLabel: 'Clear variant', ...eye(pg.variant) }),
+    {
+      name: 'scale',
+      type: 'number?',
+      defaultValue: '1',
+      editorDefaultValue: '1',
+      note: 'Artwork scale inside the unchanged icon box; 1 fills it, 0.8 insets the glyph 10% per side.',
+      editor: 'number',
+      step: 0.01,
+      clearable: true,
+      ...eye(pg.scale),
+      onChange: value => stage(pg.scale, value),
+      toggle: eyeToggle(pg.scale),
+      placeholder: '1',
+      sync: { kind: 'number', pattern: SCALE_VALUE_PATTERN },
+    },
+    sizeField({
+      note: 'Width/height attributes (12/16/20/24px for names, passthrough for numbers); composes with className.',
+      ...eye(pg.size),
+      options: sizeOptions,
+    }),
+    enumField({
+      name: 'variant',
+      type: ALL_VARIANTS.map(v => `'${v}'`).join(' | '),
+      defaultValue: "'regular'",
+      note: 'The rendering the variant-capable glyphs take; the others keep their default.',
+      options: variantOptions,
+      placeholder: 'regular',
+      clearLabel: 'Clear variant',
+      ...eye(pg.variant),
+    }),
   ])
-
 </script>
 
 {#snippet settingsPanel()}
@@ -119,21 +168,22 @@
   </div>
 {/snippet}
 
-<ShowcasePage {fields} title="Icons" {code} onReset={clearPlayground} configPanel={settingsPanel}
-    sync={{ tag: 'ChevronDownIcon' }}
-    scope={{}}
-  >
+<ShowcasePage
+  {fields}
+  title="Icons"
+  {code}
+  {history}
+  configPanel={settingsPanel}
+  sync={{ tag: 'ChevronDownIcon' }}
+  scope={{}}>
   <div
     class="grid grid-cols-4 gap-3 text-xs text-slate-400 sm:grid-cols-8 [&>span]:flex [&>span]:flex-col [&>span]:items-center [&>span]:gap-1">
     {#each ICON_ENTRIES as entry (iconLabel(entry))}
       {@const Icon = ICON_COMPONENTS[entry.name]}
       {@const variantProps = variantFor(entry.name, demoVariant)}
-      <span
-        ><Icon
-          size={demoSize}
-          className={galleryClass}
-          {...variantProps} />{iconLabel(entry)}</span
-      >{' '}
+      <span>
+        <Icon size={demoSize} scale={demoScale} className={galleryClass} {...variantProps} />{iconLabel(entry)}
+      </span>{' '}
     {/each}
   </div>
 </ShowcasePage>

@@ -26,6 +26,8 @@
 //   unsets with `unsetAbsent`); with `literalAttr`, a string literal there
 //   takes precedence (e.g. a hand-written `activeValue="…"` wins over the
 //   seeded script-local value).
+// - scriptNumber: a numeric `let <attr> = $state(<number>)` declaration sets
+//   when present (or unsets with `unsetAbsent`).
 // - scriptJson: a `let <attr> = $state([…])` declaration validated by
 //   `parseJson` sets when valid.
 // - custom: `read` decides (e.g. the menu item labels).
@@ -33,11 +35,12 @@
 import {
   extractComponentAttributes,
   extractScriptJsonConst,
+  extractScriptNumber,
   extractScriptValue,
   type SnippetAttribute,
 } from './snippet-attributes'
 import { splitLeadingScript } from './snippet-source'
-import type { FieldConfig } from '#lib/components/FieldTable.svelte'
+import type { FieldConfig, FieldToggle } from '#lib/components/FieldTable.svelte'
 
 export type SyncKind =
   | 'text'
@@ -47,6 +50,7 @@ export type SyncKind =
   | 'scopeReset'
   | 'scopeFlag'
   | 'script'
+  | 'scriptNumber'
   | 'scriptJson'
   | 'custom'
 
@@ -80,9 +84,45 @@ export interface SyncField {
   // back (rather than resetting to the default) so compiling a snippet that
   // omits an eye row's prop never stages the default into the form.
   currentValue?: () => string
+  // The row's apply/unapply eye. When it is off, an absent attribute skips the
+  // write entirely so the parked value and eye state stay untouched instead of
+  // going through the staging setter (which would re-apply the eye).
+  toggle?: FieldToggle
 }
 
 const NUMERIC_RE = /^-?\d+(\.\d+)?$/
+
+// An eye-off row's toggle turns back off without re-running its staging setter
+// (prefer the direct setter when the toggle exposes one).
+function disableToggle(toggle: FieldToggle | undefined): void {
+  if (!toggle) {
+    return
+  }
+  if (toggle.setEnabled) {
+    toggle.setEnabled(false)
+  } else {
+    toggle.onToggle(false)
+  }
+}
+
+// An eye-off row keeps its parked value when the compiled snippet omits its
+// attribute: skip the absent write so it never runs through the staging setter
+// and re-applies the eye. For scopeText/scopeReset, the scope-ref expression is
+// the unset form too (e.g. `ariaLabel={applyLabel}`), so it counts as absent.
+function skipsAbsent(field: SyncField, attrs: Map<string, SnippetAttribute>): boolean {
+  if (field.toggle?.enabled !== false) {
+    return false
+  }
+  const attr = attrs.get(field.attr)
+  if (!attr) {
+    return true
+  }
+  return (
+    (field.kind === 'scopeText' || field.kind === 'scopeReset') &&
+    attr.kind === 'expression' &&
+    attr.value === field.scopeRef
+  )
+}
 
 function readText(attrs: Map<string, SnippetAttribute>, name: string): string | undefined {
   if (!attrs.has(name)) {
@@ -121,7 +161,7 @@ export interface SyncOptions {
 // snippet-to-state write-back. `attr` defaults to the row name (override when
 // the snippet shape lives under another key, e.g. the label script-local
 // behind a `children` row); `set` defaults to the row's `onChange`.
-export type FieldSyncMeta = Omit<SyncField, 'attr' | 'set' | 'setJson' | 'currentValue'> & {
+export type FieldSyncMeta = Omit<SyncField, 'attr' | 'set' | 'setJson' | 'currentValue' | 'toggle'> & {
   attr?: string
   set?: (value: string) => void
   setJson?: (value: unknown) => void
@@ -160,9 +200,10 @@ export function syncFieldsOf(fields: SyncableFieldConfig[]): SyncField[] {
         : (field.editorDefaultValue ?? field.placeholder ?? '')
     const resolvesEmpty =
       shape.kind === 'tri' || shape.kind === 'text' || shape.kind === 'number' ? literalDefault : ''
-    // An eye row that prefills a literal default never stages it: an absent
-    // attribute writes the row's current value back, and a write that lands on
-    // the default unstages the eye.
+    // An eye row that prefills a literal default never stages it: while its
+    // eye is on, an absent attribute writes the row's current value back, and
+    // a write that lands on the default unstages the eye. While the eye is
+    // off, syncSnippetToState skips absent writes entirely.
     const eyeDefault = Boolean(field.toggle) && literalDefault !== ''
     const currentValue =
       eyeDefault && (shape.kind === 'text' || shape.kind === 'tri' || shape.kind === 'number')
@@ -173,8 +214,14 @@ export function syncFieldsOf(fields: SyncableFieldConfig[]): SyncField[] {
       (field.onChange
         ? (value: string) => {
             const next = value === '' ? resolvesEmpty : value
+            // While the eye is off, a compiled value equal to the committed one
+            // (e.g. a required prop's emitted default after its eye reset) must
+            // not re-apply the row.
+            if (field.toggle?.enabled === false && next === (field.value ?? '')) {
+              return
+            }
             field.onChange?.(next)
-            if (eyeDefault && next === literalDefault) field.toggle?.onToggle(false)
+            if (eyeDefault && next === literalDefault) disableToggle(field.toggle)
           }
         : undefined)
     return [
@@ -183,6 +230,7 @@ export function syncFieldsOf(fields: SyncableFieldConfig[]): SyncField[] {
         attr: attr ?? field.name,
         set: setter,
         ...(currentValue ? { currentValue } : {}),
+        ...(field.toggle ? { toggle: field.toggle } : {}),
         ...(setJson ? { setJson } : {}),
       },
     ]
@@ -196,13 +244,26 @@ export function syncSnippetToState(source: string, { tag, fields, onDone }: Sync
   }
   // The script split runs only for pages declaring script-backed fields.
   const needsScript = fields.some(
-    field => field.kind === 'script' || field.kind === 'scriptJson' || field.kind === 'custom',
+    field =>
+      field.kind === 'script' ||
+      field.kind === 'scriptNumber' ||
+      field.kind === 'scriptJson' ||
+      field.kind === 'custom',
   )
   const declarations = needsScript ? splitLeadingScript(source).declarations : ''
+  // While a script-backed row's eye is off, update the parked value but
+  // restore the eye so compiling a seed never re-applies the row.
+  const restoreEye = (field: SyncField) => {
+    if (field.toggle?.enabled !== false) {
+      return
+    }
+    disableToggle(field.toggle)
+  }
   for (const field of fields) {
     switch (field.kind) {
       case 'text': {
         if (!attrs) break
+        if (skipsAbsent(field, attrs)) break
         const cv = field.currentValue
         if (!attrs.has(field.attr) && cv) {
           field.set?.(cv())
@@ -216,6 +277,7 @@ export function syncSnippetToState(source: string, { tag, fields, onDone }: Sync
       }
       case 'tri': {
         if (!attrs) break
+        if (skipsAbsent(field, attrs)) break
         const cv = field.currentValue
         if (!attrs.has(field.attr) && cv) {
           field.set?.(cv())
@@ -229,6 +291,7 @@ export function syncSnippetToState(source: string, { tag, fields, onDone }: Sync
       }
       case 'number': {
         if (!attrs) break
+        if (skipsAbsent(field, attrs)) break
         if (!attrs.has(field.attr)) {
           field.set?.(field.currentValue ? field.currentValue() : '')
           break
@@ -243,6 +306,7 @@ export function syncSnippetToState(source: string, { tag, fields, onDone }: Sync
       }
       case 'scopeText': {
         if (!attrs) break
+        if (skipsAbsent(field, attrs)) break
         const attr = attrs.get(field.attr)
         if (!attr || (attr.kind === 'expression' && attr.value === field.scopeRef)) {
           field.set?.('')
@@ -253,6 +317,7 @@ export function syncSnippetToState(source: string, { tag, fields, onDone }: Sync
       }
       case 'scopeReset': {
         if (!attrs) break
+        if (skipsAbsent(field, attrs)) break
         const attr = attrs.get(field.attr)
         if (!attr || (attr.kind === 'expression' && attr.value === field.scopeRef)) {
           field.set?.('')
@@ -261,6 +326,7 @@ export function syncSnippetToState(source: string, { tag, fields, onDone }: Sync
       }
       case 'scopeFlag': {
         if (!attrs) break
+        if (skipsAbsent(field, attrs)) break
         const attr = attrs.get(field.attr)
         if (!attr) {
           field.set?.('')
@@ -270,15 +336,30 @@ export function syncSnippetToState(source: string, { tag, fields, onDone }: Sync
         break
       }
       case 'script': {
+        const eyeOff = field.toggle?.enabled === false
         const literal = field.literalAttr ? attrs?.get(field.literalAttr) : undefined
         if (literal?.kind === 'string') {
           field.set?.(literal.value)
+          restoreEye(field)
           break
         }
         const next = extractScriptValue(declarations, field.attr)
         if (next !== null) {
           field.set?.(next)
-        } else if (field.unsetAbsent) {
+          restoreEye(field)
+        } else if (field.unsetAbsent && !eyeOff) {
+          // A missing declaration never clears a parked eye-off value.
+          field.set?.('')
+        }
+        break
+      }
+      case 'scriptNumber': {
+        const eyeOff = field.toggle?.enabled === false
+        const next = extractScriptNumber(declarations, field.attr)
+        if (next !== null) {
+          field.set?.(next)
+          restoreEye(field)
+        } else if (field.unsetAbsent && !eyeOff) {
           field.set?.('')
         }
         break
@@ -291,6 +372,7 @@ export function syncSnippetToState(source: string, { tag, fields, onDone }: Sync
         break
       }
       case 'custom': {
+        if (attrs && skipsAbsent(field, attrs)) break
         const next = field.read?.(attrs, declarations)
         if (next !== null && next !== undefined) {
           field.set?.(next)

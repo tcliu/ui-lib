@@ -14,8 +14,8 @@ import {
 describe('snippetToggle', () => {
   it('forwards the flag and the setter', () => {
     const set = () => {}
-    expect(snippetToggle(true, set)).toEqual({ enabled: true, onToggle: set })
-    expect(snippetToggle(false, set)).toEqual({ enabled: false, onToggle: set })
+    expect(snippetToggle(true, set)).toEqual({ enabled: true, onToggle: set, setEnabled: set })
+    expect(snippetToggle(false, set)).toEqual({ enabled: false, onToggle: set, setEnabled: set })
   })
 })
 
@@ -33,6 +33,18 @@ describe('resetToggle', () => {
     toggle.onToggle(true)
     expect(seen).toEqual([false, true])
     expect(resets).toBe(1)
+  })
+
+  it('forwards setEnabled without resetting the committed data', () => {
+    const seen: boolean[] = []
+    let resets = 0
+    const toggle = resetToggle(true, value => seen.push(value), () => {
+      resets += 1
+    })
+    expect(toggle.setEnabled).toBeTypeOf('function')
+    toggle.setEnabled?.(false)
+    expect(seen).toEqual([false])
+    expect(resets).toBe(0)
   })
 })
 
@@ -146,6 +158,17 @@ describe('primitive row helpers', () => {
     expect(
       enumField({ name: 'align', type: 'string', defaultValue: "'left'", note: 'Align.', options: [], value: '', onChange: () => {}, sync: script }).sync,
     ).toEqual(script)
+  })
+
+  it('threads one explicit historyScope metadata hook through the row helpers', () => {
+    const base = { note: 'Row.', value: '', onChange: () => {} }
+    expect(textField({ ...base, name: 'children', type: 'Snippet', defaultValue: '—', historyScope: 'label' }).historyScope).toBe('label')
+    expect(jsonField({ ...base, name: 'rows', type: 'Row[]', historyScope: 'hidden' }).historyScope).toBe('hidden')
+    expect(snippetField({ ...base, name: 'children', historyScope: 'label' }).historyScope).toBe('label')
+    expect(boolField({ ...base, name: 'disabled', defaultValue: '—', historyScope: 'disabledFlag' }).historyScope).toBe('disabledFlag')
+    expect(enumField({ ...base, name: 'variant', type: 'string', defaultValue: "'a'", options: [], historyScope: 'variantProp' }).historyScope).toBe('variantProp')
+    expect(sizeField({ ...base, enabled: true, setEnabled: () => {}, historyScope: 'sizeProp' }).historyScope).toBe('sizeProp')
+    expect(textField({ ...base, name: 'label', type: 'string', defaultValue: '—' }).historyScope).toBeUndefined()
   })
 
   it('keeps the eye wiring while swapping the sync kind', () => {

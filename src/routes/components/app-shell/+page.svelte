@@ -2,14 +2,25 @@
   import AppShell from '#lib/components/AppShell.svelte'
   import Button from '#lib/components/Button.svelte'
   import MenuIcon from '#lib/icons/MenuIcon.svelte'
-  import type { AppShellHeaderApi } from '#lib/app-shell.js'
+  import {
+    APP_SHELL_CONTENT_WIDTHS,
+    APP_SHELL_DEFAULT_CONTENT,
+    APP_SHELL_SIZE_RATIOS,
+    type AppShellContentLayout,
+    type AppShellContentWidth,
+    type AppShellDrawerMode,
+    type AppShellRatioOverrides,
+    type AppShellHeaderApi,
+  } from '#lib/app-shell.js'
   import Resizable from '#lib/components/Resizable.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
   import { applied, appliedFlag, eye, eyeFlag, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
   import { type TriState } from '#showcase/playground/snippet-build.js'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
+  import { appliedRatios, componentRatiosField } from '#showcase/playground/text-input-ratios.js'
   import {
     boolField,
     enumField,
@@ -56,9 +67,10 @@
   // Customizer playground state. Every curated option starts at the
   // component default (the Value column shows it), so the cleared form
   // applies no overrides and Show-code omits the defaults. Clearing a Value
-  // unsets it; Reset restores the defaults below. Each curated prop is one
-  // `Staged` pair (its committed value plus its eye flag), so the demo, the
-  // props table, and Show-code read the same state. The pane configs are
+  // unsets it; Reset restores the defaults below.
+  // Each curated prop is one `Staged` pair (its committed value plus its eye
+  // flag), so the demo, the props table, and Show-code read the same state.
+  // The pane configs are
   // plain-data objects behind JSON dialogs; the right-pane snippet rides on
   // the right config's open flag and the footer snippet on the footer row, so
   // no separate demo-data panel is needed; stage size is interaction state.
@@ -67,6 +79,7 @@
   let pgMotion = $state(staged('yes' as TriState))
   // The shell chrome scale; the default step applies no override.
   let pgSize = $state(staged('md'))
+  let pgRatios = $state(staged<AppShellRatioOverrides>({}))
   // The serializable pane configs. Empty renders the component default, so the
   // cleared form applies no overrides; the callbacks in `AppShellPaneConfig`
   // ride the demo objects below, never the editor text. Both start applied, so
@@ -76,10 +89,14 @@
   // The locale-resolved default; the eye stages the customization (off, so
   // the component default renders).
   let pgCloseLabel = $state(staged(i18n.t('appShell.closePane')))
-  // The shell frame default; the eye stages the customization (off, so the
-  // component default renders).
+  // The shell frame's default baseline, used as className's literal default
+  // and placeholder; className starts cleared with its eye off, so the
+  // component default renders inside the sized demo stage.
   const DEFAULT_SHELL_CLASS = 'flex h-full min-h-0 flex-col bg-slate-950 text-slate-100'
-  let pgClassName = $state(staged(DEFAULT_SHELL_CLASS))
+  let pgClassName = $state(staged(''))
+  // The content width stays at the component default (3xl = 1920px), so its
+  // eye starts off and the cleared form renders the current demo.
+  let pgContent = $state(staged(APP_SHELL_DEFAULT_CONTENT))
   // Extra region classes as a plain-data object behind a JSON dialog; an empty
   // map is the component default, so the eye starts off.
   let pgClassNames = $state(staged<AppShellClassNamesJson>({}))
@@ -96,15 +113,82 @@
   let pgStageWidth = $state(SHELL_STAGE_DEFAULT_WIDTH)
   let pgStageHeight = $state(SHELL_STAGE_DEFAULT_HEIGHT)
 
-  const modeOptions = [
-    { value: 'auto', label: 'auto' },
-    { value: 'docked', label: 'docked' },
-    { value: 'floating', label: 'floating' },
+  const HISTORY_SCOPES: Record<string, string> = {
+    children: 'pgChildren',
+    className: 'pgClassName',
+    classNames: 'pgClassNames',
+    closeLabel: 'pgCloseLabel',
+    content: 'pgContent',
+    footer: 'pgFooter',
+    header: 'pgHeader',
+    left: 'pgLeft',
+    leftPane: 'pgLeftPane',
+    mode: 'pgMode',
+    motion: 'pgMotion',
+    ratios: 'pgRatios',
+    right: 'pgRight',
+    rightPane: 'pgRightPane',
+    size: 'pgSize',
+  }
+
+  const history = usePlaygroundHistory({
+    read: () => ({
+      pgMode,
+      pgMotion,
+      pgSize,
+      pgRatios,
+      pgLeft,
+      pgRight,
+      pgCloseLabel,
+      pgClassName,
+      pgContent,
+      pgClassNames,
+      pgChildren,
+      pgFooter,
+      pgLeftPane,
+      pgRightPane,
+      pgHeader,
+      pgStageWidth,
+      pgStageHeight,
+    }),
+    write: next => {
+      pgMode = next.pgMode
+      pgMotion = next.pgMotion
+      pgSize = next.pgSize
+      pgRatios = next.pgRatios
+      pgLeft = next.pgLeft
+      pgRight = next.pgRight
+      pgCloseLabel = next.pgCloseLabel
+      pgClassName = next.pgClassName
+      pgContent = next.pgContent
+      pgClassNames = next.pgClassNames
+      pgChildren = next.pgChildren
+      pgFooter = next.pgFooter
+      pgLeftPane = next.pgLeftPane
+      pgRightPane = next.pgRightPane
+      pgHeader = next.pgHeader
+      pgStageWidth = next.pgStageWidth
+      pgStageHeight = next.pgStageHeight
+    },
+    resolveScope: scope => HISTORY_SCOPES[scope] ?? scope,
+  })
+
+  const drawerModes = ['auto', 'docked', 'floating'] as const satisfies readonly AppShellDrawerMode[]
+  const modeOptions = drawerModes.map(value => ({ value, label: value }))
+
+  const contentWidths = Object.keys(APP_SHELL_CONTENT_WIDTHS) as AppShellContentWidth[]
+  const contentOptions = [
+    { value: 'full', label: 'full' },
+    ...contentWidths.map(value => ({ value, label: value })),
   ]
 
-  const demoMode = $derived((applied(pgMode) || undefined) as 'auto' | 'docked' | 'floating' | undefined)
+  const contentLayouts: readonly AppShellContentLayout[] = ['full', ...contentWidths]
+
+  const demoMode = $derived(drawerModes.find(value => value === applied(pgMode)))
+  const demoContent = $derived(contentLayouts.find(value => value === applied(pgContent)))
   const demoMotion = $derived(appliedFlag(pgMotion))
   const demoSize = $derived(applied(pgSize) === undefined ? undefined : parseSizeValue(pgSize.value))
+  const demoRatios = $derived(appliedRatios(pgRatios))
   // Unset renders the component default: the right pane stays shut until its
   // config opens it (which also applies its snippet below).
   const demoRightOpen = $derived(pgRight.value.open ?? false)
@@ -120,35 +204,6 @@
     pgFooter.value || appShellFooterMarkup(i18n.t('showcase.components'), i18n.t('showcase.title')),
   )
   const footerParsed = $derived(parseAppShellFooter(footerSnippet))
-
-  function clearPlayground(): void {
-    pgMode.value = 'auto'
-    pgMode.on = false
-    pgSize.value = 'md'
-    pgSize.on = false
-    pgLeft.value = {}
-    pgLeft.on = true
-    pgRight.value = {}
-    pgRight.on = true
-    pgCloseLabel.value = i18n.t('appShell.closePane')
-    pgCloseLabel.on = false
-    pgClassName.value = DEFAULT_SHELL_CLASS
-    pgClassName.on = false
-    pgClassNames.value = {}
-    pgClassNames.on = false
-    pgChildren.value = ''
-    pgChildren.on = true
-    pgFooter.value = ''
-    pgFooter.on = false
-    pgLeftPane.value = ''
-    pgLeftPane.on = true
-    pgRightPane.value = ''
-    pgRightPane.on = true
-    pgHeader.value = APP_SHELL_HEADER_MARKUP
-    pgHeader.on = true
-    pgStageWidth = SHELL_STAGE_DEFAULT_WIDTH
-    pgStageHeight = SHELL_STAGE_DEFAULT_HEIGHT
-  }
 
   // The two pane configs are object props: the JSON dialogs own the
   // serializable values, and the callbacks ride here internally so no
@@ -183,8 +238,10 @@
       mode: pgMode,
       motion: pgMotion,
       size: pgSize,
+      ratios: pgRatios,
       className: pgClassName,
       closeLabel: pgCloseLabel,
+      content: pgContent,
       classNames: pgClassNames,
       left: pgLeft,
       right: pgRight,
@@ -196,7 +253,6 @@
     })
   })
 
-  
   // children/footer are Snippet props: their rows open a markup dialog instead
   // of an inline editor. Only markup the static demo can reproduce exactly is
   // valid, so OK disables for anything else: children takes free-form HTML the
@@ -228,8 +284,8 @@
       type: 'string?',
       defaultValue: "'flex h-full min-h-0 flex-col bg-slate-950 text-slate-100'",
       editorDefaultValue: DEFAULT_SHELL_CLASS,
-      note: 'Replaces the shell frame classes; unset, the component default renders inside the sized demo stage.',
-      editor: 'text',
+      note: 'Replaces the shell frame classes; unset renders the component default inside the sized demo stage, and the eye applies an override.',
+      editor: 'textarea',
       clearable: true,
       ...eye(pgClassName),
       onChange: value => stage(pgClassName, value),
@@ -281,7 +337,24 @@
         },
       },
     }),
-    textField({ name: 'closeLabel', type: 'string?', defaultValue: "i18n 'appShell.closePane'", note: 'Floating backdrop aria label override.', clearable: true, ...eye(pgCloseLabel) }),
+    textField({
+      name: 'closeLabel',
+      type: 'string?',
+      defaultValue: "i18n 'appShell.closePane'",
+      note: 'Floating backdrop aria label override.',
+      clearable: true,
+      ...eye(pgCloseLabel),
+    }),
+    enumField({
+      name: 'content',
+      type: "'full' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl'",
+      defaultValue: "'3xl'",
+      note: 'Main column width: `full` spans the pane; size tokens center it at md 768px, lg 1024px, xl 1280px, 2xl 1536px, 3xl 1920px (default), 4xl 2560px, and 5xl 3840px. Horizontal padding stays with the caller.',
+      options: contentOptions,
+      placeholder: '3xl',
+      clearLabel: 'Clear content',
+      ...eye(pgContent),
+    }),
     snippetField({
       name: 'footer',
       note: 'Footer block; committing applies it, and the dialog edits its markup.',
@@ -348,8 +421,28 @@
       ),
       toggle: eyeToggle(pgLeftPane),
     }),
-    enumField({ name: 'mode', type: "'auto' | 'docked' | 'floating'", defaultValue: "'auto'", note: 'Auto docks beside content while the shell container is wide and floats above it when narrow (measured on the shell, not the viewport). Pinned docked stays an in-flow row at every width; rail panes float as an open-or-closed overlay below the breakpoint.', options: modeOptions, placeholder: 'auto', clearLabel: 'Clear mode', ...eye(pgMode) }),
-    boolField({ name: 'motion', defaultValue: 'true', note: 'Slides a pane in and out while its open state changes; `false` swaps it instantly.', ...eyeFlag(pgMotion) }),
+    enumField({
+      name: 'mode',
+      type: "'auto' | 'docked' | 'floating'",
+      defaultValue: "'auto'",
+      note: 'Auto docks beside content while the shell container is wide and floats above it when narrow (measured on the shell, not the viewport). Pinned docked stays an in-flow row at every width; rail panes float as an open-or-closed overlay below the breakpoint.',
+      options: modeOptions,
+      placeholder: 'auto',
+      clearLabel: 'Clear mode',
+      ...eye(pgMode),
+    }),
+    boolField({
+      name: 'motion',
+      defaultValue: 'true',
+      note: 'Slides a pane in and out while its open state changes; `false` swaps it instantly.',
+      ...eyeFlag(pgMotion),
+    }),
+    componentRatiosField({
+      base: APP_SHELL_SIZE_RATIOS,
+      type: 'AppShellRatioOverrides?',
+      note: 'Shell header/footer padding, gap, and title ratios.',
+      value: pgRatios,
+    }),
     jsonField({
       name: 'right',
       type: 'AppShellPaneConfig',
@@ -403,11 +496,10 @@
     },
   ])
 
-
   // The snippet reads its labels from scope (i18n), which the seed does not
   // cover, so a locale switch must recompile the live instance without
   // touching the editor text.
-  </script>
+</script>
 
 {#snippet headerContent(api: AppShellHeaderApi)}
   {@const toggleLabel = api.open ? i18n.t('appShell.hidePane') : i18n.t('appShell.showPane')}
@@ -425,8 +517,9 @@
         <MenuIcon />
       {/snippet}
     </Button>
-    <span class="min-w-0 flex-1 truncate text-[length:var(--shell-title)] font-semibold text-slate-200"
-      >{i18n.t('showcase.title')}</span>
+    <span class="min-w-0 flex-1 truncate text-[length:var(--shell-title)] font-semibold text-slate-200">
+      {i18n.t('showcase.title')}
+    </span>
   </div>
 {/snippet}
 
@@ -456,7 +549,7 @@
   {fields}
   title="AppShell"
   {code}
-  onReset={clearPlayground}
+  {history}
   scope={{
     demoTitle: i18n.t('showcase.title'),
     navLabel: i18n.t('showcase.components'),
@@ -464,9 +557,8 @@
     showLabel: i18n.t('appShell.showPane'),
     hideLabel: i18n.t('appShell.hidePane'),
   }}
-    sync={{ tag: 'AppShell' }}
-    scopeRefresh={() => [i18n.locale]}
-  >
+  sync={{ tag: 'AppShell' }}
+  scopeRefresh={() => [i18n.locale]}>
   <!-- The demo is wrapped in `Resizable`: shrinking the frame floats the
       pane over the text when narrow, so the responsive behavior can be
       inspected in place without resizing the window. The frame is the only
@@ -488,7 +580,9 @@
       mode={demoMode}
       motion={demoMotion}
       size={demoSize}
+      ratios={demoRatios}
       closeLabel={applied(pgCloseLabel) || undefined}
+      content={demoContent}
       classNames={applied(pgClassNames)}
       left={pgLeft.on ? demoLeft : undefined}
       right={pgRight.on ? demoRight : undefined}

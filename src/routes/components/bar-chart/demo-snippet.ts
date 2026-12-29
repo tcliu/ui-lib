@@ -8,7 +8,8 @@
 import { boolAttrLine, sizeAttrLine, textAttrLine, type TriState } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
 import { CHART_TONES, type ChartTone } from '#lib/components/chart-tones.js'
-import type { ChartColumn, ChartSegment } from '#lib/components/BarChart.svelte'
+import type { ChartColumn, ChartSegment, BarChartRatioOverrides } from '#lib/components/BarChart.svelte'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 
 // Default chart data, shared by the page seed and the tests, so the static demo,
 // Show-code, and live render start from the same columns.
@@ -124,6 +125,7 @@ export interface BarChartSnippetState {
   legend: Staged<TriState>
   ariaLabel: Staged<string>
   className: Staged<string>
+  ratios?: Staged<BarChartRatioOverrides>
 }
 
 // A height value: only a positive integer is a usable plot height; anything
@@ -151,6 +153,7 @@ export function buildBarChartSnippet({
   legend,
   ariaLabel,
   className,
+  ratios,
 }: BarChartSnippetState): string {
   // Pretty JSON reindented under the state line: readable in place, and valid
   // JSON so the Value cell's script parse-back sees the same entries.
@@ -166,6 +169,7 @@ export function buildBarChartSnippet({
     '  <BarChart',
     '    columns={columns}',
     ...sizeAttrLine(size, '    '),
+    ...(ratios ? ratiosAttrLine(ratios, '    ') : []),
     ...heightLine(height),
     ...boolAttrLine('legend', legend, 'yes', '    '),
     ...textAttrLine('ariaLabel', ariaLabel, '    '),

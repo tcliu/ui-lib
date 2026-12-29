@@ -5,9 +5,28 @@
 // Single-quoted lines throughout: backticks and ${} inside them stay literal,
 // so no escaping.
 
-import { boolAttrLine, enumAttrLine, escapeText, sizeAttrLine, textAttrLine, type TriState } from '#showcase/playground/snippet-build.js'
+import {
+  boolAttrLine,
+  enumAttrLine,
+  escapeText,
+  sizeAttrLine,
+  textAttrLine,
+  type TriState,
+} from '#showcase/playground/snippet-build.js'
 import { stageStaticCloseLines, stageStaticOpenLines, STAGE_ROW_FILL } from '#showcase/shell/resizable-stage.js'
 import type { Staged } from '#showcase/playground/staged.js'
+import type { TableRatioOverrides } from '#lib/components/DataTable.svelte'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
+import {
+  canonicalDate,
+  canonicalDateTime,
+  isColumnFilterActive,
+  type ColumnFilterMode,
+  type ColumnFilterValue,
+  type ColumnFilters,
+  type DateRangeFilter,
+  type NumberRangeFilter,
+} from '#lib/components/table-column-filters'
 
 // Validate unknown data into a search-key list (every entry a string).
 // Returns null for anything else, so the dialog and parse-back apply only
@@ -77,15 +96,15 @@ export function parseChooserColumnsJson(
   }
 }
 
-// Stage pane classes: `fillHeight` needs a bounded flex column so the table
-// fills it and its pagination pins to the bottom; otherwise the pane is a plain
-// full-width block whose scrollport keeps the component's `70vh` cap. The tabbed
-// Demo pane bounds this pane at every width, so the table root fills it and the
-// body shrinks below the cap until the pagination footer fits the pane; the
-// fill pane supplies its own bounded height instead.
-export const TABLE_STAGE_PANE =
-  'h-full w-full flex flex-col [&>div]:flex-auto [&>div]:min-h-0 [&_[data-table-scroll]]:min-h-0'
-export const TABLE_STAGE_PANE_FILL = 'flex h-[28rem] w-full flex-col'
+// Stage pane classes: the default and fill stages take the full bounded tabbed
+// Demo pane (DataTable always requests tabs), so the table root fills it and
+// the body shrinks below its cap until the pagination footer fits; `fill` is
+// bounded by the table's own flex root. `sticky` uses a block pane so its
+// natural-height table lets the Demo pane scroll and the footer visibly pins;
+// the shared footer, scrollport, and layout spacing stay the component's.
+export const TABLE_STAGE_PANE = 'h-full w-full flex flex-col [&>div]:flex-auto [&>div]:min-h-0'
+export const TABLE_STAGE_PANE_FILL = 'h-full w-full flex flex-col'
+export const TABLE_STAGE_PANE_STICKY = 'h-full w-full'
 
 export interface DemoRow {
   id: string
@@ -93,6 +112,7 @@ export interface DemoRow {
   status: string
   owner: string
   region: string
+  due: string
   updated: string
   amount: string
   notes: string
@@ -200,24 +220,40 @@ const DEMO_NOTES = [
   'Invoice batch ready to send',
 ]
 
+// Parse a currency-formatted amount cell ("$1,234.56") to a finite number for
+// the Amount column's numeric range filter; anything unparseable reads as null.
+export function parseAmount(text: string): number | null {
+  const cleaned = text.replace(/[^0-9.-]/g, '')
+  if (cleaned === '' || cleaned === '-' || cleaned === '.') {
+    return null
+  }
+  const value = Number(cleaned)
+  return Number.isFinite(value) ? value : null
+}
+
 // Default demo rows shared by the page and the snippet so the static demo and
 // the Show-code source start from the same data.
 export const DEFAULT_ROWS: DemoRow[] = DEMO_NAMES.map((name, index) => {
   const n = index + 1
+  const month = String((index % 12) + 1).padStart(2, '0')
+  const day = String((index % 28) + 1).padStart(2, '0')
+  const hour = String(index % 24).padStart(2, '0')
+  const minute = String((index * 7) % 60).padStart(2, '0')
   return {
     id: `p${n}`,
     name,
     status: n % 3 === 0 ? 'Draft' : 'Active',
     owner: DEMO_OWNERS[index % DEMO_OWNERS.length],
     region: DEMO_REGIONS[index % DEMO_REGIONS.length],
-    updated: `2026-${String((index % 12) + 1).padStart(2, '0')}-${String((index % 28) + 1).padStart(2, '0')}`,
+    due: `2026-${month}-${day}`,
+    updated: `2026-${month}-${day}T${hour}:${minute}:00`,
     amount: `$${((n * 1234.56) % 100000).toFixed(2)}`,
     notes: DEMO_NOTES[index % DEMO_NOTES.length],
   }
 })
 
 // Validate unknown data into a demo-row list (every entry exactly the shape the
-// snippet builder emits: eight string properties). Returns null for anything
+// snippet builder emits: nine string properties). Returns null for anything
 // else, so the dialog and commit apply only well-shaped lists that round-trip
 // exactly.
 export function parseRowsValue(value: unknown): DemoRow[] | null {
@@ -232,12 +268,13 @@ export function parseRowsValue(value: unknown): DemoRow[] | null {
     const record = entry as Record<string, unknown>
     const keys = Object.keys(record)
     if (
-      keys.length !== 8 ||
+      keys.length !== 9 ||
       typeof record.id !== 'string' ||
       typeof record.name !== 'string' ||
       typeof record.status !== 'string' ||
       typeof record.owner !== 'string' ||
       typeof record.region !== 'string' ||
+      typeof record.due !== 'string' ||
       typeof record.updated !== 'string' ||
       typeof record.amount !== 'string' ||
       typeof record.notes !== 'string'
@@ -250,6 +287,7 @@ export function parseRowsValue(value: unknown): DemoRow[] | null {
       status: record.status,
       owner: record.owner,
       region: record.region,
+      due: record.due,
       updated: record.updated,
       amount: record.amount,
       notes: record.notes,
@@ -269,23 +307,105 @@ export function parseRowsJson(text: string): DemoRow[] | null {
   }
 }
 
-// Parse a column-filter map: an object of non-blank keys to string values, the
-// shape `filters` takes. Anything else returns null so the dialog can refuse it.
-export function parseFiltersValue(value: unknown): Record<string, string> | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+// Filter modes of the demo's filterable columns, shared with the parser so a
+// draft cannot apply a shape the demo's columns cannot reproduce.
+export const DEMO_FILTER_MODES: Record<string, ColumnFilterMode> = {
+  name: 'text',
+  status: 'multiple',
+  owner: 'text',
+  region: 'multiple',
+  due: 'date',
+  updated: 'datetime',
+  amount: 'number',
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function parseNumberRangeFilter(entry: Record<string, unknown>): NumberRangeFilter | null {
+  if (!Object.keys(entry).every(key => key === 'min' || key === 'max')) {
     return null
   }
-  const out: Record<string, string> = {}
-  for (const [key, entry] of Object.entries(value)) {
-    if (typeof entry !== 'string') {
+  const out: NumberRangeFilter = {}
+  for (const key of ['min', 'max'] as const) {
+    const bound = entry[key]
+    if (bound === undefined) {
+      continue
+    }
+    if (typeof bound !== 'number' || !Number.isFinite(bound)) {
       return null
     }
-    out[key] = entry
+    out[key] = bound
   }
   return out
 }
 
-export function parseFiltersJson(text: string): Record<string, string> | null {
+function parseDateRangeFilter(
+  entry: Record<string, unknown>,
+  mode: 'date' | 'datetime',
+): DateRangeFilter | null {
+  if (!Object.keys(entry).every(key => key === 'from' || key === 'to')) {
+    return null
+  }
+  const out: DateRangeFilter = {}
+  for (const key of ['from', 'to'] as const) {
+    const bound = entry[key]
+    if (bound === undefined) {
+      continue
+    }
+    if (typeof bound !== 'string') {
+      return null
+    }
+    const canonical = mode === 'date' ? canonicalDate(bound) : canonicalDateTime(bound)
+    if (canonical !== bound) {
+      return null
+    }
+    out[key] = bound
+  }
+  return out
+}
+
+function parseFilterValue(entry: unknown, mode: ColumnFilterMode): ColumnFilterValue | null {
+  switch (mode) {
+    case 'text':
+      return typeof entry === 'string' ? entry : null
+    case 'multiple':
+      return Array.isArray(entry) && entry.every(item => typeof item === 'string')
+        ? [...entry]
+        : null
+    case 'number':
+      return isPlainRecord(entry) ? parseNumberRangeFilter(entry) : null
+    case 'date':
+    case 'datetime':
+      return isPlainRecord(entry) ? parseDateRangeFilter(entry, mode) : null
+  }
+}
+
+// Parse a column-filter map against the demo's filter modes: text for single
+// columns, string arrays for multi-value columns, finite `{ min?, max? }`
+// bounds for numeric ranges, strict ISO days for date ranges, and strict ISO
+// date-time instants for date-time ranges. Anything else returns null so the
+// dialog can refuse it.
+export function parseFiltersValue(value: unknown): ColumnFilters | null {
+  if (!isPlainRecord(value)) {
+    return null
+  }
+  const out: ColumnFilters = {}
+  for (const [key, entry] of Object.entries(value)) {
+    if (!Object.hasOwn(DEMO_FILTER_MODES, key)) {
+      return null
+    }
+    const parsed = parseFilterValue(entry, DEMO_FILTER_MODES[key])
+    if (parsed === null) {
+      return null
+    }
+    out[key] = parsed
+  }
+  return out
+}
+
+export function parseFiltersJson(text: string): ColumnFilters | null {
   try {
     return parseFiltersValue(JSON.parse(text))
   } catch {
@@ -293,16 +413,32 @@ export function parseFiltersJson(text: string): Record<string, string> | null {
   }
 }
 
+// Merge one column filter emission into the demo map, dropping the key when
+// its value is blank (the cleared default) so clearing a filter never leaves a
+// blank entry behind in the caller's filter state.
+export function updateDemoFilter(
+  filters: ColumnFilters,
+  key: string,
+  value: ColumnFilterValue,
+): ColumnFilters {
+  const next = { ...filters }
+  if (isColumnFilterActive(value)) {
+    next[key] = value
+  } else {
+    delete next[key]
+  }
+  return next
+}
+
 export interface DataTableSnippetState {
   rows: Staged<DemoRow[]>
   showSearch: Staged<TriState>
   showPagination: Staged<TriState>
+  layout: Staged<string>
   selectable: Staged<TriState>
   dense: Staged<TriState>
   resizable: Staged<TriState>
   loading: Staged<TriState>
-  fillHeight: Staged<TriState>
-  bodyScroll: Staged<TriState>
   bordered: Staged<TriState>
   placeholder: Staged<string>
   emptyMessage: Staged<string>
@@ -313,9 +449,9 @@ export interface DataTableSnippetState {
   searchKeys: Staged<string[] | null>
   chooserLabel: Staged<string>
   chooserResetLabel: Staged<string>
-  columnFilters: Staged<TriState>
-  filters: Staged<Record<string, string>>
+  filters: Staged<ColumnFilters>
   selectAllAriaLabel: Staged<string>
+  selectionCountPosition: Staged<string>
   allSelected: Staged<TriState>
   someSelected: Staged<TriState>
   containerClassName: Staged<string>
@@ -325,6 +461,7 @@ export interface DataTableSnippetState {
   variant: Staged<string>
   resetWidthsSignal: Staged<string>
   size: Staged<string>
+  ratios?: Staged<TableRatioOverrides>
 }
 
 // Element text for the trailing span below.
@@ -340,12 +477,11 @@ export function buildDataTableSnippet({
   rows,
   showSearch,
   showPagination,
+  layout,
   selectable,
   dense,
   resizable,
   loading,
-  fillHeight,
-  bodyScroll,
   bordered,
   placeholder,
   emptyMessage,
@@ -354,9 +490,9 @@ export function buildDataTableSnippet({
   searchKeys,
   chooserLabel,
   chooserResetLabel,
-  columnFilters,
   filters,
   selectAllAriaLabel,
+  selectionCountPosition,
   allSelected,
   someSelected,
   containerClassName,
@@ -366,8 +502,14 @@ export function buildDataTableSnippet({
   variant,
   resetWidthsSignal,
   size,
+  ratios,
 }: DataTableSnippetState): string {
-  const paneClass = fillHeight.on && fillHeight.value === 'yes' ? TABLE_STAGE_PANE_FILL : TABLE_STAGE_PANE
+  const paneClass =
+    layout.on && layout.value === 'fill'
+      ? TABLE_STAGE_PANE_FILL
+      : layout.on && layout.value === 'sticky'
+        ? TABLE_STAGE_PANE_STICKY
+        : TABLE_STAGE_PANE
   // A rising widths-reset signal: emitted only while a positive integer, so
   // the cleared form applies no overrides.
   const resetSignal = Number.parseInt(resetWidthsSignal.value, 10)
@@ -378,16 +520,39 @@ export function buildDataTableSnippet({
     // apostrophe, a backslash, or a newline can never break the script.
     ...rows.value.map(row => `    ${scriptJson(row)},`),
     '  ]',
-    '  const columns = [',
+    '  function parseAmount(text) {',
+    "    const cleaned = text.replace(/[^0-9.-]/g, '')",
+    "    if (cleaned === '' || cleaned === '-' || cleaned === '.') return null",
+    '    const value = Number(cleaned)',
+    '    return Number.isFinite(value) ? value : null',
+    '  }',
+    '  function collectFilterOptions(rows, column) {',
+    '    const seen = new Set()',
+    '    for (const row of rows) {',
+    '      const value = column.searchValue ? column.searchValue(row) : row[column.key]',
+    "      const text = value === null || value === undefined ? '' : String(value)",
+    "      if (text !== '') seen.add(text)",
+    '    }',
+    '    return [...seen]',
+    '      .sort((left, right) => left.localeCompare(right, undefined, { numeric: true }))',
+    '      .slice(0, 50)',
+    '  }',
+    '  const baseColumns = [',
     "    { key: 'id', header: 'ID', minWidth: '5rem', sticky: 'left', cell: idCell },",
     "    { key: 'name', header: 'Name', sortable: true, searchable: true, filterable: true, minWidth: '10rem', cell: nameCell },",
-    "    { key: 'status', header: 'Status', searchable: true, filterable: true, minWidth: '8rem', cell: statusCell },",
-    "    { key: 'owner', header: 'Owner', searchable: true, filterable: true, minWidth: '10rem', cell: ownerCell },",
-    "    { key: 'region', header: 'Region', searchable: true, filterable: true, minWidth: '8rem', cell: regionCell },",
-    "    { key: 'updated', header: 'Updated', minWidth: '11rem', cell: updatedCell },",
-    "    { key: 'amount', header: 'Amount', num: true, minWidth: '9rem', cellClass: 'text-right', cell: amountCell },",
+    "    { key: 'status', header: 'Status', searchable: true, filterable: true, filterMultiple: true, minWidth: '8rem', cell: statusCell },",
+    "    { key: 'owner', header: 'Owner', sortable: true, searchable: true, filterable: true, minWidth: '10rem', cell: ownerCell },",
+    "    { key: 'region', header: 'Region', searchable: true, filterable: true, filterMultiple: true, minWidth: '8rem', cell: regionCell },",
+    "    { key: 'due', header: 'Due', sortable: true, filterable: true, filterDateRange: true, minWidth: '11rem', cell: dueCell },",
+    "    { key: 'updated', header: 'Updated', sortable: true, filterable: true, filterDateTimeRange: true, minWidth: '13rem', cell: updatedCell },",
+    "    { key: 'amount', header: 'Amount', sortable: true, num: true, minWidth: '7rem', cellClass: 'text-right', cell: amountCell, sortValue: row => parseAmount(row.amount), filterable: true, filterRange: true, filterNumber: row => parseAmount(row.amount) },",
     "    { key: 'notes', header: 'Notes', minWidth: '18rem', sticky: 'right', cell: notesCell },",
     '  ]',
+    '  const columns = baseColumns.map(column =>',
+    '    column.filterable && columnFilterHasOptions(column)',
+    '      ? { ...column, filterOptions: collectFilterOptions(rows, column) }',
+    '      : column,',
+    '  )',
     ...(searchKeys.value && searchKeys.on ? [`  let searchKeys = $state(${scriptJson(searchKeys.value)});`] : []),
     '</script>',
     '{#snippet nameCell(row)}',
@@ -405,11 +570,14 @@ export function buildDataTableSnippet({
     '{#snippet regionCell(row)}',
     '  <span class="text-slate-300">{row.region}</span>',
     '{/snippet}',
+    '{#snippet dueCell(row)}',
+    '  <span class="text-slate-300">{row.due}</span>',
+    '{/snippet}',
     '{#snippet updatedCell(row)}',
-    '  <span class="font-mono text-xs text-slate-400">{row.updated}</span>',
+    '  <span class="text-slate-300">{row.updated}</span>',
     '{/snippet}',
     '{#snippet amountCell(row)}',
-    '  <span class="font-mono tabular-nums text-slate-300">{row.amount}</span>',
+    '  <span class="font-mono text-slate-300 tabular-nums">{row.amount}</span>',
     '{/snippet}',
     '{#snippet notesCell(row)}',
     '  <span class="text-slate-400">{row.notes}</span>',
@@ -438,12 +606,12 @@ export function buildDataTableSnippet({
     ...textAttrLine('searchPlaceholder', placeholder, '      '),
     ...textAttrLine('emptyMessage', emptyMessage, '      '),
     ...boolAttrLine('showPagination', showPagination, '', '      '),
+    ...enumAttrLine('layout', layout, 'flow', '      '),
     '      chooserColumns={columns.map(column => ({ key: column.key, header: column.header, checked: !hidden.has(column.key) }))}',
     ...textAttrLine('chooserLabel', chooserLabel, '      '),
     ...textAttrLine('chooserResetLabel', chooserResetLabel, '      '),
     '      onToggleColumn={handleToggleColumn}',
     '      onResetColumns={handleResetColumns}',
-    ...boolAttrLine('columnFilters', columnFilters, 'no', '      '),
     ...(filters.on ? ['      bind:filters={pgFilters}', '      onFilter={handleFilter}'] : []),
     '      bind:sortKey={pgSortKey}',
     '      bind:sortDirection={pgSortDirection}',
@@ -475,12 +643,13 @@ export function buildDataTableSnippet({
           '      rowSelectAriaLabel={row => `Select ${row.name}`}',
         ]
       : []),
+    ...enumAttrLine('selectionCountPosition', selectionCountPosition, 'end', '      '),
     ...boolAttrLine('dense', dense, 'no', '      '),
-    ...boolAttrLine('fillHeight', fillHeight, 'no', '      '),
-    ...boolAttrLine('bodyScroll', bodyScroll, 'no', '      '),
     ...boolAttrLine('bordered', bordered, 'yes', '      '),
     ...boolAttrLine('resizable', resizable, 'no', '      '),
-    ...(resizable.on && resizable.value === 'yes' ? ['      resizeAriaLabel={column => `Resize ${column.header}`}'] : []),
+    ...(resizable.on && resizable.value === 'yes'
+      ? ['      resizeAriaLabel={column => `Resize ${column.header}`}']
+      : []),
     ...boolAttrLine('loading', loading, 'no', '      '),
     ...textAttrLine('containerClassName', containerClassName, '      '),
     ...textAttrLine('tableClassName', tableClassName, '      '),
@@ -491,7 +660,10 @@ export function buildDataTableSnippet({
     // The size row prefills its component default in the Value column; the
     // builder omits the default so Show-code stays minimal.
     ...sizeAttrLine(size, '      '),
-    ...(resetWidthsSignal.on && Number.isInteger(resetSignal) && resetSignal > 0 ? [`      resetWidthsSignal={${resetSignal}}`] : []),
+    ...(ratios ? ratiosAttrLine(ratios, '      ') : []),
+    ...(resetWidthsSignal.on && Number.isInteger(resetSignal) && resetSignal > 0
+      ? [`      resetWidthsSignal={${resetSignal}}`]
+      : []),
     '    />',
     ...stageStaticCloseLines(''),
   ]

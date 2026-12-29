@@ -11,6 +11,7 @@ import {
   parseTriggerTooltipValue,
   seedMenuItems,
   type MenuSnippetState,
+  type MenuTriggerTooltip,
 } from './demo-snippet'
 
 function state(overrides: Partial<MenuSnippetState> = {}): MenuSnippetState {
@@ -20,8 +21,7 @@ function state(overrides: Partial<MenuSnippetState> = {}): MenuSnippetState {
     items: staged(seedMenuItems(), true),
     autoPlace: staged('', true),
     id: staged('', true),
-    triggerTooltip: staged('', true),
-    triggerTooltipAlign: '',
+    triggerTooltip: staged<MenuTriggerTooltip>({ text: '' }, true),
     itemRole: staged('', true),
     phoneSheetTitle: staged('', true),
     closeLabel: staged('', true),
@@ -62,8 +62,7 @@ describe('buildMenuSnippet', () => {
         triggerLabel: staged('Options', true),
         autoPlace: staged('no', true),
         id: staged('row-actions', true),
-        triggerTooltip: staged('More actions', true),
-        triggerTooltipAlign: 'left',
+        triggerTooltip: staged<MenuTriggerTooltip>({ text: 'More actions', align: 'left' }, true),
         itemRole: staged('menuitemradio', true),
         phoneSheetTitle: staged('Actions', true),
         closeLabel: staged('Close', true),
@@ -141,9 +140,15 @@ describe('buildMenuSnippet', () => {
 
   it('omits the tooltip object while its eye toggle is off', () => {
     const source = buildMenuSnippet(
-      state({ triggerTooltip: staged('More actions'), triggerTooltipAlign: 'left' }),
+      state({ triggerTooltip: staged<MenuTriggerTooltip>({ text: 'More actions', align: 'left' }) }),
     )
     expect(source).not.toContain('triggerTooltip=')
+  })
+
+  it('emits a text-only tooltip without an align key', () => {
+    const source = buildMenuSnippet(state({ triggerTooltip: staged<MenuTriggerTooltip>({ text: 'Tip' }, true) }))
+    expect(source).toContain('triggerTooltip={{ text: "Tip" }}')
+    expect(source).not.toContain('align:')
   })
 
   it('emits edited items as script-local JSON', () => {

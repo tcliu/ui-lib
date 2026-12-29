@@ -15,7 +15,13 @@ import {
   variantsFor,
 } from './demo-snippet'
 
-const BARE = { size: staged('', true), tint: '', className: staged('', true), variant: staged('') }
+const BARE = {
+  size: staged('', true),
+  tint: '',
+  className: staged('', true),
+  variant: staged(''),
+  scale: staged('1'),
+}
 
 describe('buildIconsSnippet', () => {
   it('compiles the gallery seed through the playground preamble', { timeout: 30000 }, async () => {
@@ -111,6 +117,17 @@ describe('buildIconsSnippet', () => {
     expect(source).toContain('<CheckIcon className="text-cyan-400" />Check')
     expect(source).not.toContain('shrink-0')
   })
+
+  it('applies a positive non-default scale to every glyph and omits the default or invalid values', () => {
+    const scaled = buildIconsSnippet({ ...BARE, scale: staged('0.8', true) })
+    for (const entry of ICON_ENTRIES) {
+      expect(scaled).toContain(`<${entry.name}Icon scale={0.8} />${iconLabel(entry)}`)
+    }
+    expect(buildIconsSnippet({ ...BARE, scale: staged('1', true) })).not.toContain('scale=')
+    expect(buildIconsSnippet({ ...BARE, scale: staged('0', true) })).not.toContain('scale=')
+    expect(buildIconsSnippet({ ...BARE, scale: staged('large', true) })).not.toContain('scale=')
+    expect(buildIconsSnippet({ ...BARE, scale: staged('0.8') })).not.toContain('scale=')
+  })
 })
 
 describe('ICON_COMPONENTS parity', () => {
@@ -157,6 +174,8 @@ describe('icon gallery coverage', () => {
       'DoubleChevronUp',
       'Edit',
       'Filter',
+      'Speaker',
+      'Star',
       'Table',
     ])
   })

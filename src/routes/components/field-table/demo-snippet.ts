@@ -7,7 +7,8 @@
 // header key reads its localized label from scope (like the demo); a
 // customized key renders as a literal.
 
-import type { FieldEditor, FieldOption } from '#lib/components/FieldTable.svelte'
+import type { FieldEditor, FieldOption, FieldTableRatioOverrides } from '#lib/components/FieldTable.svelte'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 import { sizeAttrLine, type TriState } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
 
@@ -150,6 +151,7 @@ export interface FieldTableSnippetState {
   // page (off omits the object, so each column keeps its default label).
   headers: Staged<FieldTableHeaderLabels>
   tableSize: Staged<string>
+  ratios: Staged<FieldTableRatioOverrides>
 }
 
 // A `headers` object entry: a scope ref while unset (the demo's localized
@@ -215,6 +217,7 @@ export function buildFieldTableSnippet({
   notes,
   headers,
   tableSize,
+  ratios,
 }: FieldTableSnippetState): string {
   return [
     '<script>',
@@ -232,6 +235,7 @@ export function buildFieldTableSnippet({
     // The table size prefills its component default in the Value column; the
     // builder omits the default so Show-code stays minimal.
     ...sizeAttrLine(tableSize, '  '),
+    ...ratiosAttrLine(ratios, '  '),
     ...(headers.on
       ? [
           '  headers={{',

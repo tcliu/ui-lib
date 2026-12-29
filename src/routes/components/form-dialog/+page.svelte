@@ -6,6 +6,7 @@
   import TextInput from '#lib/components/TextInput.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
   import { type TriState } from '#showcase/playground/snippet-build.js'
   import { enumField, textField, boolField, snippetDialog, snippetField } from '#showcase/playground/snippet-field.js'
@@ -58,6 +59,12 @@
     footer: staged(''),
   }
   let pg = $state(structuredClone(INITIAL))
+  const history = usePlaygroundHistory({
+    read: () => pg,
+    write: next => {
+      pg = next
+    },
+  })
   // Unset, each label renders the localized default (matching the seed's
   // scope refs); set text overrides it in both demo and seed.
   // The header row edits the Copyable title the dialog heading renders (demo
@@ -70,15 +77,12 @@
 
   const demoWidthVariant = $derived(
     (applied(pg.widthVariant) || undefined) as
-      | 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl' | 'fit' | 'wide'
-      | undefined,
+      'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl' | 'fit' | 'wide' | undefined,
   )
   const demoHeightVariant = $derived(
     (applied(pg.heightVariant) || undefined) as 'auto' | (typeof DIALOG_SIZE_VARIANTS)[number] | undefined,
   )
-  const demoSize = $derived(
-    (applied(pg.size) || undefined) as (typeof DIALOG_SIZE_VARIANTS)[number] | undefined,
-  )
+  const demoSize = $derived((applied(pg.size) || undefined) as (typeof DIALOG_SIZE_VARIANTS)[number] | undefined)
   const dirty = $derived(appliedFlag(pg.dirty) ?? false)
   const confirmOnDismiss = $derived(appliedFlag(pg.confirmOnDismiss))
   const pending = $derived(appliedFlag(pg.pending))
@@ -136,10 +140,6 @@
   const heightVariantOptions = ['auto', ...DIALOG_SIZE_VARIANTS].map(value => ({ value, label: value }))
   const sizeOptions = DIALOG_SIZE_VARIANTS.map(value => ({ value, label: value }))
 
-  function clearPlayground() {
-    pg = structuredClone(INITIAL)
-  }
-
   function handleSave() {
     pg.saved = pg.draft
     pg.open = false
@@ -168,7 +168,6 @@
     }),
   )
 
-  
   // Each editable row declares its Value editor and its snippet write-back
   // shape once; the sync table below derives from the same declarations.
   // Snippet edits surface in the Value column, and `syncSeed` holds the
@@ -219,12 +218,50 @@
       ),
       toggle: eyeToggle(pg.children),
     }),
-    textField({ name: 'closeLabel', type: 'string', defaultValue: '—', note: 'Accessible name for dismissals.', clearable: true, ...eye(pg.closeLabel) }),
-    boolField({ name: 'confirmOnDismiss', defaultValue: 'false', note: 'Makes the discard confirm’s dismissal perform the discard; off returns to the form.', ...eyeFlag(pg.confirmOnDismiss) }),
-    boolField({ name: 'dirty', defaultValue: 'false', note: 'Gates the discard prompt and Reset.', ...eyeFlag(pg.dirty) }),
-    textField({ name: 'discardLabel', type: 'string', defaultValue: '—', note: 'Discard-confirm button text.', clearable: true, ...eye(pg.discardLabel) }),
-    textField({ name: 'discardMessage', type: 'string', defaultValue: '—', note: 'Discard-confirm body.', clearable: true, ...eye(pg.discardMessage) }),
-    textField({ name: 'discardTitle', type: 'string', defaultValue: '—', note: 'Discard-confirm title.', clearable: true, ...eye(pg.discardTitle) }),
+    textField({
+      name: 'closeLabel',
+      type: 'string',
+      defaultValue: '—',
+      note: 'Accessible name for dismissals.',
+      clearable: true,
+      ...eye(pg.closeLabel),
+    }),
+    boolField({
+      name: 'confirmOnDismiss',
+      defaultValue: 'false',
+      note: 'Makes the discard confirm’s dismissal perform the discard; off returns to the form.',
+      ...eyeFlag(pg.confirmOnDismiss),
+    }),
+    boolField({
+      name: 'dirty',
+      defaultValue: 'false',
+      note: 'Gates the discard prompt and Reset.',
+      ...eyeFlag(pg.dirty),
+    }),
+    textField({
+      name: 'discardLabel',
+      type: 'string',
+      defaultValue: '—',
+      note: 'Discard-confirm button text.',
+      clearable: true,
+      ...eye(pg.discardLabel),
+    }),
+    textField({
+      name: 'discardMessage',
+      type: 'string',
+      defaultValue: '—',
+      note: 'Discard-confirm body.',
+      clearable: true,
+      ...eye(pg.discardMessage),
+    }),
+    textField({
+      name: 'discardTitle',
+      type: 'string',
+      defaultValue: '—',
+      note: 'Discard-confirm title.',
+      clearable: true,
+      ...eye(pg.discardTitle),
+    }),
     snippetField({
       name: 'header',
       note: 'Copyable title heading; one Copyable line, committing applies it. The plain title keeps rendering while off.',
@@ -241,23 +278,86 @@
       ),
       toggle: eyeToggle(pg.header),
     }),
-    enumField({ name: 'heightVariant', type: "'auto' | 'xs' | … | '7xl'", defaultValue: "'auto'", note: 'Panel height step; auto hugs the content.', options: heightVariantOptions, placeholder: 'auto', clearLabel: 'Clear height', ...eye(pg.heightVariant) }),
-    boolField({ name: 'pending', defaultValue: 'false', note: 'Disables Save/Reset while an operation runs.', ...eyeFlag(pg.pending) }),
-    textField({ name: 'resetLabel', type: 'string?', defaultValue: '—', note: 'Reset button text; omit it to hide the button.', clearable: true, ...eye(pg.resetLabel) }),
-    boolField({ name: 'saveDisabled', defaultValue: 'false', note: 'Caller validity rules; ORed with pending.', ...eyeFlag(pg.saveDisabled) }),
-    textField({ name: 'saveLabel', type: 'string', defaultValue: '—', note: 'Save button text.', clearable: true, ...eye(pg.saveLabel) }),
-    enumField({ name: 'size', type: "'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl'", defaultValue: '—', note: 'Shorthand setting both width and height; an explicit variant wins.', options: sizeOptions, clearLabel: 'Clear size', ...eye(pg.size) }),
-    textField({ name: 'title', type: 'string?', defaultValue: '—', note: 'Dialog heading.', clearable: true, ...eye(pg.title) }),
-    enumField({ name: 'widthVariant', type: "'xs' | … | '7xl' | 'fit' | 'wide'", defaultValue: "'md'", note: 'Panel width variant.', options: widthVariantOptions, placeholder: 'md', clearLabel: 'Clear width', ...eye(pg.widthVariant) }),
-    { name: 'onClose', type: '() => void', defaultValue: '—', note: 'Final close (direct when clean, after discard confirm).' },
+    enumField({
+      name: 'heightVariant',
+      type: "'auto' | 'xs' | … | '7xl'",
+      defaultValue: "'auto'",
+      note: 'Panel height step; auto hugs the content.',
+      options: heightVariantOptions,
+      placeholder: 'auto',
+      clearLabel: 'Clear height',
+      ...eye(pg.heightVariant),
+    }),
+    boolField({
+      name: 'pending',
+      defaultValue: 'false',
+      note: 'Disables Save/Reset while an operation runs.',
+      ...eyeFlag(pg.pending),
+    }),
+    textField({
+      name: 'resetLabel',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Reset button text; omit it to hide the button.',
+      clearable: true,
+      ...eye(pg.resetLabel),
+    }),
+    boolField({
+      name: 'saveDisabled',
+      defaultValue: 'false',
+      note: 'Caller validity rules; ORed with pending.',
+      ...eyeFlag(pg.saveDisabled),
+    }),
+    textField({
+      name: 'saveLabel',
+      type: 'string',
+      defaultValue: '—',
+      note: 'Save button text.',
+      clearable: true,
+      ...eye(pg.saveLabel),
+    }),
+    enumField({
+      name: 'size',
+      type: "'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl'",
+      defaultValue: '—',
+      note: 'Shorthand setting both width and height; an explicit variant wins.',
+      options: sizeOptions,
+      clearLabel: 'Clear size',
+      ...eye(pg.size),
+    }),
+    textField({
+      name: 'title',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Dialog heading.',
+      clearable: true,
+      ...eye(pg.title),
+    }),
+    enumField({
+      name: 'widthVariant',
+      type: "'xs' | … | '7xl' | 'fit' | 'wide'",
+      defaultValue: "'md'",
+      note: 'Panel width variant.',
+      options: widthVariantOptions,
+      placeholder: 'md',
+      clearLabel: 'Clear width',
+      ...eye(pg.widthVariant),
+    }),
+    {
+      name: 'onClose',
+      type: '() => void',
+      defaultValue: '—',
+      note: 'Final close (direct when clean, after discard confirm).',
+    },
     { name: 'onReset', type: '() => void', defaultValue: '—', note: 'Reset handler.' },
     { name: 'onSave', type: '() => void', defaultValue: '—', note: 'Save handler.' },
   ])
-
 </script>
 
 {#snippet demoActions()}
-  <Button variant="outline" type="button" disabled={!demoDraftValid} onClick={formatDemoDraft}>{demoActionsLabel}</Button>
+  <Button variant="outline" type="button" disabled={!demoDraftValid} onClick={formatDemoDraft}>
+    {demoActionsLabel}
+  </Button>
 {/snippet}
 
 {#snippet demoFooter()}
@@ -286,50 +386,48 @@
 {/snippet}
 
 <ShowcasePage
-    {fields}
-    title="FormDialog"
-    {code}
-    onReset={clearPlayground}
-    scope={{
-      open: pg.open,
-      draft: pg.draft,
-      saved: pg.saved,
-      openDialogLabel: i18n.t('showcase.openDialog'),
-      dialogTitle: i18n.t('showcase.dialogTitle'),
-      closeLabel: i18n.t('common.close'),
-      okLabel: i18n.t('common.ok'),
-      resetLabel: i18n.t('common.reset'),
-      discardTitle: i18n.t('showcase.discardTitle'),
-      discardMessage: i18n.t('showcase.discardMessage'),
-      discardLabel: i18n.t('showcase.discard'),
-    }}
-
-    sync={{ tag: 'FormDialog' }}
-  >
-    <Button variant="primary" onClick={() => (pg.open = true)}>{i18n.t('showcase.openDialog')}</Button>
-    {#if pg.open}
-      <FormDialog
-        title={demoTitle}
-        header={pg.header.on ? dialogHeader : undefined}
-        widthVariant={demoWidthVariant}
-        heightVariant={demoHeightVariant}
-        size={demoSize}
-        closeLabel={demoCloseLabel}
-        saveLabel={demoSaveLabel}
-        resetLabel={demoResetLabel}
-        discardTitle={demoDiscardTitle}
-        discardMessage={demoDiscardMessage}
-        discardLabel={demoDiscardLabel}
-        {dirty}
-        {pending}
-        {saveDisabled}
-        {confirmOnDismiss}
-        actions={pg.actions.on ? demoActions : undefined}
-        footer={pg.footer.on ? demoFooter : undefined}
-        onSave={handleSave}
-        onReset={() => (pg.draft = pg.saved)}
-        onClose={() => (pg.open = false)}
-        children={pg.children.on ? dialogChildren : undefined}>
-      </FormDialog>
-    {/if}
-  </ShowcasePage>
+  {fields}
+  title="FormDialog"
+  {code}
+  {history}
+  scope={{
+    open: pg.open,
+    draft: pg.draft,
+    saved: pg.saved,
+    openDialogLabel: i18n.t('showcase.openDialog'),
+    dialogTitle: i18n.t('showcase.dialogTitle'),
+    closeLabel: i18n.t('common.close'),
+    okLabel: i18n.t('common.ok'),
+    resetLabel: i18n.t('common.reset'),
+    discardTitle: i18n.t('showcase.discardTitle'),
+    discardMessage: i18n.t('showcase.discardMessage'),
+    discardLabel: i18n.t('showcase.discard'),
+  }}
+  sync={{ tag: 'FormDialog' }}>
+  <Button variant="primary" onClick={() => (pg.open = true)}>{i18n.t('showcase.openDialog')}</Button>
+  {#if pg.open}
+    <FormDialog
+      title={demoTitle}
+      header={pg.header.on ? dialogHeader : undefined}
+      widthVariant={demoWidthVariant}
+      heightVariant={demoHeightVariant}
+      size={demoSize}
+      closeLabel={demoCloseLabel}
+      saveLabel={demoSaveLabel}
+      resetLabel={demoResetLabel}
+      discardTitle={demoDiscardTitle}
+      discardMessage={demoDiscardMessage}
+      discardLabel={demoDiscardLabel}
+      {dirty}
+      {pending}
+      {saveDisabled}
+      {confirmOnDismiss}
+      actions={pg.actions.on ? demoActions : undefined}
+      footer={pg.footer.on ? demoFooter : undefined}
+      onSave={handleSave}
+      onReset={() => (pg.draft = pg.saved)}
+      onClose={() => (pg.open = false)}
+      children={pg.children.on ? dialogChildren : undefined}>
+    </FormDialog>
+  {/if}
+</ShowcasePage>

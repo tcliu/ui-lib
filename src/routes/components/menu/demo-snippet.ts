@@ -18,6 +18,8 @@ import {
   type TriState,
 } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
+import type { MenuRatioOverrides } from '#lib/components/Menu.svelte'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 
 export const MENU_STAGE_CONTENT = 'flex items-center gap-4'
 export const MENU_STAGE_DEFAULT_WIDTH = 560
@@ -83,8 +85,7 @@ export interface MenuSnippetState {
   id: Staged<string>
   // The tooltip object applies only while its eye toggle is on, mirroring the
   // page (off omits the object prop).
-  triggerTooltip: Staged<string>
-  triggerTooltipAlign: string
+  triggerTooltip: Staged<MenuTriggerTooltip>
   itemRole: Staged<string>
   phoneSheetTitle: Staged<string>
   closeLabel: Staged<string>
@@ -94,6 +95,7 @@ export interface MenuSnippetState {
   size: Staged<string>
   iconClass: Staged<string>
   itemPrefix: Staged<string>
+  ratios?: Staged<MenuRatioOverrides>
 }
 
 // Canonical icon markup: the kebab glyph in a caller class; the class is the
@@ -121,13 +123,19 @@ export function parseMenuIconMarkup(draft: string): string | null {
 
 // The tooltip align choices the trigger tooltip accepts.
 export const TOOLTIP_ALIGNS = ['center', 'left', 'right'] as const
+export type MenuTooltipAlign = (typeof TOOLTIP_ALIGNS)[number]
+
+export interface MenuTriggerTooltip {
+  text: string
+  align?: MenuTooltipAlign
+}
 
 // Validate unknown data into a trigger tooltip: a text plus an optional
 // align. An empty text with no align is the unset shape (the builder omits
 // the line); anything else with an empty text, an unknown align, or extra
 // keys returns null, so the dialog commits only shapes the demo reproduces
 // exactly.
-export function parseTriggerTooltipValue(value: unknown): { text: string; align?: string } | null {
+export function parseTriggerTooltipValue(value: unknown): MenuTriggerTooltip | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return null
   }
@@ -141,13 +149,13 @@ export function parseTriggerTooltipValue(value: unknown): { text: string; align?
   if (text === '') {
     return align === undefined ? { text: '' } : null
   }
-  return align === undefined ? { text } : { text, align }
+  return align === undefined ? { text } : { text, align: align as MenuTooltipAlign }
 }
 
 // Parse a trigger-tooltip editor draft (a JSON `{ text, align? }` object).
 // Returns null for anything else, so the dialog can block OK and explain
 // instead of applying half-shaped data.
-export function parseTriggerTooltipJson(text: string): { text: string; align?: string } | null {
+export function parseTriggerTooltipJson(text: string): MenuTriggerTooltip | null {
   try {
     return parseTriggerTooltipValue(JSON.parse(text))
   } catch {
@@ -157,10 +165,10 @@ export function parseTriggerTooltipJson(text: string): { text: string; align?: s
 
 // The object-valued trigger tooltip: omitted while its eye is off or its text
 // is unset; align folds in as an optional key.
-function tooltipLine(pair: Staged<string>, align: string, indent: string): string[] {
-  if (!pair.on || !pair.value) return []
-  const alignPart = align ? `, align: "${escapeAttr(align)}"` : ''
-  return [`${indent}triggerTooltip={{ text: "${escapeAttr(pair.value)}"${alignPart} }}`]
+function tooltipLine(pair: Staged<MenuTriggerTooltip>, indent: string): string[] {
+  if (!pair.on || !pair.value.text) return []
+  const alignPart = pair.value.align ? `, align: "${escapeAttr(pair.value.align)}"` : ''
+  return [`${indent}triggerTooltip={{ text: "${escapeAttr(pair.value.text)}"${alignPart} }}`]
 }
 
 export function buildMenuSnippet({
@@ -170,7 +178,6 @@ export function buildMenuSnippet({
   autoPlace,
   id,
   triggerTooltip,
-  triggerTooltipAlign,
   itemRole,
   phoneSheetTitle,
   closeLabel,
@@ -180,6 +187,7 @@ export function buildMenuSnippet({
   size,
   iconClass,
   itemPrefix,
+  ratios,
 }: MenuSnippetState): string {
   // The frame is shell chrome, so the demo content sits at the snippet root
   // with its attributes one step in; the item list is script-local state.
@@ -207,13 +215,14 @@ export function buildMenuSnippet({
     ...enumAttrLine('align', align, 'right', indent),
     ...boolAttrLine('autoPlace', autoPlace, 'yes', indent),
     ...textAttrLine('id', id, indent),
-    ...tooltipLine(triggerTooltip, triggerTooltipAlign, indent),
+    ...tooltipLine(triggerTooltip, indent),
     ...textAttrLine('triggerClass', triggerClass, indent),
     ...enumAttrLine('triggerVariant', triggerVariant, 'secondary', indent),
     ...textAttrLine('panelClass', panelClass, indent),
     // The trigger's scale rides the shared size axis; the default step is
     // omitted so Show-code stays minimal.
     ...sizeAttrLine(size, indent),
+    ...(ratios ? ratiosAttrLine(ratios, indent) : []),
     ...enumAttrLine('itemRole', itemRole, 'menuitem', indent),
     ...textAttrLine('phoneSheetTitle', phoneSheetTitle, indent),
     ...textAttrLine('closeLabel', closeLabel, indent),

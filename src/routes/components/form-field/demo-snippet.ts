@@ -5,6 +5,8 @@ import { escapeAttr, escapeRawLine, unescapeAttr } from '#showcase/playground/sn
 import { isBasicHtmlMarkup } from '#showcase/playground/snippet-html.js'
 import { sizeAttributeFragment } from '#showcase/playground/size-input.js'
 import type { Staged } from '#showcase/playground/staged.js'
+import type { FormFieldRatioOverrides } from '#lib/components/FormField.svelte'
+import { ratiosAttributeFragment } from '#showcase/playground/text-input-ratios.js'
 
 export interface FormFieldSnippetState {
   label: Staged<string>
@@ -16,6 +18,7 @@ export interface FormFieldSnippetState {
   // the canonical TextInput below. Its eye off means the children snippet is
   // not applied.
   children: Staged<string>
+  ratios?: Staged<FormFieldRatioOverrides>
 }
 
 export const STYLED_CLASS = 'rounded-md border border-cyan-500/40 p-3'
@@ -107,6 +110,7 @@ export function buildFormFieldSnippet({
   layout,
   size,
   children,
+  ratios,
 }: FormFieldSnippetState): string {
   const labelAttr = label.on && label.value ? ` label="${escapeAttr(label.value)}"` : ' label={defaultLabel}'
   const forAttr = htmlFor.on && htmlFor.value ? ` htmlFor="${escapeAttr(htmlFor.value)}"` : ''
@@ -116,6 +120,7 @@ export function buildFormFieldSnippet({
   const classAttr = className.on && className.value ? ` className="${escapeAttr(className.value)}"` : ''
   // The size row prefills its `md` default; the builder omits it too.
   const sizeAttr = size.on && size.value && size.value !== 'md' ? sizeAttributeFragment(size.value) : ''
+  const ratioAttr = ratios ? ratiosAttributeFragment(ratios) : ''
   // The eye toggle off means no children are applied. Otherwise custom
   // children emit verbatim; unset, the canonical TextInput reads the
   // localized default label from scope alongside its bound value.
@@ -126,7 +131,7 @@ export function buildFormFieldSnippet({
       ? children.value.split('\n').map(line => (line ? `  ${escapeRawLine(line)}` : line))
       : [`  ${buildFormFieldChildrenMarkup({ htmlFor: canonicalHtmlFor })}`]
   if (childLines.length === 0) {
-    return [`<FormField${labelAttr}${forAttr}${layoutAttr}${classAttr}${sizeAttr}></FormField>`].join('\n')
+    return [`<FormField${labelAttr}${forAttr}${layoutAttr}${classAttr}${sizeAttr}${ratioAttr}></FormField>`].join('\n')
   }
-  return [`<FormField${labelAttr}${forAttr}${layoutAttr}${classAttr}${sizeAttr}>`, ...childLines, '</FormField>'].join('\n')
+  return [`<FormField${labelAttr}${forAttr}${layoutAttr}${classAttr}${sizeAttr}${ratioAttr}>`, ...childLines, '</FormField>'].join('\n')
 }

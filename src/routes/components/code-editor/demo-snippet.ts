@@ -10,6 +10,8 @@
 // cleared form applies no overrides.
 import { boolAttrLine, enumAttrLine, sizeAttrLine, textAttrLine, type TriState } from '#showcase/playground/snippet-build.js'
 import type { Staged } from '#showcase/playground/staged.js'
+import type { EditorRatioOverrides } from '#lib/components/code-editor-styles'
+import { ratiosAttrLine } from '#showcase/playground/text-input-ratios.js'
 
 // The document types CodeEditor loads a language pack for (see
 // LANGUAGE_LOADERS). Offering only these keeps every panel choice resolvable.
@@ -46,6 +48,7 @@ export interface CodeEditorSnippetState {
   autoFocus: Staged<TriState>
   editorAriaLabel: Staged<string>
   recreateKey: Staged<string>
+  ratios?: Staged<EditorRatioOverrides>
 }
 
 // A max-length line: omitted while the eye is off, unset, at the component
@@ -58,7 +61,7 @@ function maxLengthLine(pair: Staged<string>, indent: number, def = ''): string[]
   return Number.isInteger(parsed) && parsed >= 0 ? [`${' '.repeat(indent)}maxContentLength={${parsed}}`] : []
 }
 
-export function buildCodeEditorSnippet({ docType, editable, theme, size, containerClass, editorClass, maxContentLength, selectionEnabled, autoFocus, editorAriaLabel, recreateKey }: CodeEditorSnippetState): string {
+export function buildCodeEditorSnippet({ docType, editable, theme, size, containerClass, editorClass, maxContentLength, selectionEnabled, autoFocus, editorAriaLabel, recreateKey, ratios }: CodeEditorSnippetState): string {
   const resolvedDocType = docType.value || DEFAULT_DOC_TYPE
   return [
     '<div class="h-64 w-full max-w-xl">',
@@ -73,6 +76,7 @@ export function buildCodeEditorSnippet({ docType, editable, theme, size, contain
     // Show-code stays minimal.
     ...enumAttrLine('theme', theme, 'dark', '    '),
     ...sizeAttrLine(size, '    '),
+    ...(ratios ? ratiosAttrLine(ratios, '    ') : []),
     ...textAttrLine('containerClass', containerClass, '    '),
     ...textAttrLine('editorClass', editorClass, '    '),
     ...maxLengthLine(maxContentLength, 4, '0'),

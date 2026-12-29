@@ -2,13 +2,24 @@
   import DataGrid from '#lib/components/DataGrid.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import ShowcaseStage from '#showcase/shell/ShowcaseStage.svelte'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
   import { textField, boolField, sizeField, jsonField } from '#showcase/playground/snippet-field.js'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
   import { applied, appliedFlag, eye, eyeFlag, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
   import { type TriState } from '#showcase/playground/snippet-build.js'
-  import { DEMO_VALUE, buildDataGridSnippet, parseColumnLabelsJson, parseColumnLabelsValue, parseColumnWidthsJson, parseColumnWidthsValue, parseGridValueJson } from './demo-snippet'
+  import {
+    DEMO_VALUE,
+    buildDataGridSnippet,
+    parseColumnLabelsJson,
+    parseColumnLabelsValue,
+    parseColumnWidthsJson,
+    parseColumnWidthsValue,
+    parseGridValueJson,
+  } from './demo-snippet'
+  import { appliedRatios, componentRatiosField } from '#showcase/playground/text-input-ratios.js'
+  import { GRID_RATIOS, type DataGridRatioOverrides } from '#lib/components/DataGrid.svelte'
 
   const i18n = getI18nContext()
 
@@ -36,8 +47,15 @@
     storageKey: staged(''),
     storagePrefix: staged(''),
     size: staged('md'),
+    ratios: staged({} as DataGridRatioOverrides),
   }
   let pg = $state(structuredClone(INITIAL))
+  const history = usePlaygroundHistory({
+    read: () => pg,
+    write: next => {
+      pg = next
+    },
+  })
 
   const editable = $derived(appliedFlag(pg.editable))
   const showHeaders = $derived(appliedFlag(pg.showHeaders))
@@ -63,9 +81,7 @@
     applied(pg.initialColumnWidths)?.length ? pg.initialColumnWidths.value : undefined,
   )
 
-  function clearPlayground() {
-    pg = structuredClone(INITIAL)
-  }
+  const demoRatios = $derived(appliedRatios(pg.ratios))
 
   const code = $derived.by(() =>
     buildDataGridSnippet({
@@ -79,10 +95,10 @@
       storageKey: pg.storageKey,
       storagePrefix: pg.storagePrefix,
       size: pg.size,
+      ratios: pg.ratios,
     }),
   )
 
-  
   // Each editable row declares its Value editor and its snippet write-back
   // shape once; the sync table below derives from the same declarations.
   // Snippet edits surface in the Value column, and `syncSeed` holds the
@@ -99,12 +115,30 @@
         const parsed = parseColumnLabelsJson(draft)
         if (parsed) stage(pg.columnLabels, parsed)
       },
-      dialog: { valid: (draft: string) => parseColumnLabelsJson(draft) != null, invalidMessage: 'Invalid column-labels JSON. Use an array of strings.', title: 'Edit column labels' },
+      dialog: {
+        valid: (draft: string) => parseColumnLabelsJson(draft) != null,
+        invalidMessage: 'Invalid column-labels JSON. Use an array of strings.',
+        title: 'Edit column labels',
+      },
       toggle: eyeToggle(pg.columnLabels),
-      sync: { kind: 'scriptJson', parseJson: parseColumnLabelsValue, setJson: value => (pg.columnLabels.value = value as string[]) },
+      sync: {
+        kind: 'scriptJson',
+        parseJson: parseColumnLabelsValue,
+        setJson: value => (pg.columnLabels.value = value as string[]),
+      },
     }),
-    boolField({ name: 'editable', defaultValue: 'true', note: 'Enables in-place cell editing and structure edits.', ...eyeFlag(pg.editable) }),
-    boolField({ name: 'hideHeaderToggle', defaultValue: 'false', note: 'Hides the toolbar header toggle.', ...eyeFlag(pg.hideHeaderToggle) }),
+    boolField({
+      name: 'editable',
+      defaultValue: 'true',
+      note: 'Enables in-place cell editing and structure edits.',
+      ...eyeFlag(pg.editable),
+    }),
+    boolField({
+      name: 'hideHeaderToggle',
+      defaultValue: 'false',
+      note: 'Hides the toolbar header toggle.',
+      ...eyeFlag(pg.hideHeaderToggle),
+    }),
     jsonField({
       name: 'initialColumnWidths',
       type: 'string[]?',
@@ -114,15 +148,62 @@
         const parsed = parseColumnWidthsJson(draft)
         if (parsed) stage(pg.initialColumnWidths, parsed)
       },
-      dialog: { valid: (draft: string) => parseColumnWidthsJson(draft) != null, invalidMessage: 'Invalid column-widths JSON. Use an array of strings.', title: 'Edit column widths' },
+      dialog: {
+        valid: (draft: string) => parseColumnWidthsJson(draft) != null,
+        invalidMessage: 'Invalid column-widths JSON. Use an array of strings.',
+        title: 'Edit column widths',
+      },
       toggle: eyeToggle(pg.initialColumnWidths),
-      sync: { kind: 'scriptJson', parseJson: parseColumnWidthsValue, setJson: value => (pg.initialColumnWidths.value = value as string[]) },
+      sync: {
+        kind: 'scriptJson',
+        parseJson: parseColumnWidthsValue,
+        setJson: value => (pg.initialColumnWidths.value = value as string[]),
+      },
     }),
-    { name: 'maxColumns', type: 'number?', defaultValue: '—', note: 'Locks the column count (e.g. key/value grids).', editor: 'number', clearable: true, ...eye(pg.maxColumns), onChange: value => stage(pg.maxColumns, value), toggle: eyeToggle(pg.maxColumns), sync: { kind: 'number', pattern: /^\d+$/ } },
-    boolField({ name: 'showHeaders', defaultValue: 'true', note: 'Treats the first row as a header (bindable).', ...eyeFlag(pg.showHeaders) }),
-    sizeField({ note: 'Cell text, padding, and the grid’s own row-handle, label-row, and column geometry scale with the toolbar chrome; numbers are icon-scale pixels.', ...eye(pg.size) }),
-    textField({ name: 'storageKey', type: 'string?', defaultValue: '—', note: 'Persists resized widths under this localStorage key.', clearable: true, ...eye(pg.storageKey) }),
-    textField({ name: 'storagePrefix', type: 'string?', defaultValue: '—', note: 'App-owned localStorage prefix for the persisted widths; the package prefix stays the read fallback.', clearable: true, ...eye(pg.storagePrefix) }),
+    {
+      name: 'maxColumns',
+      type: 'number?',
+      defaultValue: '—',
+      note: 'Locks the column count (e.g. key/value grids).',
+      editor: 'number',
+      clearable: true,
+      ...eye(pg.maxColumns),
+      onChange: value => stage(pg.maxColumns, value),
+      toggle: eyeToggle(pg.maxColumns),
+      sync: { kind: 'number', pattern: /^\d+$/ },
+    },
+    componentRatiosField({
+      base: GRID_RATIOS,
+      type: 'DataGridRatioOverrides?',
+      note: 'Grid cell, selector, header, and shell ratios.',
+      value: pg.ratios,
+    }),
+    boolField({
+      name: 'showHeaders',
+      defaultValue: 'true',
+      note: 'Treats the first row as a header (bindable).',
+      ...eyeFlag(pg.showHeaders),
+    }),
+    sizeField({
+      note: 'Cell text, padding, and the grid’s own row-handle, label-row, and column geometry scale with the toolbar chrome; numbers are icon-scale pixels.',
+      ...eye(pg.size),
+    }),
+    textField({
+      name: 'storageKey',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'Persists resized widths under this localStorage key.',
+      clearable: true,
+      ...eye(pg.storageKey),
+    }),
+    textField({
+      name: 'storagePrefix',
+      type: 'string?',
+      defaultValue: '—',
+      note: 'App-owned localStorage prefix for the persisted widths; the package prefix stays the read fallback.',
+      clearable: true,
+      ...eye(pg.storagePrefix),
+    }),
     jsonField({
       name: 'value',
       type: 'string[][]?',
@@ -132,25 +213,39 @@
         const parsed = parseGridValueJson(draft)
         if (parsed) stage(pg.value, parsed)
       },
-      dialog: { valid: (draft: string) => parseGridValueJson(draft) != null, invalidMessage: 'Invalid grid data JSON. Use an array of rows, each an array of strings.', title: 'Edit grid data' },
+      dialog: {
+        valid: (draft: string) => parseGridValueJson(draft) != null,
+        invalidMessage: 'Invalid grid data JSON. Use an array of rows, each an array of strings.',
+        title: 'Edit grid data',
+      },
       toggle: eyeToggle(pg.value),
     }),
-    { name: 'onChange', type: '(rows: string[][]) => void', defaultValue: '—', note: 'Called with the whole grid after every edit.' },
+    {
+      name: 'onChange',
+      type: '(rows: string[][]) => void',
+      defaultValue: '—',
+      note: 'Called with the whole grid after every edit.',
+    },
   ])
 
   // The seed covers every override including the cell data, so grid edits
   // reseed the editor; the snippet carries the data in its own script block.
-  </script>
+</script>
 
-<ShowcasePage
-    {fields}
-    title="DataGrid"
-    {code}
-    onReset={clearPlayground}
-
-    sync={{ tag: 'DataGrid' }}
-  >
-    <ShowcaseStage paneClass="h-auto max-h-[min(70vh,44rem)] w-full">
-      <DataGrid value={applied(pg.value)} onChange={next => (pg.value.value = next)} {editable} {showHeaders} {hideHeaderToggle} columnLabels={demoColumnLabels} initialColumnWidths={demoInitialColumnWidths} maxColumns={demoMaxColumns} storageKey={applied(pg.storageKey) || undefined} storagePrefix={applied(pg.storagePrefix) || undefined} size={demoSize} />
-    </ShowcaseStage>
-  </ShowcasePage>
+<ShowcasePage {fields} title="DataGrid" {code} {history} sync={{ tag: 'DataGrid' }}>
+  <ShowcaseStage paneClass="h-auto max-h-[min(70vh,44rem)] w-full">
+    <DataGrid
+      value={applied(pg.value)}
+      onChange={next => (pg.value.value = next)}
+      {editable}
+      {showHeaders}
+      {hideHeaderToggle}
+      columnLabels={demoColumnLabels}
+      initialColumnWidths={demoInitialColumnWidths}
+      maxColumns={demoMaxColumns}
+      storageKey={applied(pg.storageKey) || undefined}
+      storagePrefix={applied(pg.storagePrefix) || undefined}
+      size={demoSize}
+      ratios={demoRatios} />
+  </ShowcaseStage>
+</ShowcasePage>

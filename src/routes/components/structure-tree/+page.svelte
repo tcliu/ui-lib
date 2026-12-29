@@ -1,22 +1,26 @@
 <script lang="ts">
   import StructureTree from '#lib/components/StructureTree.svelte'
-  import {
-    DEFAULT_CONTAINER_ROW_CLASS,
-    DEFAULT_LEAF_ROW_CLASS,
-  } from '#lib/components/StructureNode.svelte'
+  import { DEFAULT_CONTAINER_ROW_CLASS, DEFAULT_LEAF_ROW_CLASS } from '#lib/components/StructureNode.svelte'
   import { isContainer, renameKeyAtPath, setAtPath } from '#lib/components/structure-value.js'
   import ShowcasePage from '#showcase/shell/ShowcasePage.svelte'
+  import { usePlaygroundHistory } from '#showcase/playground/use-playground-history.svelte'
   import { type SyncableFieldConfig } from '#showcase/playground/snippet-sync.js'
   import { boolField, jsonField, sizeField } from '#showcase/playground/snippet-field.js'
-  import { applied, appliedFlag, eye, eyeFlag, eyeResetToggle, eyeToggle, stage, staged } from '#showcase/playground/staged.js'
+  import {
+    applied,
+    appliedFlag,
+    eye,
+    eyeFlag,
+    eyeResetToggle,
+    eyeToggle,
+    stage,
+    staged,
+  } from '#showcase/playground/staged.js'
   import { parseSizeValue } from '#showcase/playground/size-input.js'
   import { type TriState } from '#showcase/playground/snippet-build.js'
-  import {
-    buildStructureTreeSnippet,
-    DEFAULT_TREE_VALUE,
-    parseTreeValueJson,
-    readTreeValueSeed,
-  } from './demo-snippet'
+  import { buildStructureTreeSnippet, DEFAULT_TREE_VALUE, parseTreeValueJson, readTreeValueSeed } from './demo-snippet'
+  import { appliedRatios, componentRatiosField } from '#showcase/playground/text-input-ratios.js'
+  import { STRUCTURE_RATIOS, type StructureRatioOverrides } from '#lib/components/StructureNode.svelte'
 
   // Fresh copy so the demo never mutates the shared default.
   function freshValue(): unknown {
@@ -36,8 +40,15 @@
     containerRowClass: staged(''),
     leafRowClass: staged(''),
     size: staged('md'),
+    ratios: staged({} as StructureRatioOverrides),
   }
   let pg = $state(structuredClone(INITIAL))
+  const history = usePlaygroundHistory({
+    read: () => pg,
+    write: next => {
+      pg = next
+    },
+  })
   // Row class overrides start unset (the built-ins render); non-empty text
   // applies live, clearing restores the built-ins. The eye stages the
   // customization without losing text. The Value column seeds from the
@@ -64,9 +75,7 @@
     if (parsed !== undefined) pg.value.value = parsed
   }
 
-  function clearPlayground() {
-    pg = structuredClone(INITIAL)
-  }
+  const demoRatios = $derived(appliedRatios(pg.ratios))
 
   const code = $derived.by(() =>
     buildStructureTreeSnippet({
@@ -75,10 +84,10 @@
       containerRowClass: pg.containerRowClass,
       leafRowClass: pg.leafRowClass,
       size: pg.size,
+      ratios: pg.ratios,
     }),
   )
 
-  
   // Editable rows first (A–Z), then the function props (A–Z). The value row
   // round-trips through the JSON dialog (any JSON document renders); the
   // callbacks stay read-only rows.
@@ -111,7 +120,12 @@
         },
       },
     },
-    boolField({ name: 'editable', defaultValue: 'true', note: 'Gates leaf editing and key renames; the callbacks stay wired either way.', ...eyeFlag(pg.editable) }),
+    boolField({
+      name: 'editable',
+      defaultValue: 'true',
+      note: 'Gates leaf editing and key renames; the callbacks stay wired either way.',
+      ...eyeFlag(pg.editable),
+    }),
     {
       name: 'leafRowClass',
       type: 'string?',
@@ -138,6 +152,12 @@
         },
       },
     },
+    componentRatiosField({
+      base: STRUCTURE_RATIOS,
+      type: 'StructureRatioOverrides?',
+      note: 'Tree text, caret, action, row, and indent ratios; the line box follows the font.',
+      value: pg.ratios,
+    }),
     sizeField({ note: 'Control scale; the tree text and its edit/copy controls follow it.', ...eye(pg.size) }),
     jsonField({
       name: 'value',
@@ -148,31 +168,37 @@
         const parsed = parseTreeValueJson(draft)
         if (parsed !== undefined) stage(pg.value, parsed)
       },
-      dialog: { valid: (draft: string) => parseTreeValueJson(draft) !== undefined, invalidMessage: 'Invalid value JSON. Use any JSON document.', title: 'Edit value' },
+      dialog: {
+        valid: (draft: string) => parseTreeValueJson(draft) !== undefined,
+        invalidMessage: 'Invalid value JSON. Use any JSON document.',
+        title: 'Edit value',
+      },
       toggle: eyeResetToggle(pg.value, () => (pg.value.value = freshValue())),
       sync: { kind: 'custom', read: (_attrs, declarations) => readTreeValueSeed(declarations), set: commitValueDraft },
     }),
-    { name: 'onChange', type: '(path: string[], newValue: unknown) => void', defaultValue: '—', note: 'Called with the path and the parsed replacement when a leaf edit commits.' },
-    { name: 'onRenameKey', type: '(parentPath: string[], oldKey: string, newKey: string) => void', defaultValue: '—', note: 'Called with the parent path and key pair when a key rename commits.' },
+    {
+      name: 'onChange',
+      type: '(path: string[], newValue: unknown) => void',
+      defaultValue: '—',
+      note: 'Called with the path and the parsed replacement when a leaf edit commits.',
+    },
+    {
+      name: 'onRenameKey',
+      type: '(parentPath: string[], oldKey: string, newKey: string) => void',
+      defaultValue: '—',
+      note: 'Called with the parent path and key pair when a key rename commits.',
+    },
   ])
-
 </script>
 
-<ShowcasePage
-    {fields}
-    title="StructureTree"
-    {code}
-    onReset={clearPlayground}
-
-    sync={{ tag: 'StructureTree' }}
-    scope={{}}
-  >
-    <StructureTree
-      value={pg.value.value}
-      onChange={handleNodeChange}
-      onRenameKey={handleRenameKey}
-      {editable}
-      size={demoSize}
-      containerRowClass={applied(pg.containerRowClass) || undefined}
-      leafRowClass={applied(pg.leafRowClass) || undefined} />
+<ShowcasePage {fields} title="StructureTree" {code} {history} sync={{ tag: 'StructureTree' }} scope={{}}>
+  <StructureTree
+    value={pg.value.value}
+    onChange={handleNodeChange}
+    onRenameKey={handleRenameKey}
+    {editable}
+    size={demoSize}
+    ratios={demoRatios}
+    containerRowClass={applied(pg.containerRowClass) || undefined}
+    leafRowClass={applied(pg.leafRowClass) || undefined} />
 </ShowcasePage>

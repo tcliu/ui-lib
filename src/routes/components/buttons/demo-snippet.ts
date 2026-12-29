@@ -5,6 +5,8 @@
 import { escapeAttr, escapeRawLine } from '#showcase/playground/snippet-build.js'
 import { sizeAttributeFragment } from '#showcase/playground/size-input.js'
 import type { Staged } from '#showcase/playground/staged.js'
+import type { ButtonsRatioOverrides } from '#lib/components/Buttons.svelte'
+import { ratiosAttributeFragment } from '#showcase/playground/text-input-ratios.js'
 
 export type ButtonsButtonVariant = 'primary' | 'secondary' | 'danger' | 'outline' | 'ghost'
 
@@ -22,6 +24,7 @@ export interface ButtonsSnippetState {
   // the canonical pair below. Its eye off means the children snippet is not
   // applied.
   children: Staged<string>
+  ratios?: Staged<ButtonsRatioOverrides>
 }
 
 export type ButtonsHtmlTag = 'div' | 'span' | 'p'
@@ -114,13 +117,14 @@ function withButtonSize(children: string, sizeAttr: string): string {
   return children.replace(/<Button(?=[\s>])/g, `<Button${sizeAttr}`)
 }
 
-export function buildButtonsSnippet({ align, className, size, buttonSize, children }: ButtonsSnippetState): string {
+export function buildButtonsSnippet({ align, className, size, buttonSize, children, ratios }: ButtonsSnippetState): string {
   // A custom className replaces the default row, so align is omitted with it.
   const appliedClassName = className.on && className.value ? className.value : ''
   const attrs = [
     ...(!appliedClassName && align.on && align.value && align.value !== 'left' ? [` align="${escapeAttr(align.value)}"`] : []),
     // The size drives the row's gap, which the custom className replaces too.
     ...(!appliedClassName && size.on && size.value !== '' && size.value !== 'md' ? [sizeAttributeFragment(size.value)] : []),
+    ...(ratios ? [ratiosAttributeFragment(ratios)] : []),
     ...(appliedClassName ? [` className="${escapeAttr(appliedClassName)}"`] : []),
   ].join('')
   // The buttons' own size is a separate knob: it rides each button, and the
