@@ -12,8 +12,7 @@
     selectCol: 2.5,
     minCol: 3.75,
     shellGap: 0.5,
-    // Derived from `shellGap` unless a caller overrides it explicitly.
-    pagerGap: 0.5,
+    pagerGap: 0.75,
     toolbarMinH: 2,
     toolbarGap: 0.375,
     filterGap: 0.5,
@@ -31,7 +30,7 @@
   const TABLE_LEADING = 10 / 7
   export function resolveTableRatios(ratios?: TableRatioOverrides) {
     const base = { ...TABLE_RATIOS, ...ratios }
-    return { ...base, pagerGap: ratios?.pagerGap ?? base.shellGap, line: base.font * TABLE_LEADING }
+    return { ...base, line: base.font * TABLE_LEADING }
   }
 </script>
 
