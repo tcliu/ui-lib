@@ -115,6 +115,9 @@ describe('buildDataTableSnippet', () => {
     expect(source).toContain(
       '{"id":"p1","name":"Catalog","status":"Active","owner":"Avery Chen","region":"EMEA","due":"2026-01-01","updated":"2026-01-01T08:30:00","amount":"$1234.56","notes":"Ready"},',
     )
+    expect(source).toContain(
+      "{ key: 'id', header: 'ID', sortable: true, minWidth: '5rem', sticky: 'left', cell: idCell }",
+    )
     expect(source).toContain("{ key: 'name', header: 'Name', sortable: true")
     expect(source).toContain("{ key: 'status', header: 'Status', searchable: true, filterable: true, filterMultiple: true")
     expect(source).toContain("{ key: 'region', header: 'Region', searchable: true, filterable: true, filterMultiple: true")

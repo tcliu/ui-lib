@@ -373,6 +373,13 @@ test('showcase: the DataTable sortKey and sortDirection Value cells drive sortin
   await page.getByRole('button', { name: 'Clear sortKey' }).click()
   await openShowcaseTab(page, 'Demo')
   await expect(bodyRows(demo).first()).toContainText('Catalog')
+
+  // ID is sortable too, with numeric-aware ordering (p1 before p10).
+  await demo.getByRole('button', { name: 'Sort ID ascending' }).click()
+  await expect(bodyRows(demo).first()).toContainText('p1')
+  await expect(bodyRows(demo).nth(9)).toContainText('p10')
+  await demo.getByRole('button', { name: 'Sort ID descending' }).click()
+  await expect(bodyRows(demo).first()).toContainText('p75')
 })
 
 test('showcase: the DataTable rows eye resets and the searchKeys eye omits', async ({ page, context }) => {

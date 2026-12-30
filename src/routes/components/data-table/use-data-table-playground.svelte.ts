@@ -246,7 +246,7 @@ export function useDataTablePlayground(cells: DataTableCellSnippets) {
   // Filter options derive from the full demo rows so a multi-value panel keeps
   // every choice while the visible page narrows.
   const baseColumns: DataTableColumn<DemoRow>[] = [
-    { key: 'id', header: 'ID', minWidth: '5rem', sticky: 'left', cell: cells.idCell },
+    { key: 'id', header: 'ID', sortable: true, minWidth: '5rem', sticky: 'left', cell: cells.idCell },
     {
       key: 'name',
       header: 'Name',

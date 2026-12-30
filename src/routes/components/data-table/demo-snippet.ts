@@ -538,7 +538,7 @@ export function buildDataTableSnippet({
     '      .slice(0, 50)',
     '  }',
     '  const baseColumns = [',
-    "    { key: 'id', header: 'ID', minWidth: '5rem', sticky: 'left', cell: idCell },",
+    "    { key: 'id', header: 'ID', sortable: true, minWidth: '5rem', sticky: 'left', cell: idCell },",
     "    { key: 'name', header: 'Name', sortable: true, searchable: true, filterable: true, minWidth: '10rem', cell: nameCell },",
     "    { key: 'status', header: 'Status', searchable: true, filterable: true, filterMultiple: true, minWidth: '8rem', cell: statusCell },",
     "    { key: 'owner', header: 'Owner', sortable: true, searchable: true, filterable: true, minWidth: '10rem', cell: ownerCell },",

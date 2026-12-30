@@ -36,6 +36,21 @@ describe('useDataTablePlayground', () => {
     expect(playground.chooserEntries.every(entry => entry.checked)).toBe(true)
   })
 
+  it('sorts by ID numerically in both directions', () => {
+    const ids = DEFAULT_ROWS.map(row => row.id)
+    playground.pg.sortKey.value = 'id'
+    playground.pg.sortDirection.value = 'asc'
+    flushSync()
+    expect(playground.pageRows.map(row => row.id)).toEqual(
+      [...ids].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).slice(0, 20),
+    )
+    playground.pg.sortDirection.value = 'desc'
+    flushSync()
+    expect(playground.pageRows.map(row => row.id)).toEqual(
+      [...ids].sort((a, b) => b.localeCompare(a, undefined, { numeric: true })).slice(0, 20),
+    )
+  })
+
   it('resets the page on search and filter edits and narrows the rows', () => {
     playground.pg.page = 3
     playground.handleSearchInput()
