@@ -22,7 +22,7 @@ organized, see `ARCHITECTURE.md`; for how to write code in this project, see
 | `VERCEL_GIT_COMMIT_REF` | Vercel only | — | Commit ref Vercel sets; the production `branch` of `GET /api/info` |
 | `CLOUDFLARE_PROJECT` | Cloudflare only | — | Worker name; the live URL is the Workers.dev host derived from it |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare only | — | Cloudflare account ID for the Worker/API steps |
-| `DEV_TAG` | No | — | Worktree badge label (set in `.env.local` by `tools/create-worktree.mjs`) |
+| `DEV_TAG` | No | — | Worktree badge label (set in `.env.local` by `scripts/create-worktree.mjs`) |
 | `PROFILE` | No | — | Explicit `dev`/`prod` runtime profile. The scripts fall back to `dev` when it is unset; the `/api/info` card reports it as `null` in an app with no runtime profile |
 | `APP_ACTIVE` | No | `true` | `false` opts this instance out of catalog scans (`active` field of `GET /api/info`) |
 

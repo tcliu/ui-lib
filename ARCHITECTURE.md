@@ -64,20 +64,21 @@ ui-lib/
 │   ├── sync-cloudflare-env.mjs   # Push .env.cloudflare values to the Worker
 │   ├── heartbeat.mjs             # Liveness heartbeat
 │   ├── log-event.mjs             # Structured event logger
-│   ├── create-worktree.mjs       # Worktree creation
-│   ├── worktree-manager.mjs      # TUI worktree manager
+│   ├── worktree-manager.mjs      # Shared TUI worktree manager
+│   ├── create-worktree.mjs       # Worktree creation CLI
+│   ├── register-worktrees.mjs    # Register worktrees with git
+│   ├── delete-worktrees.mjs      # Delete worktree branches and checkouts
+│   ├── copy-worktree-config.mjs  # Copy gitignored local config into a worktree
+│   ├── find-running-apps.mjs     # Probe for running dev servers
+│   ├── run-e2e.mjs               # E2E entry point (resolve or start a server)
 │   ├── _worktrees.mjs            # Worktree library
 │   ├── _terminal.mjs             # Terminal utilities
 │   ├── _tui.mjs                  # TUI rendering utilities
 │   ├── _interactive-shell.mjs    # Interactive shell utilities
 │   ├── env-file.mjs              # Shared dotenv parser
 │   ├── db-config.mjs             # Database connection config
-│   ├── apply-schema.mjs          # Apply the SQL schema
-│   ├── register-worktrees.mjs    # Register worktrees with git
-│   ├── delete-worktrees.mjs      # Delete worktree branches and checkouts
-│   ├── copy-worktree-config.mjs  # Copy gitignored local config into a worktree
-│   ├── find-running-apps.mjs     # Probe for running dev servers
-│   └── run-e2e.mjs               # E2E entry point (resolve or start a server)
+│   └── apply-schema.mjs          # Apply the SQL schema
+├── tools/                        # Repo-local gates and package tooling (not parity-gated)
 ├── tests/                        # Playwright browser specs (*.spec.ts)
 ├── docs/
 │   ├── design.md                 # User-facing behavior
@@ -274,8 +275,8 @@ there; an undeclared read resolves to `undefined`.
 ## Worktrees
 
 Worktrees live under `.worktrees/` (created with
-`node tools/create-worktree.mjs <branch>`). Deletion
-(`tools/delete-worktrees.mjs`) refuses a target holding running processes — or
+`node scripts/create-worktree.mjs <branch>`). Deletion
+(`scripts/delete-worktrees.mjs`) refuses a target holding running processes — or
 whose process status is unreadable — and deletes it only with `--force` (which
 discards uncommitted work). `--kill`/`-k` instead offers to terminate the
 guarding processes first (SIGTERM then SIGKILL, default No), re-scans, and
@@ -1912,7 +1913,7 @@ The two kinds of test are kept apart by what they exercise: a unit test drives
 a module, a browser flow drives a served app, so the browser specs keep the
 root `tests/` directory (`*.spec.ts`) — the name the SvelteKit scaffold gives
 that directory. The suite is still called end-to-end in the tooling (`npm run
-e2e`, `tools/run-e2e.mjs`); only its directory follows the scaffold.
+e2e`, `scripts/run-e2e.mjs`); only its directory follows the scaffold.
 
 `npm run check` runs `tools/check-test-layout.mjs`: it fails on a test-only
 directory, a unit test outside `src/`, `scripts/` or `tools/`, a unit test whose
@@ -1953,7 +1954,7 @@ Locator hooks include `data-showcase-demo` (and `data-showcase-live` once the
 snippet's live compile has mounted); a portaled overlay renders under
 `document.body`, not the demo hook, so its assertions are page-wide.
 
-`tools/run-e2e.mjs` reuses a running dev server for the same project and branch,
+`scripts/run-e2e.mjs` reuses a running dev server for the same project and branch,
 or starts one on the first free port. The project it matches is the manifest
 name without an npm scope: the root manifest doubles as the published package, so
 its name may be `@scope/app` while the app's `/api/info` card id stays `app`.

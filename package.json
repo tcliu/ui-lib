@@ -72,7 +72,7 @@
     "publish:check": "npm run check:local && npm run build && npm test && npm run package && node tools/check-package.mjs",
     "audit": "npm audit",
     "format": "prettier --write '**/*.{js,ts,svelte}'",
-    "e2e": "node tools/run-e2e.mjs",
+    "e2e": "node scripts/run-e2e.mjs",
     "deploy": "node scripts/deploy.mjs",
     "heartbeat": "node scripts/heartbeat.mjs",
     "env:sync:vercel": "node ./scripts/sync-vercel-env.mjs",

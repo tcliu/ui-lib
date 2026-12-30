@@ -6,7 +6,7 @@ const NO_STORE = { 'cache-control': 'no-store, max-age=0' }
 export function GET(): Response {
   // Self-card for project discovery: this project's own props, carried the same
   // way every managed project carries theirs, so a catalog scanner (and
-  // tools/find-running-apps.mjs) can identify a running dev server. Branch is
+  // scripts/find-running-apps.mjs) can identify a running dev server. Branch is
   // the runtime ref, not a static prop: worktree tag in dev, commit ref on Vercel.
   const branch = (DEV_TAG || VERCEL_GIT_COMMIT_REF || '').trim() || null
   return Response.json(

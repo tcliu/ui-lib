@@ -78,6 +78,9 @@ are in `ARCHITECTURE.md`.
   reach every consumer.
 - Keep shared scripts byte-identical: read per-app values from ungated app
   files, never hardcode an app name or path.
+- Keep generic cross-project CLIs (worktree, dev-server, e2e runners) in
+  `scripts/` as canonical shared copies; `tools/` holds repo-local gates and
+  package tooling. Mechanism in `ARCHITECTURE.md`.
 
 ### Inputs and fields
 
