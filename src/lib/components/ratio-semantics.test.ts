@@ -5,7 +5,7 @@ import { CBX_RATIOS, resolveCheckboxRatios } from './Checkbox.svelte'
 import { CHIP_RATIOS, resolveChipRatios } from './Chip.svelte'
 import { CHIP_DROPDOWN_RATIOS, resolveChipDropdownRatios } from './ChipDropdown.svelte'
 import { resolveGridRatios } from './DataGrid.svelte'
-import { resolveTableRatios } from './DataTable.svelte'
+import { resolveTableRatios, TABLE_RATIOS } from './DataTable.svelte'
 import { FIELD_TABLE_RATIOS } from './FieldTable.svelte'
 import { resolveSliderRatios, SLIDER_RATIOS } from './Slider.svelte'
 import { SEARCH_INPUT_RATIOS, resolveSearchInputRatios } from './SearchInput.svelte'
@@ -48,7 +48,14 @@ describe('ratio semantics', () => {
     expect(resolveTableRatios({ font: 1 }).line).toBeCloseTo(10 / 7)
     expect(resolveStructureRatios().line).toBeCloseTo(1.203125)
     expect(resolveStructureRatios({ font: 0.5 }).line).toBeCloseTo(0.5 * 1.375)
+    expect(resolveStructureRatios({ outlineOffset: 0.5 }).outlineOffset).toBe(0.5)
     expect('line' in STRUCTURE_RATIOS).toBe(false)
+  })
+
+  it('aligns the table pager band with the shell gap', () => {
+    expect('pagerGap' in TABLE_RATIOS).toBe(false)
+    expect(resolveTableRatios().pagerGap).toBe(resolveTableRatios().shellGap)
+    expect(resolveTableRatios({ shellGap: 0.8 }).pagerGap).toBe(0.8)
   })
 
   it('derives a checkbox tile detail from its box', () => {

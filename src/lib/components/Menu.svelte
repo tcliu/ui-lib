@@ -2,7 +2,12 @@
   import type { Snippet } from 'svelte'
   import { PANEL_GAP_RATIO } from '#lib/dropdown-chrome.js'
 
-  export const MENU_RATIOS = { panelGap: PANEL_GAP_RATIO }
+  export const MENU_RATIOS = {
+    panelGap: PANEL_GAP_RATIO,
+    // Phone-sheet row floor: md reproduces the 44px row while smaller and
+    // larger menu sizes scale with the shared axis.
+    sheetRowMin: 2.75,
+  }
   export type MenuRatios = typeof MENU_RATIOS
   export type MenuRatioOverrides = Partial<MenuRatios>
 
@@ -37,7 +42,7 @@
     // Scale of the trigger button, on the shared size axis. The panel chrome
     // keeps its own metrics; the trigger-to-panel gap tracks this size.
     size?: SizeInput
-    // Partial override of the trigger-to-panel gap ratio.
+    // Partial override of the trigger-to-panel gap and phone-sheet row floor ratios.
     ratios?: MenuRatioOverrides
     // Skin of the trigger, on the shared Button variant axis. The default
     // `secondary` keeps the bordered control chrome; `ghost` drops the frame
@@ -93,7 +98,9 @@
   const menuId = $derived(`menu-${id ?? fallbackId}`)
   const sheetTitleId = $derived(`${menuId}-title`)
   const resolvedRatios = $derived({ ...MENU_RATIOS, ...ratios })
-  const panelGap = $derived(dimensionMetrics(size, resolvedRatios).panelGap)
+  const metrics = $derived(dimensionMetrics(size, resolvedRatios))
+  const panelGap = $derived(metrics.panelGap)
+  const sheetRowMin = $derived(metrics.sheetRowMin)
   // closeLabel is required alongside phoneSheetTitle (see Props); the
   // fallback only serves plain menus, which never render the sheet branch.
   // Derived (not a plain const) so locale switches re-resolve the label.
@@ -180,7 +187,7 @@
 
   function itemButtonClass(itemValue: T, state: MenuItemState): string | undefined {
     const classes = itemClass ? itemClass(itemValue, state) : ''
-    return usePhoneSheet ? `${classes} min-h-11`.trim() : classes || undefined
+    return classes || undefined
   }
 
   function handleTriggerKeydown(event: KeyboardEvent) {
@@ -272,8 +279,8 @@
 </script>
 
 {#snippet triggerButton()}
-  <!-- The trigger is the shared `Button`: it owns the box, the hit area, the
-    focus ring, and the glyph's size, so the icon carries no size of its own. -->
+  <!-- The trigger is the shared `Button`: it owns the box, the focus ring, and
+    the glyph's size, so the icon carries no size of its own. -->
   <Button
     ariaLabel={ariaLabel}
     ariaHaspopup="menu"
@@ -305,7 +312,8 @@
         if (listbox.selection.peek() !== index) listbox.setActive(index)
       }}
       disabled={state.disabled}
-      class={itemButtonClass(itemValue, state)}>
+      class={itemButtonClass(itemValue, state)}
+      style={usePhoneSheet ? `min-height:${sheetRowMin}px` : undefined}>
       {@render item(itemValue, state)}
     </button>
   {/each}

@@ -54,7 +54,7 @@ const metric = (style: string, key: string): number =>
   Number(new RegExp(`--tip-${key}:\\s*([\\d.]+)`).exec(style)?.[1])
 
 describe('Tooltip dimension ratios', () => {
-  it('keeps font, line, padding, and radius a constant ratio of the size', async () => {
+  it('keeps font, line, padding, radius, and gap a constant ratio of the size', async () => {
     for (const [name, px] of Object.entries(SIZE_PX) as [SizeInput, number][]) {
       await mountInto(Harness, { mode: 'explicit', size: name }, () => target.querySelector('button'))
       const style = tipStyle()
@@ -63,18 +63,21 @@ describe('Tooltip dimension ratios', () => {
       expect(metric(style, 'pad-x') / px).toBeCloseTo(0.5)
       expect(metric(style, 'pad-y') / px).toBeCloseTo(0.25)
       expect(metric(style, 'radius') / px).toBeCloseTo(0.25)
+      expect(metric(style, 'gap') / px).toBeCloseTo(0.5)
     }
   })
 
   it('reproduces the original md box', async () => {
     await mountInto(Harness, { mode: 'explicit' }, () => target.querySelector('button'))
     const style = tipStyle()
-    // 12px font on a 16px line, `px-2 py-1` padding, and the `rounded` radius.
+    // 12px font on a 16px line, `px-2 py-1` padding, the `rounded` radius,
+    // and the 8px placement gap.
     expect(metric(style, 'font')).toBe(12)
     expect(metric(style, 'line')).toBe(16)
     expect(metric(style, 'pad-x')).toBe(8)
     expect(metric(style, 'pad-y')).toBe(4)
     expect(metric(style, 'radius')).toBe(4)
+    expect(metric(style, 'gap')).toBe(8)
   })
 
   it('accepts a numeric size', async () => {

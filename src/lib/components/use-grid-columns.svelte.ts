@@ -26,6 +26,7 @@ export interface GridMetrics {
   rowNumber: number
   minColumn: number
   defaultColumn: number
+  border: number
 }
 
 const ROW_NUMBER_WIDTH = 36
@@ -33,9 +34,8 @@ const MIN_COLUMN_WIDTH = 60
 // Width given to a freshly inserted column in managed mode, matching the
 // auto-width `min-w-32` floor.
 const DEFAULT_COLUMN_WIDTH = 128
-// The table carries a 1px border-l (the grid's outer left edge), so the columns
-// sum to one pixel less than the container to keep the border box inside the
-// scroll area.
+// Default outer-left border width (1px at md) when a caller supplies no
+// size metrics; DataGrid passes the grid's scaled border instead.
 const TABLE_LEFT_BORDER = 1
 
 export function createGridColumns(options: GridColumnsOptions) {
@@ -47,6 +47,7 @@ export function createGridColumns(options: GridColumnsOptions) {
         rowNumber: ROW_NUMBER_WIDTH,
         minColumn: MIN_COLUMN_WIDTH,
         defaultColumn: DEFAULT_COLUMN_WIDTH,
+        border: TABLE_LEFT_BORDER,
       }
     )
   }
@@ -60,7 +61,7 @@ export function createGridColumns(options: GridColumnsOptions) {
   // remainder of the available width so the table never overflows the container
   // on initial render.
   function resolveInitialWidths(): number[] {
-    const available = Math.max(0, (options.getContainer()?.clientWidth ?? 0) - metrics().rowNumber - TABLE_LEFT_BORDER)
+    const available = Math.max(0, (options.getContainer()?.clientWidth ?? 0) - metrics().rowNumber - metrics().border)
     const widths: number[] = []
     let sum = 0
     for (let i = 0; i < columnCount(); i++) {
@@ -95,7 +96,7 @@ export function createGridColumns(options: GridColumnsOptions) {
       metrics().minColumn * count,
       (options.getContainer()?.clientWidth ?? options.getViewport()?.clientWidth ?? 0) -
         metrics().rowNumber -
-        TABLE_LEFT_BORDER,
+        metrics().border,
     )
     const base = Math.max(metrics().minColumn, Math.floor(available / count))
     const widths = Array.from({ length: count }, () => base)
@@ -112,7 +113,7 @@ export function createGridColumns(options: GridColumnsOptions) {
     },
     getColumnCellWidth: options.getColumnCellWidth,
     getMinWidth: () => metrics().minColumn,
-    getFillWidthOffset: () => TABLE_LEFT_BORDER + metrics().rowNumber,
+    getFillWidthOffset: () => metrics().border + metrics().rowNumber,
     getStorageKey: options.getStorageKey,
     getStoragePrefix: options.getStoragePrefix,
   })
@@ -149,7 +150,7 @@ export function createGridColumns(options: GridColumnsOptions) {
   function rescaleToContainer() {
     const available = Math.max(
       metrics().minColumn * columnCount(),
-      (options.getContainer()?.clientWidth ?? 0) - metrics().rowNumber - TABLE_LEFT_BORDER,
+      (options.getContainer()?.clientWidth ?? 0) - metrics().rowNumber - metrics().border,
     )
     let total = 0
     for (let i = 0; i < columnCount(); i++) total += columnWidths[i]

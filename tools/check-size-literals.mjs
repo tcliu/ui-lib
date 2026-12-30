@@ -78,7 +78,6 @@ export const ALLOWED = {
       tokens: ['p-1', 'rounded-lg'],
       reason: 'the panel keeps its own documented metrics; only the trigger is sized',
     },
-    { tokens: ['min-h-11'], reason: 'phone touch target on the sheet row' },
   ],
   'NumberInput.svelte': [],
   'StructureNode.svelte': [

@@ -1,7 +1,7 @@
 <script module lang="ts">
   // The line box follows the hint font at 4/3 leading, so a font retune
   // carries the box height.
-  export const TOOLTIP_RATIOS = { font: 0.75, padX: 0.5, padY: 0.25, radius: 0.25 }
+  export const TOOLTIP_RATIOS = { font: 0.75, padX: 0.5, padY: 0.25, radius: 0.25, gap: 0.5 }
   export type TooltipRatios = typeof TOOLTIP_RATIOS
   export type TooltipRatioOverrides = Partial<TooltipRatios>
   const TOOLTIP_LEADING = 4 / 3
@@ -55,7 +55,6 @@
   let left = $state(0)
 
   const VIEWPORT_MARGIN = 8
-  const PLACEMENT_GAP = 8
 
   function place() {
     const trigger = resolveTrigger()
@@ -71,13 +70,14 @@
 
     // Open below by default; flip above when there is no room below and the
     // space above is larger (mirrors the positionPanel auto-placement rule).
-    let targetTop = rect.bottom + PLACEMENT_GAP
+    const placementGap = tipMetrics.gap
+    let targetTop = rect.bottom + placementGap
     if (
       height > 0 &&
       targetTop + height > window.innerHeight - VIEWPORT_MARGIN &&
       rect.top > window.innerHeight - rect.bottom
     ) {
-      targetTop = rect.top - PLACEMENT_GAP - height
+      targetTop = rect.top - placementGap - height
     }
     if (height > 0) {
       const maxTop = Math.max(VIEWPORT_MARGIN, window.innerHeight - VIEWPORT_MARGIN - height)

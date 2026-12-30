@@ -333,11 +333,11 @@
     componentRatiosField({
       base: MENU_RATIOS,
       type: 'MenuRatioOverrides?',
-      note: 'Trigger-to-panel gap ratio.',
+      note: 'Trigger-to-panel gap and phone-sheet row floor ratios.',
       value: pg.ratios,
     }),
     sizeField({
-      note: 'Scale of the trigger button; the trigger glyph follows it, and the panel chrome keeps its own metrics.',
+      note: 'Scale of the trigger button; the trigger glyph, phone-sheet row floor, and trigger-to-panel gap follow it, while the panel chrome keeps its own metrics.',
       ...eye(pg.size),
     }),
     textField({

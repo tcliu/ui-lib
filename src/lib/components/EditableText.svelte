@@ -20,7 +20,7 @@
   import type { SizeInput } from '#lib/size-scale.js'
   import { copyToClipboard } from './copy-to-clipboard'
   import { INPUT_METRIC_CLASS, type FieldRatioOverrides } from './input-chrome'
-  import { dimensionMetrics, sizeVarStyle } from './size-metrics'
+  import { dimensionMetrics, resolveSize, sizeVarStyle } from './size-metrics'
   import { fieldOverrides, withLine } from './text-input-metrics'
   import TextInput from './TextInput.svelte'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
@@ -103,8 +103,8 @@
       // narrows the field through the `maxWidth` prop.
       try {
         if (labelRect) {
-          // Reserve room for sibling action buttons (e.g. delete) + padding.
-          const reserved = 48
+          // Reserve three size steps for sibling action buttons (e.g. delete) + padding.
+          const reserved = resolveSize(size) * 3
           const viewportRight = document.documentElement.clientWidth
           const remaining = Math.max(0, Math.floor(viewportRight - labelRect.left - reserved))
           computedMaxWidth = Math.min(maxWidth, remaining)

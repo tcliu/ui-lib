@@ -100,13 +100,13 @@
       ...eye(pg.className),
     }),
     sizeField({
-      note: 'Hint box scale; numbers are icon-scale pixels. The font, line, padding, and radius follow it.',
+      note: 'Hint box scale; numbers are icon-scale pixels. The font, line, padding, radius, and placement gap follow it.',
       ...eye(pg.size),
     }),
     componentRatiosField({
       base: TOOLTIP_RATIOS,
       type: 'TooltipRatioOverrides?',
-      note: 'Tooltip font, padding, and radius ratios; the line box follows the font.',
+      note: 'Tooltip font, padding, radius, and placement gap ratios; the line box follows the font.',
       value: pg.ratios,
     }),
     {

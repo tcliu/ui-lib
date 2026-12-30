@@ -30,12 +30,14 @@
     action: 0.875,
     // The row's own chrome: the caret group's 2px gap, the action buttons' 6px
     // padding and 4px radius, the key→value 6px gap, the 1px inline-key radius,
-    // and the depth indent (0.3rem shift + 8px guide) at `md`.
+    // the 6px inline-edit outline offset, and the depth indent (0.3rem shift +
+    // 8px guide) at `md`.
     actionGap: 0.125,
     actionPad: 0.375,
     actionRadius: 0.25,
     valueGap: 0.375,
     keyRadius: 0.0625,
+    outlineOffset: 0.375,
     indent: 0.3,
     indentPad: 0.5,
     // The built-in row classes: the container's 8px and the leaf's 4px gap,
@@ -306,7 +308,7 @@
             bind:this={editOwnName.input}
             bind:value={editOwnName.text}
             data-structure-key=""
-            class="min-w-[2ch] rounded-[var(--tree-key-radius)] bg-slate-900 p-0 font-mono text-[length:var(--tree-font)] leading-[var(--tree-line)] text-slate-300 outline outline-1 outline-offset-[6px] outline-cyan-500"
+            class="min-w-[2ch] rounded-[var(--tree-key-radius)] bg-slate-900 p-0 font-mono text-[length:var(--tree-font)] leading-[var(--tree-line)] text-slate-300 outline outline-1 outline-offset-[var(--tree-outline-offset,0.375rem)] outline-cyan-500"
             style={`width: ${editOwnName.width}px`}
             onblur={commitOwnName}
             onmousedown={e => {
@@ -390,7 +392,7 @@
                 bind:this={editValue.input}
                 bind:value={editValue.text}
                 data-structure-value=""
-                class="ml-[var(--tree-value-gap)] min-w-[2ch] shrink-0 rounded-[var(--tree-key-radius)] bg-slate-900 p-0 font-mono text-[length:var(--tree-font)] leading-[var(--tree-line)] outline outline-1 outline-offset-[6px] outline-cyan-500"
+                class="ml-[var(--tree-value-gap)] min-w-[2ch] shrink-0 rounded-[var(--tree-key-radius)] bg-slate-900 p-0 font-mono text-[length:var(--tree-font)] leading-[var(--tree-line)] outline outline-1 outline-offset-[var(--tree-outline-offset,0.375rem)] outline-cyan-500"
                 style={`width: ${editValue.width}px`}
                 onblur={commitValue}
                 onmousedown={e => {
@@ -427,7 +429,7 @@
               bind:this={editName.input}
               bind:value={editName.text}
               data-structure-key=""
-              class="min-w-[2ch] shrink-0 rounded-[var(--tree-key-radius)] bg-slate-900 p-0 font-mono text-[length:var(--tree-font)] leading-[var(--tree-line)] text-slate-300 outline outline-1 outline-offset-[6px] outline-cyan-500"
+              class="min-w-[2ch] shrink-0 rounded-[var(--tree-key-radius)] bg-slate-900 p-0 font-mono text-[length:var(--tree-font)] leading-[var(--tree-line)] text-slate-300 outline outline-1 outline-offset-[var(--tree-outline-offset,0.375rem)] outline-cyan-500"
               style={`width: ${editName.width}px`}
               onblur={commitName}
               onmousedown={e => {

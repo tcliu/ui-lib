@@ -40,6 +40,7 @@ const bodyTable = (): HTMLElement | null => target.querySelectorAll('table')[1] 
 // The shell chrome added beside the cell metrics: the grid's padding and gap,
 // its frame radius, the sort stack, the resize rail, and the empty-state gap.
 const CHROME_RATIOS: Record<string, number> = {
+  'cell-border': 0.0625,
   'shell-gap': 0.5,
   'shell-pad': 0.5,
   'root-radius': 0.375,
@@ -94,6 +95,9 @@ describe('DataGrid cell ratios', () => {
     expect(cellInput()?.className).toContain('px-[var(--grid-pad-x)]')
     expect(cellInput()?.className).toContain('py-[var(--grid-pad-y)]')
     expect(bodyTable()?.className).toContain('text-[length:var(--grid-font)]')
+    expect(metric(rootStyle(), 'cell-border')).toBe(1)
+    expect(bodyTable()?.className).toContain('border-l-[length:var(--grid-cell-border)]')
+    expect(cellInput()?.closest('td')?.className).toContain('border-r-[length:var(--grid-cell-border)]')
   })
 
   it('accepts a numeric size', () => {

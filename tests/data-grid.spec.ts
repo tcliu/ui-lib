@@ -16,6 +16,11 @@ test('showcase: DataGrid renders its rows and tabs between cells', async ({ page
   await expect(root.locator('th textarea')).toHaveCount(3)
   await expect(root.locator('td[role="gridcell"] textarea')).toHaveCount(12)
   await expect(root.locator('textarea[data-row="1"][data-col="0"]')).toHaveValue('Ada Lovelace')
+  // The three-column demo fits its container; the scaled cell border never
+  // adds a horizontal scrollbar.
+  await expect
+    .poll(() => root.locator('div.overflow-auto').evaluate(el => el.scrollWidth <= el.clientWidth))
+    .toBe(true)
 
   // Tab moves focus to the next cell, wrapping to the next row's first cell.
   await root.locator('textarea[data-row="1"][data-col="0"]').focus()

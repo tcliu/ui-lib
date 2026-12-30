@@ -8,6 +8,7 @@
     font: 0.875,
     padX: 0.5,
     padY: 0.25,
+    cellBorder: 0.0625,
     selectorFont: 0.75,
     selectorPadX: 0.375,
     rowNumberW: 2.25,
@@ -127,14 +128,16 @@
   // anchored to the cell, so the row never grows and the rest of the grid
   // keeps its layout. Height is driven by the `rows` attribute, so every line
   // matches a single-line cell's line height. The overlay spans the cell's
-  // border box (`left/right:-1px` against the padding box reach the border-box
-  // left/right edges) and carries the cell's own right/bottom border plus a
+  // border box (`left/right:calc(-1 * var(--grid-cell-border))` against the padding
+  // box reach the border-box left/right edges) and carries the cell's own right/bottom border plus a
   // left border in the selection outline color (the editing cell is always
   // selected), so the expanded lines stay wrapped in the same blue border as
   // the cell on every side — the base row's top/left grid lines come from the
   // neighboring cells, but the expanded area below the base row would otherwise
   // fall outside them.
-  const EDITOR_OVERLAY_STYLE = `position:absolute;top:0;left:-1px;right:-1px;width:auto;border-left:1px solid ${RANGE_COLOR};border-right:1px solid ${RANGE_COLOR};border-bottom:1px solid ${RANGE_COLOR};`
+  const EDITOR_OVERLAY_STYLE =
+    `position:absolute;top:0;left:calc(-1 * var(--grid-cell-border));right:calc(-1 * var(--grid-cell-border));width:auto;` +
+    `border-left:var(--grid-cell-border) solid ${RANGE_COLOR};border-right:var(--grid-cell-border) solid ${RANGE_COLOR};border-bottom:var(--grid-cell-border) solid ${RANGE_COLOR};`
   // Appended to EDITOR_OVERLAY_STYLE when the editing value exceeds
   // EDITOR_MAX_LINES, so the overlay scrolls instead of growing further.
   const EDITOR_OVERLAY_SCROLL_STYLE = 'overflow-y:auto;'
@@ -229,6 +232,7 @@
       rowNumber: gridMetrics.rowNumberW,
       minColumn: gridMetrics.columnFloor,
       defaultColumn: gridMetrics.minCol,
+      border: gridMetrics.cellBorder,
     }),
   })
 
@@ -327,7 +331,7 @@
         aria-label={i18n.t('grid.columnHeaders')}
         aria-rowcount={model.rowCount + 1}
         aria-colcount={model.columnCount}
-        class="border-separate border-spacing-0 border-t border-l border-slate-800 text-[length:var(--grid-font)] leading-[var(--grid-line)]"
+        class="border-separate border-spacing-0 border-t-[length:var(--grid-cell-border)] border-l-[length:var(--grid-cell-border)] border-slate-800 text-[length:var(--grid-font)] leading-[var(--grid-line)]"
         style={columns.renderedColumnWidths.length > 0
           ? `table-layout:fixed;width:${columns.totalWidth}px;`
           : 'width:100%;'}>
@@ -345,7 +349,7 @@
               <th
                 role="columnheader"
                 aria-label={i18n.t('grid.selectAll')}
-                class="sticky top-0 left-0 z-30 w-[var(--grid-row-number-w)] border-r border-b border-r-slate-500 border-b-slate-600 bg-slate-900 p-0 text-center font-normal"
+                class="sticky top-0 left-0 z-30 w-[var(--grid-row-number-w)] border-r-[length:var(--grid-cell-border)] border-b-[length:var(--grid-cell-border)] border-r-slate-500 border-b-slate-600 bg-slate-900 p-0 text-center font-normal"
                 style="min-width:{gridMetrics.rowNumberW}px;max-width:{gridMetrics.rowNumberW}px;{selectAllBorderStyle(sel.isCellSelected(0, 0))}"
                 data-select-all
                 tabindex="-1"
@@ -432,7 +436,7 @@
               <tr aria-rowindex="2" class="sticky top-[var(--grid-label-row-h)] z-20 bg-slate-900">
                 <th
                   role="columnheader"
-                  class="sticky top-[var(--grid-label-row-h)] left-0 z-30 w-[var(--grid-row-number-w)] border-r border-b border-r-slate-500 border-b-slate-600 bg-slate-900 p-0 text-center font-normal"
+                  class="sticky top-[var(--grid-label-row-h)] left-0 z-30 w-[var(--grid-row-number-w)] border-r-[length:var(--grid-cell-border)] border-b-[length:var(--grid-cell-border)] border-r-slate-500 border-b-slate-600 bg-slate-900 p-0 text-center font-normal"
                   style="min-width:{gridMetrics.rowNumberW}px;max-width:{gridMetrics.rowNumberW}px;{rowNumberBorderStyle(sel.isCellSelected(0, 0))}"></th>
                 {#each model.rows[0].cells as cell, ci (cell.id)}
                   {@const lineCount = cell.value.split('\n').length}
@@ -444,7 +448,7 @@
                     aria-colindex={ci + 1}
                     aria-selected={sel.isCellSelected(0, ci)}
                     class={gridCellClass(
-                      'min-w-[var(--grid-min-col)] border-r border-b border-r-slate-800 border-b-slate-600 p-0 font-semibold outline-none',
+                      'min-w-[var(--grid-min-col)] border-r-[length:var(--grid-cell-border)] border-b-[length:var(--grid-cell-border)] border-r-slate-800 border-b-slate-600 p-0 font-semibold outline-none',
                       sel.isCellSelected(0, ci),
                     )}
                     style={cellStyles(
@@ -495,7 +499,7 @@
         aria-label={i18n.t('grid.spreadsheet')}
         aria-rowcount={model.rowCount + 1}
         aria-colcount={model.columnCount}
-        class="border-separate border-spacing-0 border-l border-slate-800 text-[length:var(--grid-font)] leading-[var(--grid-line)]"
+        class="border-separate border-spacing-0 border-l-[length:var(--grid-cell-border)] border-slate-800 text-[length:var(--grid-font)] leading-[var(--grid-line)]"
         style={columns.renderedColumnWidths.length > 0
           ? `table-layout:fixed;width:${columns.totalWidth}px;`
           : 'width:100%;'}>
@@ -536,7 +540,7 @@
                     aria-colindex={ci + 1}
                     aria-selected={sel.isCellSelected(actualRi, ci)}
                     class={gridCellClass(
-                      'min-w-[var(--grid-min-col)] border-r border-b border-slate-800 p-0 outline-none',
+                      'min-w-[var(--grid-min-col)] border-r-[length:var(--grid-cell-border)] border-b-[length:var(--grid-cell-border)] border-slate-800 p-0 outline-none',
                       sel.isCellSelected(actualRi, ci),
                     )}
                     style={cellStyles(
