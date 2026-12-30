@@ -8,6 +8,24 @@ is pre-1.x it uses semver's 0.x rule: the public API is not yet stable, so
 breaking component or export changes may ship in a patch or minor release and
 are recorded under Changed or Removed.
 
+## [0.5.1] - 2026-12-30
+
+### Changed
+
+- `DataTable` derives its pagination band gap (`pagerGap`) from `shellGap`, so
+  `pagerGap` is no longer a `TABLE_RATIOS` knob and a `shellGap` override moves
+  the frame seam and pager band together.
+- `Button`, `Checkbox`, and `ChipDropdown` keep their size-step boxes without
+  negative-inset hit-area expansion, so decorative overhang cannot spill into
+  scrollable ancestors; `Button` no longer carries `relative`, so callers can
+  position it through `className`.
+- The DataTable showcase demo marks its ID column sortable.
+
+### Fixed
+
+- `BaseDialog`'s close button stays pinned in the panel's top-right corner and
+  renders its glyph at the trimmed `0.8` scale beside the title.
+
 ## [0.5.0] - 2026-12-29
 
 ### Added
