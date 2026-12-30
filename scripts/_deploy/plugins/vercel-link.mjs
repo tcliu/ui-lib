@@ -85,28 +85,37 @@ export function isProjectNotFoundOutput(output) {
   return /\b(?:404|not\s+found)\b|does\s+not\s+exist|could\s+not\s+find|no\s+such\s+project/i.test(text)
 }
 
+function cliErrorDetail(output, status) {
+  return (
+    String(output ?? '')
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .slice(-1)[0] || `vercel exited ${status}`
+  )
+}
+
 export function ensureRemoteProject(name, { runCli = runVercelCli, log = logEvent } = {}) {
   const inspect = runCli(['projects', 'inspect', name], { capture: true })
   if (inspect.status === 0) {
     return
   }
   if (!isProjectNotFoundOutput(inspect.output)) {
-    const detail =
-      String(inspect.output ?? '')
-        .trim()
-        .split('\n')
-        .filter(Boolean)
-        .slice(-1)[0] || `vercel exited ${inspect.status}`
+    const detail = cliErrorDetail(inspect.output, inspect.status)
     log({
       action: 'vercel_project_inspect_error',
       details: { project: name, exit_code: inspect.status, error: detail, level: 'ERROR' },
     })
     throw new Error(`Failed to inspect Vercel project ${name} (exit ${inspect.status}): ${detail}`)
   }
-  const created = runCli(['projects', 'add', name])
+  const created = runCli(['projects', 'add', name], { capture: true })
   if (created.status !== 0) {
-    log({ action: 'vercel_project_create_error', details: { project: name, exit_code: created.status } })
-    throw new Error(`Failed to create Vercel project ${name}. Create it in the dashboard and retry.`)
+    const detail = cliErrorDetail(created.output, created.status)
+    log({
+      action: 'vercel_project_create_error',
+      details: { project: name, exit_code: created.status, error: detail, level: 'ERROR' },
+    })
+    throw new Error(`Failed to create Vercel project ${name} (exit ${created.status}): ${detail}`)
   }
   log({ action: 'vercel_project_create', details: { project: name } })
 }
@@ -167,10 +176,17 @@ export async function ensureVercelLink(projectFlag, deps = {}) {
       ? `-> Switching link to Vercel project ${name}...`
       : `-> Linking to Vercel project ${name}...`,
   )
-  const linkedNow = runCli(['link', '--yes', '--project', name])
+  const linkedNow = runCli(['link', '--yes', '--project', name], { capture: true })
   if (linkedNow.status !== 0 || !existsSync(projectFile)) {
-    log({ action: 'vercel_link_error', details: { project: name, exit_code: linkedNow.status } })
-    throw new Error(`Failed to link Vercel project ${name}. Run 'vercel link' from the repo root and retry.`)
+    const detail = cliErrorDetail(linkedNow.output, linkedNow.status)
+    log({
+      action: 'vercel_link_error',
+      details: { project: name, exit_code: linkedNow.status, error: detail, level: 'ERROR' },
+    })
+    throw new Error(
+      `Failed to link Vercel project ${name} (exit ${linkedNow.status}): ${detail}. ` +
+        "Run 'vercel link' from the repo root and retry.",
+    )
   }
   log({ action: 'vercel_link', details: { project: name, switched: decision.action === 'switch' } })
 }

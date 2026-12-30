@@ -1,7 +1,55 @@
 // @vitest-environment node
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 
-import { applyPostgresDdl, splitSqlStatements } from './apply-schema.mjs'
+import { applyPostgresDdl, logUncaughtSchemaApplyError, splitSqlStatements } from './apply-schema.mjs'
+import { resolveScriptProfile } from './db-config.mjs'
+
+const SCRIPT_PATH = fileURLToPath(new URL('./apply-schema.mjs', import.meta.url))
+const ENV_KEYS = ['PROFILE', 'SQLITE_PATH', 'DATABASE_URL', 'SCHEMA_NAME', 'SCHEMA_VERIFY_TABLES']
+
+function withEnv(env, fn) {
+  const saved = Object.fromEntries(ENV_KEYS.map(key => [key, process.env[key]]))
+  for (const key of ENV_KEYS) delete process.env[key]
+  for (const [key, value] of Object.entries(env)) if (value !== undefined) process.env[key] = value
+  try {
+    return fn()
+  } finally {
+    for (const key of ENV_KEYS) {
+      if (saved[key] === undefined) delete process.env[key]
+      else process.env[key] = saved[key]
+    }
+  }
+}
+
+function withFixtureDotenv(content, fn) {
+  const dir = mkdtempSync(join(tmpdir(), 'apply-schema-'))
+  writeFileSync(join(dir, '.env'), content)
+  const previousCwd = process.cwd()
+  process.chdir(dir)
+  try {
+    return fn(dir)
+  } finally {
+    process.chdir(previousCwd)
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+function captureUncaughtError(fn) {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  const previousExitCode = process.exitCode
+  try {
+    fn()
+    return { line: String(log.mock.calls[0]?.[0] ?? ''), exitCode: process.exitCode }
+  } finally {
+    process.exitCode = previousExitCode
+    log.mockRestore()
+  }
+}
 
 describe('splitSqlStatements', () => {
   it('keeps semicolons inside comments, literals, and dollar-quoted bodies', () => {
@@ -75,5 +123,87 @@ describe('applyPostgresDdl', () => {
     } finally {
       log.mockRestore()
     }
+  })
+})
+
+describe('logUncaughtSchemaApplyError', () => {
+  it('emits a structured ERROR event with profile, source, elapsed_ms, and error before setting exitCode', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const previousExitCode = process.exitCode
+    try {
+      logUncaughtSchemaApplyError(new Error('unexpected failure'))
+      expect(process.exitCode).toBe(1)
+      const line = String(log.mock.calls[0]?.[0] ?? '')
+      expect(line).toMatch(/^.+ ERROR ip=unknown action=schema_apply_error /)
+      expect(line).toContain(`profile=${JSON.stringify(resolveScriptProfile())}`)
+      expect(line).toContain('source="sql/schema.sql"')
+      expect(line).toMatch(/elapsed_ms=\d+/)
+      expect(line).toContain('error="unexpected failure"')
+    } finally {
+      process.exitCode = previousExitCode
+      log.mockRestore()
+    }
+  })
+
+  it('stays failure-safe when profile resolution throws on malformed dotenv', () => {
+    withEnv({}, () => {
+      withFixtureDotenv('NOT_AN_ASSIGNMENT\n', () => {
+        const { line, exitCode } = captureUncaughtError(() =>
+          logUncaughtSchemaApplyError(new Error('original failure')),
+        )
+        expect(exitCode).toBe(1)
+        expect(line).toMatch(/^.+ ERROR ip=unknown action=schema_apply_error /)
+        expect(line).toContain('profile="unknown"')
+        expect(line).toContain('Invalid dotenv syntax at .env:1')
+        expect(line).toContain('error="original failure"')
+        expect(line).toMatch(/elapsed_ms=\d+/)
+      })
+    })
+  })
+
+  it('includes dev sqlite_path and prod target identifiers without logging secrets', () => {
+    const dev = withEnv({ PROFILE: 'dev', SQLITE_PATH: '/tmp/ui-lib-fixture/app.sqlite' }, () =>
+      withFixtureDotenv('', () => captureUncaughtError(() => logUncaughtSchemaApplyError(new Error('dev failure')))),
+    )
+    expect(dev.exitCode).toBe(1)
+    expect(dev.line).toContain('profile="dev"')
+    expect(dev.line).toContain('sqlite_path="/tmp/ui-lib-fixture/app.sqlite"')
+
+    const prod = withEnv(
+      {
+        PROFILE: 'prod',
+        DATABASE_URL: 'postgres://user:supersecret@db.example.com:5432/app',
+        SCHEMA_NAME: 'myschema',
+      },
+      () =>
+        withFixtureDotenv('', () => captureUncaughtError(() => logUncaughtSchemaApplyError(new Error('prod failure')))),
+    )
+    expect(prod.exitCode).toBe(1)
+    expect(prod.line).toContain('profile="prod"')
+    expect(prod.line).toContain('db_host="db.example.com"')
+    expect(prod.line).toContain('db_name="app"')
+    expect(prod.line).toContain('schema="myschema"')
+    expect(prod.line).not.toContain('supersecret')
+    expect(prod.line).not.toContain('postgres://')
+  })
+})
+
+describe('apply-schema CLI', () => {
+  it('logs schema_apply_error and exits 1 when main() rejects on malformed dotenv', () => {
+    withFixtureDotenv('NOT_AN_ASSIGNMENT\n', dir => {
+      const result = spawnSync(process.execPath, [SCRIPT_PATH], {
+        cwd: dir,
+        env: { PATH: process.env.PATH, DATABASE_URL: 'postgres://user:supersecret@db.example.com:5432/app' },
+        encoding: 'utf8',
+      })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toBe('')
+      expect(result.stdout).toMatch(/ERROR ip=unknown action=schema_apply_error /)
+      expect(result.stdout).toContain('profile="unknown"')
+      expect(result.stdout).toContain('error="Invalid dotenv syntax at .env:1')
+      expect(result.stdout).toMatch(/elapsed_ms=\d+/)
+      expect(result.stdout).not.toContain('supersecret')
+      expect(result.stdout).not.toContain('db.example.com')
+    })
   })
 })

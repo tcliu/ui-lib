@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -11,6 +11,7 @@ import {
   listProtectedPids,
   parseNameStatusZ,
   removeWorktree,
+  removeWorktreeAndBranch,
   terminateProcessesInPath,
 } from './_worktrees.mjs'
 
@@ -128,8 +129,56 @@ describe('removeWorktree', () => {
     }
   })
 
+  it('logs a structured success event for normal git worktree removal', () => {
+    const root = tempRepo()
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const target = join(root, '.worktrees', 'demo')
+      mkdirSync(target, { recursive: true })
+      const runGit = vi.fn((_cmd: string, _args: string[]) => '')
+      expect(removeWorktree(root, { path: target, branch: 'demo' }, { runGit })).toBe(true)
+      expect(runGit).toHaveBeenCalledWith('git', ['worktree', 'remove', '--force', target], expect.any(Object))
+      const lines = log.mock.calls.map(call => String(call[0]))
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toContain(
+        `INFO ip=unknown action=worktree_remove path=${JSON.stringify(target)} branch="demo" elapsed_ms=`,
+      )
+      expect(lines[0]).toMatch(/elapsed_ms=\d+$/)
+    } finally {
+      log.mockRestore()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('logs a structured error event when git worktree remove refuses without timing out', () => {
+    const root = tempRepo()
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const target = join(root, '.worktrees', 'demo')
+      mkdirSync(target, { recursive: true })
+      writeFileSync(join(target, 'marker.txt'), 'keep')
+      const runGit = vi.fn(() => {
+        throw new Error('fatal: worktree is locked')
+      })
+      expect(removeWorktree(root, { path: target, branch: 'demo' }, { runGit })).toBe(false)
+      expect(runGit).toHaveBeenCalledTimes(1)
+      expect(existsSync(join(target, 'marker.txt'))).toBe(true)
+      const lines = log.mock.calls.map(call => String(call[0]))
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toContain(
+        'ERROR ip=unknown action=worktree_remove_error ' +
+          `path=${JSON.stringify(target)} branch="demo" error="fatal: worktree is locked" elapsed_ms=`,
+      )
+      expect(lines[0]).toMatch(/elapsed_ms=\d+$/)
+    } finally {
+      log.mockRestore()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('runs git worktree prune after the rmSync timeout fallback', () => {
     const root = tempRepo()
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     try {
       const target = join(root, '.worktrees', 'demo')
       mkdirSync(target, { recursive: true })
@@ -142,13 +191,70 @@ describe('removeWorktree', () => {
         }
         return ''
       }
-      expect(removeWorktree(root, { path: target }, { timeoutMs: 1, runGit })).toBe(true)
+      expect(removeWorktree(root, { path: target, branch: 'demo' }, { timeoutMs: 1, runGit })).toBe(true)
       expect(existsSync(target)).toBe(false)
       expect(calls).toEqual([
         ['worktree', 'remove', '--force', target],
         ['worktree', 'prune'],
       ])
+      const lines = log.mock.calls.map(call => String(call[0]))
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toContain(
+        `INFO ip=unknown action=worktree_remove_fallback path=${JSON.stringify(target)} branch="demo" elapsed_ms=`,
+      )
+      expect(lines[0]).toMatch(/elapsed_ms=\d+$/)
     } finally {
+      log.mockRestore()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('logs the prune failure in the timeout fallback once before returning false', () => {
+    const root = tempRepo()
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const target = join(root, '.worktrees', 'demo')
+      mkdirSync(target, { recursive: true })
+      const runGit = (_cmd: string, args: string[]) => {
+        if (args[0] === 'worktree' && args[1] === 'remove') {
+          throw Object.assign(new Error('timed out'), { signal: 'SIGTERM' })
+        }
+        throw new Error('prune refused')
+      }
+      expect(removeWorktree(root, { path: target, branch: 'demo' }, { timeoutMs: 1, runGit })).toBe(false)
+      const lines = log.mock.calls.map(call => String(call[0]))
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toContain(
+        'ERROR ip=unknown action=worktree_remove_fallback_error ' +
+          `path=${JSON.stringify(target)} branch="demo" error="prune refused" elapsed_ms=`,
+      )
+      expect(lines[0]).toMatch(/elapsed_ms=\d+$/)
+    } finally {
+      log.mockRestore()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('forwards branch through removeWorktreeAndBranch into the removal log', () => {
+    const root = tempRepo()
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      execFileSync('git', ['config', 'user.name', 'Test'], { cwd: root, stdio: 'pipe' })
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root, stdio: 'pipe' })
+      writeFileSync(join(root, 'seed.txt'), 'seed')
+      execFileSync('git', ['add', 'seed.txt'], { cwd: root, stdio: 'pipe' })
+      execFileSync('git', ['commit', '-q', '-m', 'init'], { cwd: root, stdio: 'pipe' })
+      const target = join(root, '.worktrees', 'demo')
+      execFileSync('git', ['worktree', 'add', '-q', '-b', 'demo', target], { cwd: root, stdio: 'pipe' })
+      expect(removeWorktreeAndBranch(root, target, 'demo')).toEqual({ removed: true, branchDeleted: true })
+      const lines = log.mock.calls.map(call => String(call[0]))
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toContain(
+        `INFO ip=unknown action=worktree_remove path=${JSON.stringify(target)} branch="demo" elapsed_ms=`,
+      )
+      expect(lines[0]).toMatch(/elapsed_ms=\d+$/)
+    } finally {
+      log.mockRestore()
       rmSync(root, { recursive: true, force: true })
     }
   })

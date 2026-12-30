@@ -47,6 +47,7 @@ describe('ensureRemoteProject', () => {
       ['projects', 'inspect', 'demo'],
       ['projects', 'add', 'demo'],
     ])
+    expect(calls.map(call => call.options)).toEqual([{ capture: true }, { capture: true }])
     expect(log).toHaveBeenCalledWith(expect.objectContaining({ action: 'vercel_project_create' }))
   })
 
@@ -60,6 +61,43 @@ describe('ensureRemoteProject', () => {
     expect(() => ensureRemoteProject('demo', { runCli, log })).toThrow(/Failed to inspect Vercel project demo/)
     expect(calls).toEqual([['projects', 'inspect', 'demo']])
     expect(log).toHaveBeenCalledWith(expect.objectContaining({ action: 'vercel_project_inspect_error' }))
+  })
+
+  it('logs the last CLI output line when project creation fails', () => {
+    const events = []
+    const runCli = args =>
+      args[1] === 'inspect'
+        ? { status: 1, output: 'Error: Project not found' }
+        : { status: 1, output: 'Error: quota exceeded\n\n' }
+    expect(() => ensureRemoteProject('demo', { runCli, log: event => events.push(event) })).toThrow(
+      /Failed to create Vercel project demo \(exit 1\): Error: quota exceeded/,
+    )
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        action: 'vercel_project_create_error',
+        details: expect.objectContaining({
+          project: 'demo',
+          exit_code: 1,
+          error: 'Error: quota exceeded',
+          level: 'ERROR',
+        }),
+      }),
+    )
+  })
+
+  it('falls back to the exit status when project creation prints nothing', () => {
+    const events = []
+    const runCli = args =>
+      args[1] === 'inspect' ? { status: 1, output: 'Error: Project not found' } : { status: 2, output: '' }
+    expect(() => ensureRemoteProject('demo', { runCli, log: event => events.push(event) })).toThrow(
+      /Failed to create Vercel project demo \(exit 2\): vercel exited 2/,
+    )
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        action: 'vercel_project_create_error',
+        details: expect.objectContaining({ error: 'vercel exited 2' }),
+      }),
+    )
   })
 
   it('leaves an existing project untouched', () => {
@@ -101,7 +139,9 @@ describe('ensureVercelLink', () => {
     const rootDir = pluginRoot()
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const events = []
-    const runCli = args => {
+    const calls = []
+    const runCli = (args, options) => {
+      calls.push({ args, options })
       if (args[1] === 'inspect') {
         return { status: 1, output: 'Error: Project not found' }
       }
@@ -127,6 +167,11 @@ describe('ensureVercelLink', () => {
     })
     expect(readFileSync(join(rootDir, '.env.vercel'), 'utf8')).toContain('VERCEL_PROJECT=demo')
     expect(existsSync(join(rootDir, '.vercel', 'project.json'))).toBe(true)
+    expect(calls).toEqual([
+      { args: ['projects', 'inspect', 'demo'], options: { capture: true } },
+      { args: ['projects', 'add', 'demo'], options: { capture: true } },
+      { args: ['link', '--yes', '--project', 'demo'], options: { capture: true } },
+    ])
     expect(events.map(event => event.action)).toEqual(['vercel_project_create', 'vercel_link'])
   })
 
@@ -134,7 +179,9 @@ describe('ensureVercelLink', () => {
     const rootDir = pluginRoot()
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const events = []
-    const runCli = args => {
+    const calls = []
+    const runCli = (args, options) => {
+      calls.push({ args, options })
       if (args[1] === 'inspect') {
         return { status: 0, output: '{}' }
       }
@@ -148,8 +195,57 @@ describe('ensureVercelLink', () => {
         checkVercelAuth: () => {},
         logEvent: event => events.push(event),
       }),
-    ).rejects.toThrow(/Failed to link Vercel project demo/)
-    expect(events.map(event => event.action)).toContain('vercel_link_error')
+    ).rejects.toThrow(/Failed to link Vercel project demo \(exit 1\): link failed/)
+    expect(calls[calls.length - 1]).toEqual({
+      args: ['link', '--yes', '--project', 'demo'],
+      options: { capture: true },
+    })
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        action: 'vercel_link_error',
+        details: expect.objectContaining({
+          project: 'demo',
+          exit_code: 1,
+          error: 'link failed',
+          level: 'ERROR',
+        }),
+      }),
+    )
+  })
+
+  it('falls back to the exit status when the link command prints nothing', async () => {
+    const rootDir = pluginRoot()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const events = []
+    const calls = []
+    const runCli = (args, options) => {
+      calls.push({ args, options })
+      return args[1] === 'inspect' ? { status: 0, output: '{}' } : { status: 3, output: '' }
+    }
+    await expect(
+      ensureVercelLink('demo', {
+        rootDir,
+        runVercelCli: runCli,
+        interactive: false,
+        checkVercelAuth: () => {},
+        logEvent: event => events.push(event),
+      }),
+    ).rejects.toThrow(/Failed to link Vercel project demo \(exit 3\): vercel exited 3/)
+    expect(calls[calls.length - 1]).toEqual({
+      args: ['link', '--yes', '--project', 'demo'],
+      options: { capture: true },
+    })
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        action: 'vercel_link_error',
+        details: expect.objectContaining({
+          project: 'demo',
+          exit_code: 3,
+          error: 'vercel exited 3',
+          level: 'ERROR',
+        }),
+      }),
+    )
   })
 
   it('refuses an env-only switch non-interactively', async () => {

@@ -6,11 +6,15 @@ import { describe, expect, it } from 'vitest'
 import { parseEnvFile } from '../env-file.mjs'
 import { formatEnvValue, writeEnvLine } from './dotenv-write.mjs'
 
-function roundTrip(value) {
+function parseWritten(content) {
   const dir = mkdtempSync(join(tmpdir(), 'dotenv-write-'))
   const path = join(dir, '.env')
-  writeFileSync(path, writeEnvLine('OTHER=one\n', 'VALUE', value))
-  return parseEnvFile(path).VALUE
+  writeFileSync(path, content)
+  return parseEnvFile(path)
+}
+
+function roundTrip(value) {
+  return parseWritten(writeEnvLine('OTHER=one\n', 'VALUE', value)).VALUE
 }
 
 describe('formatEnvValue', () => {
@@ -50,5 +54,36 @@ describe('writeEnvLine round-trip', () => {
   it('replaces an existing entry with an escaped value', () => {
     const content = writeEnvLine('VALUE=old\n', 'VALUE', 'new\nline')
     expect(content).toBe('VALUE="new\\nline"\n')
+  })
+
+  it('updates an exported key with default options', () => {
+    const content = writeEnvLine('# header\nexport VALUE=old\nOTHER=keep\n', 'VALUE', 'new\nline')
+    expect(content).toBe('# header\nVALUE="new\\nline"\nOTHER=keep\n')
+    const parsed = parseWritten(content)
+    expect(parsed.VALUE).toBe('new\nline')
+    expect(parsed.OTHER).toBe('keep')
+  })
+
+  it('collapses duplicate exported entries when dedupe is set', () => {
+    const content = writeEnvLine(
+      '# header\nexport VALUE=old\nOTHER=keep\nexport VALUE=duplicate\n',
+      'VALUE',
+      'new\nline',
+      { dedupe: true },
+    )
+    expect(content).toBe('# header\nVALUE="new\\nline"\nOTHER=keep\n')
+    const parsed = parseWritten(content)
+    expect(parsed.VALUE).toBe('new\nline')
+    expect(parsed.OTHER).toBe('keep')
+  })
+
+  it('removes exported entries when removeNull is set', () => {
+    const content = writeEnvLine('# header\nexport VALUE=old\nOTHER=keep\nexport VALUE=duplicate\n', 'VALUE', null, {
+      removeNull: true,
+    })
+    expect(content).toBe('# header\nOTHER=keep\n')
+    const parsed = parseWritten(content)
+    expect(parsed.VALUE).toBeUndefined()
+    expect(parsed.OTHER).toBe('keep')
   })
 })

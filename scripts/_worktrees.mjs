@@ -843,12 +843,17 @@ export function removeWorktree(root, worktree, options = {}) {
     return false
   }
 
+  const startedAt = Date.now()
   try {
     runGit('git', ['worktree', 'remove', '--force', targetPath], {
       cwd: root,
       encoding: 'utf-8',
       stdio: 'pipe',
       timeout: timeoutMs,
+    })
+    logEvent({
+      action: 'worktree_remove',
+      details: { path: targetPath, branch: worktree.branch ?? null, elapsed_ms: Date.now() - startedAt },
     })
     return true
   } catch (error) {
@@ -857,7 +862,15 @@ export function removeWorktree(root, worktree, options = {}) {
     // leaves the checkout in place: force-removing it would discard uncommitted
     // work and orphan the worktree registration.
     if (!isTimeoutError(error)) {
-      reportProbeWarning('git worktree remove', error)
+      logEvent({
+        action: 'worktree_remove_error',
+        details: {
+          path: targetPath,
+          branch: worktree.branch ?? null,
+          error: errorMessage(error),
+          elapsed_ms: Date.now() - startedAt,
+        },
+      })
       return false
     }
     try {
@@ -868,9 +881,21 @@ export function removeWorktree(root, worktree, options = {}) {
         encoding: 'utf-8',
         stdio: 'pipe',
       })
+      logEvent({
+        action: 'worktree_remove_fallback',
+        details: { path: targetPath, branch: worktree.branch ?? null, elapsed_ms: Date.now() - startedAt },
+      })
       return true
     } catch (fallbackError) {
-      reportProbeWarning('remove worktree fallback', fallbackError)
+      logEvent({
+        action: 'worktree_remove_fallback_error',
+        details: {
+          path: targetPath,
+          branch: worktree.branch ?? null,
+          error: errorMessage(fallbackError),
+          elapsed_ms: Date.now() - startedAt,
+        },
+      })
       return false
     }
   }
@@ -924,7 +949,7 @@ export function setupWorktree({ root, worktreePath, branch }) {
 // when the first fails, matching the CLI's previous behavior.
 export function removeWorktreeAndBranch(root, worktreePath, branch) {
   return {
-    removed: removeWorktree(root, { path: worktreePath }),
+    removed: removeWorktree(root, { path: worktreePath, branch }),
     branchDeleted: deleteBranch(root, branch),
   }
 }

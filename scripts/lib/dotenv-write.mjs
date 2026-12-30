@@ -39,7 +39,7 @@ export function writeEnvLine(
   if (!crlf && lines.length > 0 && lines[lines.length - 1] === '') {
     lines.pop()
   }
-  const pattern = new RegExp(`^\\s*${escapeRegExp(key)}\\s*=`)
+  const pattern = new RegExp(`^\\s*(?:export\\s+)?${escapeRegExp(key)}\\s*=`)
   const removing = removeNull && value === null
   const out = []
   let done = false

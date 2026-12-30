@@ -13,10 +13,10 @@ export function persistEnvValue(file, label, key, value) {
     current = String(parseEnvFile(file)[key] || '').trim()
   } catch (error) {
     logEvent({
-      action: 'env_overlay_parse_warn',
-      details: { file, key, label, error: error?.message || String(error), level: 'WARN' },
+      action: 'env_overlay_parse_error',
+      details: { file, key, label, error: error?.message || String(error), level: 'ERROR' },
     })
-    current = ''
+    throw error
   }
   if (current === value) {
     return

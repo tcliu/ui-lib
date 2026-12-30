@@ -129,8 +129,53 @@ export async function applyPostgresDdl(client, statements, { schemaName = '' } =
   }
 }
 
+const startedAt = Date.now()
+
+// A rejected main() can be caused by malformed dotenv, which makes
+// resolveScriptProfile() throw. The rejection handler must never throw again or
+// the original error is lost to an unhandled rejection, so gather context
+// defensively and always emit the original error.
+function uncaughtErrorContext() {
+  let profile
+  let profileError
+  try {
+    profile = resolveScriptProfile()
+  } catch (error) {
+    profile = 'unknown'
+    profileError = errorMessage(error)
+  }
+  const target = {}
+  try {
+    if (profile === 'dev') {
+      target.sqlite_path = getSqlitePath()
+    } else if (profile === 'prod') {
+      const databaseURL = getDatabaseURL()
+      if (databaseURL) {
+        const { host: db_host, database: db_name } = describeDatabaseTarget(databaseURL)
+        Object.assign(target, { db_host, db_name, schema: getSchemaName() || 'public' })
+      }
+    }
+  } catch (error) {
+    target.target_error = errorMessage(error)
+  }
+  return { profile, ...(profileError ? { profile_error: profileError } : {}), ...target }
+}
+
+export function logUncaughtSchemaApplyError(error) {
+  logEvent({
+    action: 'schema_apply_error',
+    details: {
+      ...uncaughtErrorContext(),
+      source: 'sql/schema.sql',
+      elapsed_ms: Date.now() - startedAt,
+      error: errorMessage(error),
+      level: 'ERROR',
+    },
+  })
+  process.exitCode = 1
+}
+
 async function main() {
-  const startedAt = Date.now()
   const profile = resolveScriptProfile()
   let sql
   try {
@@ -312,8 +357,5 @@ async function main() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main().catch(error => {
-    console.error(error?.message || error)
-    process.exitCode = 1
-  })
+  main().catch(logUncaughtSchemaApplyError)
 }
