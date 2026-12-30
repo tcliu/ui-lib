@@ -8,6 +8,18 @@ test('showcase: BaseDialog page opens the dialog with content', async ({ page })
   await page.getByRole('button', { name: 'Open dialog' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
+  // The close affordance stays pinned at the panel's top-right corner instead
+  // of flowing into the title row (Button's base classes once outranked the
+  // caller's positioning utilities).
+  const close = dialog.getByRole('button', { name: 'Close dialog', exact: true })
+  await expect(close).toBeVisible()
+  const panel = (await dialog.boundingBox())!
+  const box = (await close.boundingBox())!
+  const border = await dialog.evaluate(el => Number.parseFloat(getComputedStyle(el).borderTopWidth))
+  const topInset = box.y - panel.y
+  const rightInset = panel.x + panel.width - (box.x + box.width)
+  expect(Math.abs(topInset - (border + 16))).toBeLessThanOrEqual(1)
+  expect(Math.abs(rightInset - (border + 16))).toBeLessThanOrEqual(1)
   await expect(dialog.getByText('Dialog body content.', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()

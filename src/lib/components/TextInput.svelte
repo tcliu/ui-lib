@@ -288,9 +288,8 @@
       with the field. The row
       persists whenever a clear or trailer is configured so the input is never
       recreated. The clear slot is reserved even while empty: the spacer takes
-      the same box metric the cross button pins itself to (`--clear-box`, and
-      its touch floor where the button floors), so the input keeps exactly the
-      same width empty and filled. -->
+      the same box metric the cross button pins itself to (`--clear-box`), so
+      the input keeps exactly the same width empty and filled. -->
   <span
     class="flex items-center{fullWidth ? ' w-full min-w-0' : ''}"
     style={[defaultWidth ? boxWidthStyle : '', `gap:${trailerMetrics.gap}px`, outsideField ? clearStyle : ''].filter(Boolean).join(';')}>

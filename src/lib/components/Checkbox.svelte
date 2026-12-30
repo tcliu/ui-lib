@@ -68,7 +68,7 @@
 
 <label
   style={boxStyle}
-  class={`relative inline-flex cursor-pointer items-center gap-[var(--cbx-gap)] before:absolute before:-inset-1 before:content-[''] ${disabled ? 'cursor-not-allowed opacity-40' : ''} ${wrapperClass}`}>
+  class={`inline-flex cursor-pointer items-center gap-[var(--cbx-gap)] ${disabled ? 'cursor-not-allowed opacity-40' : ''} ${wrapperClass}`}>
   <input
     bind:checked
     bind:this={inputRef}

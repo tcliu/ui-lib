@@ -193,10 +193,10 @@ test('showcase: a stacked page at desktop width keeps no tabs', async ({ page })
   await expect(page.getByRole('navigation', { name: 'Related' })).toBeVisible()
 })
 
-// Controls grow their hit area past their box with an invisible `::before`
-// inset. While stacked the demo body is not a scrollport, so that overhang is
-// clipped at the shared clip margin instead of becoming a phantom scrollbar.
-test('showcase: a stacked demo body clips an overhanging hit area instead of scrolling', async ({
+// While stacked the demo body is not a scrollport, so overhanging content is
+// clipped at the shared clip margin instead of becoming a phantom scrollbar,
+// and a control's hit area stays inside its own box.
+test('showcase: a stacked demo body clips at the shared margin without expanding hit areas', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
@@ -205,16 +205,28 @@ test('showcase: a stacked demo body clips an overhanging hit area instead of scr
   await expect(page.locator('[data-showcase-block]')).toHaveAttribute('data-showcase-layout', 'stacked')
 
   const body = page.locator('[data-showcase-pane-body]')
-  // The Checkbox label's overhang still reaches past the body's content box…
-  expect(await body.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
-  // …but the body clips it, so it cannot scroll and draws no bar.
   expect(await body.evaluate(el => getComputedStyle(el).overflowY)).toBe('clip')
+  expect(
+    await body.evaluate(el => Number.parseFloat(getComputedStyle(el).overflowClipMargin)),
+  ).toBeGreaterThan(0)
   expect(
     await body.evaluate(el => {
       el.scrollTop = 999
       return el.scrollTop
     }),
   ).toBe(0)
+
+  // A press just outside the label box must not toggle the checkbox; the old
+  // negative-inset hit area reached past the box and would have caught it.
+  const demo = showcaseDemo(page)
+  const checkbox = demo.getByRole('checkbox', { name: 'Apply', exact: true })
+  await expect(checkbox).toBeChecked()
+  const label = demo.locator('label').filter({ has: checkbox })
+  const box = (await label.boundingBox())!
+  await page.mouse.click(box.x - 3, box.y + box.height / 2)
+  await expect(checkbox).toBeChecked()
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(checkbox).not.toBeChecked()
 })
 
 // One rule for every page: the page stacks while the demo (plus an open editor)

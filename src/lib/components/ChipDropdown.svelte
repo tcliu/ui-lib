@@ -137,7 +137,7 @@
   // Hover stays neutral so the cyan focus-visible border is the only colored
   // cue on keyboard focus, matching the bordered select and pagination controls.
   const CHIP_TRIGGER_BASE =
-    "inline-flex max-w-full items-center gap-[var(--chip-gap)] rounded-full border px-[var(--chip-pad-x)] py-[var(--chip-pad-y)] text-[length:var(--chip-font)] leading-[var(--chip-line)] font-medium outline-none transition hover:border-slate-500 hover:text-slate-100 focus-visible:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50 relative before:absolute before:-inset-1.5 before:content-[''] motion-reduce:transition-none"
+    'inline-flex max-w-full items-center gap-[var(--chip-gap)] rounded-full border px-[var(--chip-pad-x)] py-[var(--chip-pad-y)] text-[length:var(--chip-font)] leading-[var(--chip-line)] font-medium outline-none transition hover:border-slate-500 hover:text-slate-100 focus-visible:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none'
 
   // Every metric is a fixed ratio of the size dimension, emitted as `--chip-*`
   // on the root so the trigger and the clear slot both read them; the chevron

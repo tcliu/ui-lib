@@ -262,7 +262,7 @@
         onClick={handleCancelRequest}
         className="absolute top-4 right-4">
         {#snippet icon()}
-          <CloseIcon />
+          <CloseIcon scale={0.8} />
         {/snippet}
       </Button>
       {#if header || title}

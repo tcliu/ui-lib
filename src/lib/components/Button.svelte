@@ -169,9 +169,9 @@ export const BUTTON_METRICS = resolveButtonMetrics()
 
   const isIconOnly = $derived(!!icon && !children)
 
-  // `relative` anchors the `before:` hit-area expansion that brings every size to
-  // the 44px touch target: do not remove it. The keyboard focus ring follows the
-  // variant's accent; `focusRing={false}` drops it while keeping the focus tints.
+  // The keyboard focus ring follows the variant's accent; `focusRing={false}`
+  // drops it while keeping the focus tints. The button carries no `relative`,
+  // so callers can position it directly through `className`.
   const ringClass = $derived.by(() => {
     if (!focusRing) return ''
     if (variant === 'primary' || variant === 'outline') return ringClasses[accent]
@@ -180,16 +180,16 @@ export const BUTTON_METRICS = resolveButtonMetrics()
   })
 
   const BOX_BASE =
-    'relative inline-flex items-center justify-center cursor-pointer outline-none transition motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40'
+    'inline-flex items-center justify-center cursor-pointer outline-none transition motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40'
 
   const baseClass = $derived.by(() => {
-    // Shape carries the layout, the interpolated metrics, and the hit-area
-    // inset (a constant per shape, not per size). Ghost drops padding only, so
-    // the icon-only box floors at the text line height: the bordered padding
-    // already fills the row, while a paddingless ghost glyph still matches it.
+    // Shape carries the layout and the interpolated metrics. Ghost drops
+    // padding only, so the icon-only box floors at the text line height: the
+    // bordered padding already fills the row, while a paddingless ghost glyph
+    // still matches it.
     const shape = isIconOnly
-      ? `${BOX_BASE} min-h-[var(--btn-line)] min-w-[var(--btn-line)] rounded-[var(--btn-radius)] before:absolute before:-inset-2 before:content-['']`
-      : `${BOX_BASE} text-[length:var(--btn-font)] leading-[var(--btn-line)] rounded-[var(--btn-radius)] before:absolute before:-inset-1.5 before:content-['']`
+      ? `${BOX_BASE} min-h-[var(--btn-line)] min-w-[var(--btn-line)] rounded-[var(--btn-radius)]`
+      : `${BOX_BASE} text-[length:var(--btn-font)] leading-[var(--btn-line)] rounded-[var(--btn-radius)]`
     const pad =
       variant === 'ghost' ? '' : isIconOnly ? 'p-[var(--btn-icon-pad)]' : 'py-[var(--btn-pad-y)] px-[var(--btn-pad-x)]'
     const common = `${shape} ${pad}`.trim()

@@ -392,17 +392,16 @@
 
 {#snippet codePane()}
   {#if code}
-    <!-- Vertical cap only in the stacked layout: x clips (icon-button hit
-      areas overhang the row edge and would otherwise force a horizontal
-      scrollbar). The Snippet tab fills its pane, so the editor takes the
-      leftover height. The editor only exists after the user opens it, and
-      opening it adds a block to the stacked column, which can force the tabs
-      when the remaining props height no longer reaches its floor. -->
+    <!-- Vertical cap only in the stacked layout. The Snippet tab fills its
+      pane, so the editor takes the leftover height. The editor only exists
+      after the user opens it, and opening it adds a block to the stacked
+      column, which can force the tabs when the remaining props height no
+      longer reaches its floor. -->
     <div
       tabindex="-1"
       bind:this={snippetPaneEl}
       onfocusin={() => focusPane('snippet')}
-      class={tabbed ? 'flex min-h-0 flex-1 flex-col gap-3' : 'max-h-[60dvh] overflow-x-clip overflow-y-auto'}>
+      class={tabbed ? 'flex min-h-0 flex-1 flex-col gap-3' : 'max-h-[60dvh] overflow-y-auto'}>
       {#if preview.error}
         <p
           role="alert"
@@ -520,9 +519,9 @@
   <!-- The content keeps its natural height so the shell can measure the demo's
     own height. Only a tabbed Demo pane scrolls; a stacked page that can tab has
     already fit the demo above the props floor and clips its body at the shared
-    clip margin (see the stylesheet), so a control's invisible hit-area overhang
-    cannot scroll it. A page with no props table cannot tab away, so its stacked
-    body keeps scrolling. -->
+    clip margin (see the stylesheet) so content overflow never becomes a phantom
+    scrollbar while a flush control keeps its focus ring. A page with no props
+    table cannot tab away, so its stacked body keeps scrolling. -->
   <div
     data-showcase-pane-body
     bind:this={demoPaneEl}
@@ -632,11 +631,11 @@
 
   /* Fill the pane's height. Only a page that can tab has already proven the
      demo fits above the props floor (it tabs otherwise), so its stacked body
-     clips instead of scrolling: a control's invisible hit-area overhang must not
-     become a phantom scrollbar. A page with no props table has no tab to escape
-     to, so its body keeps scrolling rather than clipping content with no way to
-     reach it. The shared clip margin keeps a flush control's focus ring and hit
-     area. Only the tabbed Demo pane is a demo scrollport. */
+     clips instead of scrolling: content overflowing the box must not become a
+     phantom scrollbar. A page with no props table has no tab to escape to, so
+     its body keeps scrolling rather than clipping content with no way to reach
+     it. The shared clip margin keeps a flush control's focus ring visible. Only
+     the tabbed Demo pane is a demo scrollport. */
   .showcase-page[data-showcase-layout='stacked'][data-showcase-tab-capable] [data-showcase-pane-body] {
     flex: 1 1 auto;
     min-height: 0;

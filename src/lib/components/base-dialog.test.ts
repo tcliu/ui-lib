@@ -92,3 +92,19 @@ describe('BaseDialog dismissDisabled', () => {
     expect(onCancel).not.toHaveBeenCalled()
   })
 })
+
+describe('BaseDialog close control', () => {
+  function closeButton(dialog: HTMLElement): HTMLButtonElement | undefined {
+    return [...dialog.querySelectorAll('button')].find(
+      button => button.getAttribute('aria-label') === 'Close dialog',
+    )
+  }
+
+  it('dismisses the dialog when clicked', () => {
+    const onCancel = vi.fn()
+    const dialog = open({ title: 'Edit item', onCancel })
+    closeButton(dialog)?.click()
+    flushSync()
+    expect(onCancel).toHaveBeenCalledTimes(1)
+  })
+})
