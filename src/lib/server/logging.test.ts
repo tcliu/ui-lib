@@ -47,6 +47,16 @@ describe('formatLogLine', () => {
       'action=fake_action_injected_ERROR_quoted_',
     ])
   })
+
+  it('derives the default level from the emitted sanitized action', () => {
+    const line = formatLogLine({ action: 'sync\nerror' })
+    expect(line.split(' ').slice(0, 4)).toEqual([
+      expect.stringMatching(ISO),
+      'ERROR',
+      'ip=unknown',
+      'action=sync_error',
+    ])
+  })
 })
 
 describe('logEvent', () => {

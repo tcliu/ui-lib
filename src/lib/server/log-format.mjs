@@ -22,9 +22,9 @@ function sanitizeLogToken(value) {
  */
 export function formatLogLine({ action, ip, details = {} }) {
   const timestamp = new Date().toISOString()
-  const defaultLevel = action.endsWith('_error') ? 'ERROR' : 'INFO'
-  const safeIp = sanitizeLogToken(ip || 'unknown')
   const safeAction = sanitizeLogToken(action)
+  const defaultLevel = safeAction.endsWith('_error') ? 'ERROR' : 'INFO'
+  const safeIp = sanitizeLogToken(ip || 'unknown')
   const { level, ...rest } = details
   const resolvedLevel = level === 'INFO' || level === 'WARN' || level === 'ERROR' ? level : defaultLevel
   const serializedDetails = Object.entries(rest)
