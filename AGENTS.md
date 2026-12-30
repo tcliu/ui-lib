@@ -272,6 +272,9 @@ are in `ARCHITECTURE.md`.
 - A sized component exposes one numeric size dimension (`xs`–`xl` aliases of
   `SIZE_PX`) and scales every metric by a fixed ratio; derive an interrelated
   metric from its base.
+- A sized class's `var(--…)` must match the emitted metric key (camelCase →
+  kebab); an undefined var falls back to the property's initial value (e.g.
+  `medium` border), so verify computed styles (`~/.agents/references/tailwind.md`).
 - A composite embedding sized controls exposes `size?: SizeInput` and forwards
   it to every inner sized control, defaulting to `md`.
 - `AppShell` takes the shared size axis for its own chrome and hands the step
@@ -352,7 +355,7 @@ are in `ARCHITECTURE.md`.
   arrows plus the slider are its keyboard path.
 - A `Button` centers its label and icon on one axis; no per-part translate.
 - A composite trigger that renders `Button` (the `Menu` trigger) inherits its
-  box, hit area, focus ring, and glyph size, and forwards the shared `size`.
+  box, focus ring, and glyph size, and forwards the shared `size`.
 - Icons and buttons take the shared default size: a call site never restates the
   size step, and an icon inside a `Button`'s `icon` snippet carries no `size`.
 - Plain-text hints use the `tooltip` prop with `Tooltip`; a disabled `Button`'s
@@ -389,10 +392,6 @@ are in `ARCHITECTURE.md`.
   toggle.
 - The fit rule reads rendered sizes from the panes, never a constant, and width
   never decides (mechanism in `ARCHITECTURE.md`).
-- The fit switch presents the pane holding keyboard focus instead of landing on
-  Demo: an on-screen keyboard's viewport shrink would otherwise hide the edited
-  field, blur it, and close the keyboard. Track the pane from `focusin`, before
-  the post-render landing.
 - A tall demo never starves the props table: the props pane holds a `14rem`
   floor and takes the leftover, and the demo pane's `shrink` role is the
   fallback after the measurement.
@@ -498,31 +497,29 @@ are in `ARCHITECTURE.md`.
 - A stacked demo pane on a tab-capable page clips at the shared clip margin and
   never scrolls; only the tabbed Demo pane scrolls, so overhang cannot add a
   phantom scrollbar, while a page with no props table keeps scrolling.
-- A paginated demo keeps its footer on screen at phone widths: the tabbed Demo
-  pane bounds the stage and the table body shrinks under the page's flex layout.
 
 ## UI behavior
 
 - Size and space elements from their own box; never compensate a container's padding or margin with a negative margin on an inner element.
-- Overhang with a `before:-inset-*` hit area or a zero-footprint wrapper, and tighten stacks with the stack's own spacing (`~/.agents/references/ui-patterns.md`).
+- Overhang with a zero-footprint wrapper, never a negative-inset hit area whose decorative overhang spills into scrollable ancestors; tighten stacks with the stack's own spacing (`~/.agents/references/ui-patterns.md`).
+- A text-like field keeps its size-step font at every pointer, not the
+  coarse-pointer 16px bump, so text, line, clear cross, and gutter match; the
+  field font intentionally exempts `responsive-design.md`'s 16px mobile
+  minimum, accepting iOS focus auto-zoom.
+- Controls keep their shared size-step box and hit area at every pointer and
+  breakpoint: no phone-only floor or inset hit-area expansion on buttons,
+  checkboxes, chips, fields, or row actions; the Menu phone sheet's ratio-scaled
+  row floor is the exception.
 - Use the fewest elements: put borders and spacing on existing elements instead of adding `hr`/`div` wrappers, and merge a single-child wrapper into its parent.
-- Keep initial layout in CSS so the first paint is correct on mobile and
-  desktop; the showcase's measured fit rule is the one exception, must paint the
-  stacked base before it lands, and is never copied into a component.
-- A text-like field keeps its size step's font on touch as well as desktop: no
-  coarse-pointer 16px bump, so the field — text, line, clear cross, and gutter —
-  renders identically on both (iOS focus auto-zoom is the accepted trade-off).
-- Controls keep their desktop box on touch and at every breakpoint: no phone-only
-  floors on icon-only `Button`s, option rows, the `StructureTree` action gutter,
-  or clear slots, so mobile and desktop align.
 - Keep focusable controls keyboard reachable with explicit focus styles and accessible names; keep non-interactive scroll wrappers out of the tab order (`tabindex="-1"`).
 - Bordered triggers, Pagination blocks, and the page-size select use a cyan
   border focus cue over neutral hover, the documented exception to color-only
   focus limits; borderless controls keep focus rings.
-- `AppShell` fills its container (`h-full`), the app supplying the viewport box (`h-dvh` wrapper); never `min-h-screen`, `overflow-hidden` clipping, or chasing mobile keyboard gaps (see `cross-browser.md`).
+- `AppShell` fills its container (`h-full`), the app supplying the viewport box (`h-dvh` wrapper); never `min-h-screen` or `overflow-hidden` clipping (see `cross-browser.md`).
 - Icon-only `Button` padding is the same fixed ratio of its size dimension as every other metric; text buttons keep `px`/`py` distinction. Mechanism in `ARCHITECTURE.md`.
 - The `ghost` variant deliberately carries no padding for icons or text, so it stays compact; it is the one variant outside the field-frame height rule, its box being its line rather than a control box.
-- A ghost text button restores breathing room through `className`; its box stays the shared size step on touch too.
+- A ghost text button restores breathing room through `className`; its box stays
+  the shared size step on touch too.
 - `ConfirmDialog` routes dismiss affordances to `onCancel` when passed; a discard confirm passes `confirmOnDismiss` so Escape/overlay/close perform the confirm, while destructive confirms keep the safe cancel.
 - A dialog's action row sits `gap-4` below its scrolling body (the panel's own header-to-body gap), never flush against it.
 
@@ -551,7 +548,7 @@ are in `ARCHITECTURE.md`.
 - Follow `~/.agents/references/js-ts.md` for module design (coherent responsibility, one-way dependency flow, domain helpers split from presentation).
 - Follow `~/.agents/references/tailwind.md` for literal utility classes and attribute-driven palette remapping.
 - Follow `~/.agents/references/accessibility.md` for focus management, keyboard access, labels, and reduced motion.
-- Follow `~/.agents/references/responsive-design.md` for breakpoints and overlay drawers; this project keeps desktop control boxes on touch, overriding the 44px phone floors.
+- Follow `~/.agents/references/responsive-design.md` for breakpoints and overlay drawers; this project keeps controls on their shared size step at every pointer.
 - Follow `~/.agents/references/portals.md` for portal and overlay positioning, viewport clamping, and flip-when-crowded placement.
 - Follow `~/.agents/references/ui-patterns.md` for dialogs, form dialogs, icons, comboboxes, and the two-arrow table sort pattern.
 - Follow `~/.agents/references/svelte-i18n.md` for the locale store, the message-key tree, and label resolution.

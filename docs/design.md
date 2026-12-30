@@ -303,10 +303,14 @@ object in localStorage under `ui-lib:web-settings`.
 ## Responsive design
 
 - The shell fills its container (`h-full`) inside an app-supplied `h-dvh` box,
-  with one flexible content region; layout decisions stay in CSS so the first
-  paint is correct on mobile and desktop
+  with one flexible content region
 - `AppShell` pane presentation derives from one container-measured `floating`
   boolean (768px container breakpoint), never viewport breakpoint classes
 - Overlays clamp to the viewport and flip when crowded; controls keep their
-  desktop box on coarse pointers and at every breakpoint, so mobile and desktop
-  align
+  shared size-step box and matching hit area at every pointer and breakpoint,
+  with no phone-only floor or inset hit-area expansion, so mobile and desktop
+  align (the Menu phone sheet's ratio-scaled row floor is the exception)
+- A text-like field keeps its size-step font at every pointer, so field text,
+  line, clear cross, and gutter render identically on both; the field font is
+  the intentional exemption from the 16px mobile input minimum, with iOS focus
+  auto-zoom as the accepted trade-off

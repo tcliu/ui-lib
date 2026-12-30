@@ -419,10 +419,10 @@ of building a parallel control.
   tunable text ratios a field's `ratios` prop overrides — font, radius, and both
   paddings, with the font taken from `FONT_RATIO` — and `INPUT_RATIOS` the same
   set plus the line box derived through `INPUT_LEADING`). The field font is the
-  size step's font on every pointer: no coarse-pointer 16px bump, so a field —
-  text, line, clear cross, and gutter — renders identically on desktop and
-  mobile (the iOS focus auto-zoom that the bump would prevent is the accepted
-  trade-off). `text-input-metrics.ts`
+  size step's font on every pointer (no coarse-pointer 16px bump, the
+  intentional exception to the shared responsive-reference mobile font-size
+  minimum), so a field — text, line, clear cross, and gutter — renders from one
+  ratio set at every size. `text-input-metrics.ts`
   carries the field's independent ratio set: `TEXT_INPUT_RATIOS` spreads
   `FIELD_RATIOS` and `CLEAR_RATIOS` (the clear affordance's trimmed button, its
   reserved slot, and the gutter) and adds the trailer gap, and `TextInput` merges
@@ -430,8 +430,8 @@ of building a parallel control.
   `font` and the clear inset from `padX`. A composite that renders the same clear
   cross on its own edge spreads `CLEAR_RATIOS` too (`TAG_INPUT_RATIOS`,
   `AUTOCOMPLETE_RATIOS`), so one definition sizes every clear cross. Every clear
-  cross keeps that size step's box at every pointer and breakpoint (no phone-only
-  floor widens it), so the glyph's inset matches desktop. Three
+  cross keeps that size step's box at every pointer and breakpoint (no separate
+  floor widens it), so the glyph's inset matches the field's own metrics. Three
   helpers own the shared derivation and forwarding so no component repeats them:
   `resolveClearMetrics` resolves the button, slot, gutter, and the padX-derived
   inset for a control's own clear cross;
@@ -782,9 +782,10 @@ resolveSize(size)`). The control's own chrome belongs to that set, not only
   a bordered icon-only box (`icon + 2·iconPad`) is the same height as a text
   button's (`line + 2·padY`) and never goes stale when `padY`/`line` are tuned;
   the icon-only shape also floors its box at the text line height, so the
-  paddingless `ghost` glyph matches the ghost text row too. The box is the size
-  step's on every pointer and breakpoint — no phone-only 44px floor — so an
-  icon-only control renders the same on desktop and mobile. An interrelated
+  paddingless `ghost` glyph matches the ghost text row too. The box and hit
+  area are the size step's on every pointer and breakpoint (no phone-only floor
+  or inset expansion), so an icon-only control renders the same on desktop and
+  mobile. An interrelated
   metric is derived from its base rather than tuned beside it: every exported
   ratio set holds causal knobs and a resolver adds the dependent metrics before
   `dimensionMetrics` — line boxes follow their font through the component's
@@ -819,7 +820,7 @@ resolveSize(size)`). The control's own chrome belongs to that set, not only
   normalized from while the label takes the field's 14px.
   An icon-only `Button` uses `iconOnlyGlyph` (`ICON_RATIO × 1.15`, 14.95px
   at `md`) inside the same slot, so a label-less glyph reads as the control while
-  the button box and hit area stay unchanged.
+  the button box stays unchanged.
   An in-field affordance trims that slot rather than matching the label:
   `SelectDropdown`'s trigger chevron and clear cross, `TextInput`'s clear cross,
   and `TagInput`'s clear cross ride `0.625×` it, `NumberInput`'s steppers
@@ -968,10 +969,11 @@ transform>` fit stands between the artwork and the grid and
   its label — so a controlled caller (a column filter, a remote query) can react
   without binding `value`.
 - **Menu** — an icon-triggered dropdown (desktop popover, phone bottom sheet):
-  its trigger is the shared `Button`, so the box, the hit area, the focus ring,
-  and the glyph's size all come from the shared button, and the `size` prop
+  its trigger is the shared `Button`, so the box, the focus ring, and the
+  glyph's size all come from the shared button, and the `size` prop
   scales the trigger on the shared axis (the panel chrome keeps its own
-  metrics). `triggerVariant` picks the trigger's Button skin (`secondary` by
+  metrics, while the trigger-to-panel gap and phone-sheet row floor scale with
+  the trigger size). `triggerVariant` picks the trigger's Button skin (`secondary` by
   default, `ghost` for a row of icon actions). The trigger's icon therefore
   carries no `size` of its own, and
   `triggerClass` never restates the trigger's padding or variant. The panel is a
@@ -1155,7 +1157,7 @@ transform>` fit stands between the artwork and the grid and
   orchestrator; the toolbar is `GridToolbar` and the selection/presentation
   classes live in `grid-styles.ts`. Its `size` covers the cells as well as the
   toolbar: the root emits `--grid-*` metrics (font `0.875`, line `1.25`, cell
-  padding `0.5`/`0.25`, selector text `0.75`, selector padding `0.375`,
+  padding `0.5`/`0.25`, cell border `0.0625`, selector text `0.75`, selector padding `0.375`,
   row-handle `2.25`, label row `1.5`, column box `8`, width-engine floor
   `3.75`), and the three geometry sources that used to be literal — the
   colgroup `2.25rem`, the selector classes, and `use-grid-columns`' constants —
@@ -1435,7 +1437,7 @@ tip? }[]`: a column with one segment is a plain bar, several stack (each
   trigger with no `trigger` ref, and the explicit `trigger` prop stays for
   cases where the anchor sits elsewhere. Its `size` rides the shared axis: the
   portalled span carries `--tip-*` metrics (font `0.75`, line `1`, padding
-  `0.5`/`0.25`, radius `0.25`), calibrated so `md` reproduces the original
+  `0.5`/`0.25`, radius `0.25`, placement gap `0.5`), calibrated so `md` reproduces the original
   `text-xs` box. The shipped `.st-tooltip` class reads those variables with those
   same values as fallbacks, so a consumer applying the class without the
   component is unchanged. A composite that owns a `size` forwards it to every
@@ -1451,8 +1453,9 @@ tip? }[]`: a column with one segment is a plain bar, several stack (each
   named `max-h` container scale, so the height steps are literal
   container-equivalent values, capped by the panel's own `max-h-[90vh]`. A
   `ConfirmDialog`'s confirm-button scale is `buttonSize`, distinct from the
-  panel `size`. `BaseDialog` composes the panel as fixed header, scrolling
-  body: the optional `header` snippet renders in the pinned header region (the
+  panel `size`. The corner close button trims its glyph with `scale={0.8}`.
+  `BaseDialog` composes the panel as fixed header, scrolling body: the optional
+  `header` snippet renders in the pinned header region (the
   region still labels the dialog; `title` renders the default heading when no
   header is passed), while `children` scrolls between it. The action row is
   part of the content, not a panel region: a dialog that keeps its row visible
@@ -1541,7 +1544,7 @@ A page composes shared pieces from `src/app/showcase/`:
   section is the table's only scrollport while stacked, so its header band
   (including the thead bottom border) never scrolls; the stacked demo body is
   not a scrollport — the page tabs before the demo would have to scroll, so it
-  clips at the shared clip margin and a control's invisible hit-area overhang
+  clips at the shared clip margin and a control's focus-ring or border overhang
   never becomes a phantom scrollbar. Only a tabbed Demo pane scrolls. It tags
   its demo row `data-showcase-demo`, its demo content block
   `data-showcase-demo-content`, its props section
