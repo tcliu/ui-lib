@@ -78,9 +78,8 @@
     ratios?: AppShellRatioOverrides
     // Content column width policy published as `--shell-content-max`: `full`
     // leaves the column unconstrained; a named size (`md`–`5xl`) caps and
-    // centers a `mx-auto w-full max-w-[var(--shell-content-max)]` column
-    // (`3xl` = 1920px default, `5xl` = 3840px). Horizontal padding stays with
-    // the caller.
+    // centers an `APP_SHELL_CONTENT_CLASS` column (`3xl` = 1920px default,
+    // `5xl` = 3840px), which pairs the cap with the standard page gutter.
     content?: AppShellContentLayout
     left?: AppShellPaneConfig
     right?: AppShellPaneConfig
@@ -445,7 +444,7 @@
 
   /* The main scrollport stays full width so a page-owned scroll pane (or main
      itself) keeps its scrollbar at the shell edge. `content` publishes the
-     resolved cap as `--shell-content-max`; callers apply `mx-auto w-full
-     max-w-[var(--shell-content-max)]` to the non-scrolling content column so
+     resolved cap as `--shell-content-max`; callers apply the exported
+     `APP_SHELL_CONTENT_CLASS` recipe to the non-scrolling content column so
      the cap never traps an inner scrollport. */
 </style>

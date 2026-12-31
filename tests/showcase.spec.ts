@@ -207,10 +207,9 @@ test('showcase: the stacked titlebar actions stay inside the page', async ({ pag
 
 // The right pane follows the app content width through AppShell's content
 // policy: the main scrollport stays full width so its scrollbar sits at the
-// shell edge, while the `max-w-[var(--shell-content-max)]` column caps and
-// centers at 1920px once the pane allows it and shrinks with the pane on narrow
-// screens. The showcase page fills that column while owning its own
-// px-4/sm:px-7 gutter.
+// shell edge, while the `APP_SHELL_CONTENT_CLASS` column caps and centers at
+// 1920px once the pane allows it, owns the px-4/sm:px-7 gutter, and shrinks
+// with the pane on narrow screens. The showcase page fills that column.
 test('showcase: the page column uses the app content width and shrinks on small screens', async ({ page }) => {
   await page.setViewportSize({ width: 2400, height: 900 })
   await page.goto('/components/button')
@@ -233,12 +232,13 @@ test('showcase: the page column uses the app content width and shrinks on small 
   })
   expect(margins.left).toBeGreaterThan(0)
   expect(Math.abs(margins.left - margins.right)).toBeLessThanOrEqual(1)
-  expect(await column.evaluate(el => getComputedStyle(el).paddingLeft)).toBe('0px')
+  expect(await column.evaluate(el => getComputedStyle(el).paddingLeft)).toBe('28px')
+  expect(await column.evaluate(el => getComputedStyle(el).paddingRight)).toBe('28px')
   const wideBlock = (await block.boundingBox())!
-  expect(wideBlock.width).toBeCloseTo(1920, 0)
-  expect(wideBlock.x).toBeCloseTo(wideColumn.x, 0)
-  expect(await block.evaluate(el => getComputedStyle(el).paddingLeft)).toBe('28px')
-  expect(await block.evaluate(el => getComputedStyle(el).paddingRight)).toBe('28px')
+  expect(wideBlock.width).toBeCloseTo(1920 - 56, 0)
+  expect(wideBlock.x).toBeCloseTo(wideColumn.x + 28, 0)
+  expect(await block.evaluate(el => getComputedStyle(el).paddingLeft)).toBe('0px')
+  expect(await block.evaluate(el => getComputedStyle(el).paddingRight)).toBe('0px')
 
   await page.setViewportSize({ width: 390, height: 844 })
   await dismissPicker(page)
@@ -247,9 +247,11 @@ test('showcase: the page column uses the app content width and shrinks on small 
   expect(await main.evaluate(el => getComputedStyle(el).paddingLeft)).toBe('0px')
   const smallColumn = (await column.boundingBox())!
   expect(smallColumn.width).toBeCloseTo(390, 0)
+  expect(await column.evaluate(el => getComputedStyle(el).paddingLeft)).toBe('16px')
+  expect(await column.evaluate(el => getComputedStyle(el).paddingRight)).toBe('16px')
   const smallBlock = (await block.boundingBox())!
-  expect(smallBlock.width).toBeCloseTo(390, 0)
-  expect(smallBlock.x).toBeCloseTo(smallColumn.x, 0)
-  expect(await block.evaluate(el => getComputedStyle(el).paddingLeft)).toBe('16px')
-  expect(await block.evaluate(el => getComputedStyle(el).paddingRight)).toBe('16px')
+  expect(smallBlock.width).toBeCloseTo(390 - 32, 0)
+  expect(smallBlock.x).toBeCloseTo(smallColumn.x + 16, 0)
+  expect(await block.evaluate(el => getComputedStyle(el).paddingLeft)).toBe('0px')
+  expect(await block.evaluate(el => getComputedStyle(el).paddingRight)).toBe('0px')
 })

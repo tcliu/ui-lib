@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte'
   import '#lib/styles.css'
   import { page } from '$app/state'
-  import { APP_SHELL_DEFAULT_WIDTH } from '#lib/app-shell.js'
+  import { APP_SHELL_CONTENT_CLASS, APP_SHELL_DEFAULT_WIDTH } from '#lib/app-shell.js'
   import AppShell from '#lib/components/AppShell.svelte'
   import Button from '#lib/components/Button.svelte'
   import MenuIcon from '#lib/icons/MenuIcon.svelte'
@@ -131,7 +131,7 @@
         </ul>
       </nav>
     {/snippet}
-    <div class="mx-auto h-full w-full max-w-[var(--shell-content-max)]">
+    <div class={`${APP_SHELL_CONTENT_CLASS} h-full`}>
       {@render children()}
     </div>
   </AppShell>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   APP_SHELL_DEFAULT_WIDTH,
+  APP_SHELL_CONTENT_CLASS,
   APP_SHELL_CONTENT_WIDTHS,
   APP_SHELL_DEFAULT_CONTENT,
   APP_SHELL_MAX_WIDTH,
@@ -96,6 +97,12 @@ describe('APP_SHELL_CONTENT_WIDTHS', () => {
     expect(resolveShellContentMax('lg')).toBe('64rem')
     expect(resolveShellContentMax('5xl')).toBe('240rem')
     expect(resolveShellContentMax('full')).toBe('none')
+  })
+
+  it('exports the shared content-column recipe with the standard gutter', () => {
+    expect(APP_SHELL_CONTENT_CLASS).toBe(
+      'mx-auto w-full max-w-[var(--shell-content-max)] px-4 sm:px-7',
+    )
   })
 })
 

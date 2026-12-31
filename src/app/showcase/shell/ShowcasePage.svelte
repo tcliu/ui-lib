@@ -569,7 +569,7 @@
   data-showcase-layout={tabbed ? 'tabs' : 'stacked'}
   data-showcase-force-tabs={forceTabs ? '' : undefined}
   data-showcase-tab-capable={fields ? '' : undefined}
-  class={`showcase-page flex h-full w-full flex-col gap-3 px-4 pt-3 sm:px-7 ${tabbed && forceTabs && presentedTab === 'demo' ? 'pb-0' : 'pb-3'}`}
+  class={`showcase-page flex h-full w-full flex-col gap-3 pt-3 ${tabbed && forceTabs && presentedTab === 'demo' ? 'pb-0' : 'pb-3'}`}
   onfocusout={() => (focusedPane = null)}>
   {@render titleBar()}
   <!-- The stacked mode shows the related chips under the title, in DOM order
