@@ -35,6 +35,7 @@
 
 <script lang="ts">
   import { tick, untrack } from 'svelte'
+  import { fromAction } from 'svelte/attachments'
   import Button from './Button.svelte'
   import type { SizeInput } from '#lib/size-scale.js'
   import { createGridModel } from './use-grid-model.svelte'
@@ -356,11 +357,11 @@
                 onmousedown={sel.handleSelectAllMousedown}
                 onkeydown={sel.handleSelectAllKeydown}></th>
               {#each Array.from({ length: model.columnCount }) as _, ci}
-                {@const isSortActive = sort.sortColumn === ci}
-                {@const isSortAsc = isSortActive && sort.sortDirection === 'asc'}
-                {@const isSortDesc = isSortActive && sort.sortDirection === 'desc'}
+                {const isSortActive = $derived(sort.sortColumn === ci)}
+                {const isSortAsc = $derived(isSortActive && sort.sortDirection === 'asc')}
+                {const isSortDesc = $derived(isSortActive && sort.sortDirection === 'desc')}
                 <th
-                  use:cellRefs.colSelectorRef={{ ci }}
+                  {@attach fromAction(cellRefs.colSelectorRef, () => ({ ci }))}
                   role="columnheader"
                   aria-colindex={ci + 1}
                   aria-sort={isSortActive ? (isSortAsc ? 'ascending' : 'descending') : undefined}
@@ -439,11 +440,11 @@
                   class="sticky top-[var(--grid-label-row-h)] left-0 z-30 w-[var(--grid-row-number-w)] border-r-[length:var(--grid-cell-border)] border-b-[length:var(--grid-cell-border)] border-r-slate-500 border-b-slate-600 bg-slate-900 p-0 text-center font-normal"
                   style="min-width:{gridMetrics.rowNumberW}px;max-width:{gridMetrics.rowNumberW}px;{rowNumberBorderStyle(sel.isCellSelected(0, 0))}"></th>
                 {#each model.rows[0].cells as cell, ci (cell.id)}
-                  {@const lineCount = cell.value.split('\n').length}
-                  {@const expanded = editor.isCellEditing(0, ci) && lineCount > 1}
-                  {@const editorLines = Math.min(lineCount, EDITOR_MAX_LINES)}
+                  {const lineCount = $derived(cell.value.split('\n').length)}
+                  {const expanded = $derived(editor.isCellEditing(0, ci) && lineCount > 1)}
+                  {const editorLines = $derived(Math.min(lineCount, EDITOR_MAX_LINES))}
                   <th
-                    use:cellRefs.cellBoxRef={{ ri: 0, ci }}
+                    {@attach fromAction(cellRefs.cellBoxRef, () => ({ ri: 0, ci }))}
                     role="columnheader"
                     aria-colindex={ci + 1}
                     aria-selected={sel.isCellSelected(0, ci)}
@@ -467,7 +468,7 @@
                     onkeydown={event => sel.handleBoxKeydown(event, 0, ci)}
                     onpaste={event => editor.handleBoxPaste(event, 0, ci)}>
                     <textarea
-                      use:cellRefs.cellInputRef={{ ri: 0, ci }}
+                      {@attach fromAction(cellRefs.cellInputRef, () => ({ ri: 0, ci }))}
                       data-row={0}
                       data-col={ci}
                       rows={expanded ? editorLines : 1}
@@ -514,10 +515,10 @@
         {#if model.rowCount > 0}
           <tbody>
             {#each showHeaders ? model.rows.slice(1) : model.rows as row, ri (row.id)}
-              {@const actualRi = showHeaders ? ri + 1 : ri}
+              {const actualRi = $derived(showHeaders ? ri + 1 : ri)}
               <tr aria-rowindex={showHeaders ? ri + 3 : ri + 2} class={gridRowClass(actualRi)}>
                 <td
-                  use:cellRefs.rowSelectorRef={{ ri: actualRi }}
+                  {@attach fromAction(cellRefs.rowSelectorRef, () => ({ ri: actualRi }))}
                   role="rowheader"
                   aria-rowindex={showHeaders ? ri + 3 : ri + 2}
                   aria-selected={sel.selectedRows.has(actualRi)}
@@ -531,11 +532,11 @@
                   <span class="px-[var(--grid-selector-pad-x)] text-[length:var(--grid-selector-font)] text-slate-500">{ri + 1}</span>
                 </td>
                 {#each row.cells as cell, ci (cell.id)}
-                  {@const lineCount = cell.value.split('\n').length}
-                  {@const expanded = editor.isCellEditing(actualRi, ci) && lineCount > 1}
-                  {@const editorLines = Math.min(lineCount, EDITOR_MAX_LINES)}
+                  {const lineCount = $derived(cell.value.split('\n').length)}
+                  {const expanded = $derived(editor.isCellEditing(actualRi, ci) && lineCount > 1)}
+                  {const editorLines = $derived(Math.min(lineCount, EDITOR_MAX_LINES))}
                   <td
-                    use:cellRefs.cellBoxRef={{ ri: actualRi, ci }}
+                    {@attach fromAction(cellRefs.cellBoxRef, () => ({ ri: actualRi, ci }))}
                     role="gridcell"
                     aria-colindex={ci + 1}
                     aria-selected={sel.isCellSelected(actualRi, ci)}
@@ -559,7 +560,7 @@
                     onkeydown={event => sel.handleBoxKeydown(event, actualRi, ci)}
                     onpaste={event => editor.handleBoxPaste(event, actualRi, ci)}>
                     <textarea
-                      use:cellRefs.cellInputRef={{ ri: actualRi, ci }}
+                      {@attach fromAction(cellRefs.cellInputRef, () => ({ ri: actualRi, ci }))}
                       data-row={actualRi}
                       data-col={ci}
                       rows={expanded ? editorLines : 1}

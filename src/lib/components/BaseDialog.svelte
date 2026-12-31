@@ -236,7 +236,7 @@
   by an ancestor stacking context (e.g. the showcase's paint-contained demo
   row); the dialog stays mounted here for focus and teardown bookkeeping. -->
 <div
-  use:positionPanel={() => ({ getTrigger: () => null, getOpen: () => true, presentation: 'sheet' })}
+  {@attach positionPanel(() => ({ getTrigger: () => null, getOpen: () => true, presentation: 'sheet' }))}
   class="dialog @container fixed inset-0 z-40">
   <button
     type="button"

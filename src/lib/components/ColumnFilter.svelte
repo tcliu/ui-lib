@@ -365,7 +365,7 @@
   {#if open}
     <div
       bind:this={panelRef}
-      use:positionPanel={() => ({ getTrigger: () => triggerRef, getOpen: () => open, align: 'center', gap: filterMetrics.panelGap })}
+      {@attach positionPanel(() => ({ getTrigger: () => triggerRef, getOpen: () => open, align: 'center', gap: filterMetrics.panelGap }))}
       class="panel fixed top-0 left-0 z-40 {multiple || range || dateRangeMode
         ? 'w-fit'
         : 'min-w-[var(--filter-min-w,max-content)]'} rounded-[var(--filter-radius,0.5rem)] border border-slate-700 bg-slate-900/95 p-[var(--filter-panel-pad,0.375rem)] shadow-2xl shadow-slate-950/60 backdrop-blur will-change-transform"

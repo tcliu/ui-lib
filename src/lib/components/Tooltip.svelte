@@ -249,10 +249,8 @@
 
   function portal(node: HTMLElement) {
     document.body.appendChild(node)
-    return {
-      destroy() {
-        node.remove()
-      },
+    return () => {
+      node.remove()
     }
   }
 </script>
@@ -263,7 +261,7 @@
   anchor's parent with no explicit `trigger` ref. -->
 <span bind:this={anchor} class="hidden"></span>{#if visible}<span
     bind:this={tooltipEl}
-    use:portal
+    {@attach portal}
     role="tooltip"
     class={`st-tooltip ${extraClass}`}
     style={`top:${top}px; left:${left}px; opacity:1; ${tipStyle}`}

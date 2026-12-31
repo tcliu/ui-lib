@@ -1,5 +1,6 @@
 <script lang="ts" generics="T">
   import type { Snippet } from 'svelte'
+  import { fromAction } from 'svelte/attachments'
   import type { MatchedLabelParts } from '#lib/actions/option-index.js'
 
   // The option-row body of a listbox surface: the optional empty row and the
@@ -85,14 +86,14 @@
   <div role="presentation" class={emptyRowClass} style={emptyRowStyle}>{emptyLabel}</div>
 {/if}
 {#each options as entry, index (optionKey ? optionKey(entry, index) : index)}
-  {@const parts = matchParts?.(entry) ?? null}
+  {const parts = $derived(matchParts?.(entry) ?? null)}
   <button
     type="button"
     id={`${idPrefix}-option-${index}`}
     role="option"
     tabindex="-1"
     aria-selected={isActive(entry, index)}
-    use:registerOption={index}
+    {@attach fromAction(registerOption, () => index)}
     onpointerdown={event => event.preventDefault()}
     onclick={() => onSelect(entry, index)}
     onfocus={() => onActivate(index)}

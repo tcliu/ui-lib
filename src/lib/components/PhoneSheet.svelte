@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import { fromAction } from 'svelte/attachments'
   import Button from '#lib/components/Button.svelte'
   import { positionPanel } from '#lib/position-panel.svelte.js'
   import { dragCloseDown } from '#lib/actions/drag-close-down.js'
@@ -42,7 +43,7 @@
 
 <div
   bind:this={overlayRef}
-  use:positionPanel={() => ({ getTrigger: () => containerRef, getOpen: () => true, presentation: 'sheet' })}
+  {@attach positionPanel(() => ({ getTrigger: () => containerRef, getOpen: () => true, presentation: 'sheet' }))}
   class="fixed inset-0 z-40 flex items-end justify-center">
   <button
     type="button"
@@ -60,12 +61,12 @@
     class="phone-sheet-enter relative flex max-h-[min(75dvh,32rem)] w-full flex-col overflow-hidden rounded-t-2xl border border-x-0 border-b-0 border-slate-800 bg-slate-900/95 shadow-2xl shadow-slate-950/60 backdrop-blur transition-transform duration-200 ease-out motion-reduce:transition-none">
     <div
       class="relative flex flex-none cursor-grab touch-pan-x items-start justify-between gap-3 border-b border-slate-800 px-4 pt-4 pb-3 active:cursor-grabbing"
-      use:dragCloseDown={{
+      {@attach fromAction(dragCloseDown, () => ({
         isEnabled: () => true,
         onDragUpdate,
         onClose,
         ignoreSelector: '[data-drag-ignore], .phone-sheet-close, .phone-sheet-close *',
-      }}>
+      }))}>
       <div aria-hidden="true" class="absolute top-2 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-slate-700">
       </div>
       <h2 id={sheetTitleId} class="pt-3 text-base font-semibold tracking-tight text-slate-100">

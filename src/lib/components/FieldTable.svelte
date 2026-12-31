@@ -502,9 +502,9 @@
 
 {#snippet applyEye(field: FieldConfig)}
   {#if field.toggle}
-    {@const toggleLabel = field.toggle.enabled
+    {const toggleLabel = $derived(field.toggle.enabled
       ? i18n.t('table.unapply', { name: field.name })
-      : i18n.t('table.apply', { name: field.name })}
+      : i18n.t('table.apply', { name: field.name }))}
     <Button
       variant="ghost"
       {size}
@@ -532,7 +532,7 @@
 {/snippet}
 
 {#snippet historyActions(field: FieldConfig)}
-  {@const row = historyControls(field)}
+  {const row = $derived(historyControls(field))}
   {#if row}
     <div class="flex shrink-0 items-center" style={`gap:${fieldMetrics.gap}px`}>
       <Button

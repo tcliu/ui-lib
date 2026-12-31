@@ -1077,19 +1077,18 @@
         </th>
       {/if}
       {#each resolvedColumns as column, i (column.key)}
-        {@const isActive = activeSortKey === column.key}
-        {@const isAsc = isActive && activeSortDirection === 'asc'}
-        {@const isDesc = isActive && activeSortDirection === 'desc'}
-        {@const headerAlignStyle =
-          column.headerAlign === 'center'
+        {const isActive = $derived(activeSortKey === column.key)}
+        {const isAsc = $derived(isActive && activeSortDirection === 'asc')}
+        {const isDesc = $derived(isActive && activeSortDirection === 'desc')}
+        {const headerAlignStyle = $derived(column.headerAlign === 'center'
             ? 'text-align: center'
             : column.headerAlign === 'right'
               ? 'text-align: right'
               : column.headerAlign === 'left'
                 ? 'text-align: left'
-                : ''}
-        {@const centerHeader = column.headerAlign === 'center'}
-        {@const filterMode = columnFilterMode(column)}
+                : '')}
+        {const centerHeader = $derived(column.headerAlign === 'center')}
+        {const filterMode = $derived(columnFilterMode(column))}
         <th
           bind:this={headerEls[i]}
           id={splitHeader ? `${tableId}-col-${i}` : undefined}

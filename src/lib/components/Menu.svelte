@@ -299,7 +299,7 @@
 
 {#snippet menuOptions()}
   {#each items as itemValue, index (itemKey(itemValue))}
-    {@const state = { index, active: index === listbox.selection.index, disabled: isDisabled(itemValue) }}
+    {const state = $derived({ index, active: index === listbox.selection.index, disabled: isDisabled(itemValue) })}
     <button
       type="button"
       role={itemRole}
@@ -350,7 +350,7 @@
         tabindex="-1"
         aria-label={ariaLabel}
         onkeydown={handlePanelKeydown}
-        use:positionPanel={() => ({ getTrigger: () => containerRef, getOpen: () => open, align, autoPlace, gap: panelGap })}
+        {@attach positionPanel(() => ({ getTrigger: () => containerRef, getOpen: () => open, align, autoPlace, gap: panelGap }))}
         class={`fixed top-0 left-0 z-40 overflow-hidden rounded-lg border border-slate-700 bg-slate-900/95 p-1 shadow-2xl shadow-slate-950/60 backdrop-blur will-change-transform ${panelClass}`}>
         {@render menuOptions()}
       </div>

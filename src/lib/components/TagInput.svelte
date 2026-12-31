@@ -271,7 +271,7 @@
   {/if}
 {/snippet}
 {#snippet panelLeading(tag: string)}
-  {@const dotStyle = optionDotStyle?.(tag)}
+  {const dotStyle = $derived(optionDotStyle?.(tag))}
   {#if dotStyle}
     <span class="size-[var(--tag-dot)] shrink-0 rounded-full" style={dotStyle}></span>
   {/if}

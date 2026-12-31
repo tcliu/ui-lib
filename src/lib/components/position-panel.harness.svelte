@@ -22,6 +22,6 @@
 <div
   data-panel
   bind:this={panel}
-  use:positionPanel={() => ({ getTrigger: () => trigger, getOpen: () => open, align, autoPlace, gap, presentation })}>
+  {@attach positionPanel(() => ({ getTrigger: () => trigger, getOpen: () => open, align, autoPlace, gap, presentation }))}>
   panel
 </div>

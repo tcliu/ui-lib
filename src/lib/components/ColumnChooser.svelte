@@ -139,7 +139,7 @@
          checkbox pointerdown/focus hand-off, so row controls keep normal click-to-focus. -->
     <div
       bind:this={panelRef}
-      use:positionPanel={() => ({ getTrigger: () => triggerRef, getOpen: () => open, align: 'right', gap: chooserMetrics.panelGap })}
+      {@attach positionPanel(() => ({ getTrigger: () => triggerRef, getOpen: () => open, align: 'right', gap: chooserMetrics.panelGap }))}
       style={chooserStyle}
       class="panel fixed top-0 left-0 z-40 max-h-[50dvh] min-w-[var(--colchooser-min-w)] overflow-auto rounded-[var(--colchooser-panel-radius)] border border-slate-700 bg-slate-900/95 p-[var(--colchooser-panel-pad)] shadow-2xl shadow-slate-950/60 backdrop-blur will-change-transform"
       tabindex="-1"

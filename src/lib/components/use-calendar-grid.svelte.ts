@@ -71,7 +71,8 @@ export function createCalendarGrid(options: CalendarGridOptions) {
   )
 
   const dayNodes = new Map<string, HTMLButtonElement>()
-  function dayRef(node: HTMLButtonElement, day: string) {
+  function dayRef(node: HTMLButtonElement, day: string | null) {
+    if (day === null) return
     dayNodes.set(day, node)
     return {
       destroy() {

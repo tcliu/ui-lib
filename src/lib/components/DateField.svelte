@@ -6,6 +6,7 @@
   // an error state). With `time`, the panel gains an hour/minute row and the
   // value carries a time. `DateInput` composes one field for a single date and
   // `DateRange` two for a range pair, so the calendar lives here once.
+  import { fromAction } from 'svelte/attachments'
   import { positionPanel } from '#lib/position-panel.svelte.js'
   import CalendarIcon from '#lib/icons/CalendarIcon.svelte'
   import CaretLeftIcon from '#lib/icons/CaretLeftIcon.svelte'
@@ -263,14 +264,14 @@
       bind:this={fieldState.panelRef}
       role="dialog"
       aria-label={panelAriaLabel}
-      use:positionPanel={() => ({
+      {@attach positionPanel(() => ({
         getTrigger: () => inputRef,
         getOpen: () => fieldState.open,
         align: 'left',
         autoPlace: true,
         gap: metrics.panelGap,
-      })}
-      use:sizeVarAction={{ prefix: 'pick', metrics }}
+      }))}
+      {@attach fromAction(sizeVarAction, () => ({ prefix: 'pick', metrics }))}
       class="fixed top-0 left-0 z-40 w-[var(--pick-panel-width)] max-w-[calc(100vw-1rem)] rounded-[var(--pick-panel-radius)] border border-slate-700 bg-slate-900/95 p-[var(--pick-panel-pad)] shadow-2xl shadow-slate-950/60 backdrop-blur">
       <div class="mb-[var(--pick-block-gap)] flex items-center justify-between gap-[var(--pick-tight-gap)]">
         <button
@@ -313,12 +314,12 @@
                 aria-selected={cell.day ? isSelected(cell.day) || fieldState.isRangeDay(cell.day) : undefined}
                 class="flex justify-center">
                 {#if cell.day}
-                  {@const selected = isSelected(cell.day)}
-                  {@const spanBound = fieldState.isSpanEnd(cell.day)}
-                  {@const between = fieldState.inSpan(cell.day)}
+                  {const selected = $derived(isSelected(cell.day))}
+                  {const spanBound = $derived(fieldState.isSpanEnd(cell.day))}
+                  {const between = $derived(fieldState.inSpan(cell.day))}
                   <button
                     type="button"
-                    use:grid.dayRef={cell.day}
+                    {@attach fromAction(grid.dayRef, () => cell.day)}
                     tabindex={cell.day === grid.focusDay ? 0 : -1}
                     aria-label={cell.aria}
                     aria-current={fieldState.isToday(cell.day) ? 'date' : undefined}

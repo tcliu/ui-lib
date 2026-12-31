@@ -125,7 +125,7 @@
 <!-- Sheet-portal to document.body so the toast is never clipped or trapped
   by an ancestor stacking context (see BaseDialog). -->
 <div
-  use:positionPanel={() => ({ getTrigger: () => null, getOpen: () => true, presentation: 'sheet' })}
+  {@attach positionPanel(() => ({ getTrigger: () => null, getOpen: () => true, presentation: 'sheet' }))}
   role="status"
   aria-live="polite"
   style={toastStyle}

@@ -91,7 +91,7 @@
   id={id}
   role="listbox"
   aria-label={ariaLabel}
-  use:positionPanel={() => ({ getTrigger, getOpen, align, autoPlace, gap })}
+  {@attach positionPanel(() => ({ getTrigger, getOpen, align, autoPlace, gap }))}
   class={panelClass}
   style={panelStyle}>
   <ListboxRows

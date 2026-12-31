@@ -378,7 +378,7 @@
 
 {#snippet optionList()}
   {#each filteredOptions as option, index}
-    {@const parts = labelParts(option.label)}
+    {const parts = $derived(labelParts(option.label))}
     <button
       type="button"
       bind:this={optionEls[index]}
@@ -441,7 +441,7 @@
       {@render triggerButton()}
       <!-- The clear slot is reserved whenever `clearable`: the cross toggles
         with the value, but its box stays, so clearing never shifts the chip. -->
-      <span data-clear-slot class="inline-flex items-center" class:invisible={!showClear}>
+      <span data-clear-slot class={['inline-flex items-center', !showClear && 'invisible']}>
         <Button
           variant="ghost"
           size={metrics.clear}
@@ -458,7 +458,7 @@
     {#if filterable}
       <div
         bind:this={panelRef}
-        use:positionPanel={() => ({ getTrigger: () => containerRef, getOpen: () => open, align, autoPlace, gap: panelMetrics.panelGap })}
+        {@attach positionPanel(() => ({ getTrigger: () => containerRef, getOpen: () => open, align, autoPlace, gap: panelMetrics.panelGap }))}
         class={resolvedPanelClass}
         style={panelStyle}>
         <div class="shrink-0 bg-slate-900/95 p-[var(--chip-panel-pad)]">
@@ -490,7 +490,7 @@
         id={panelId}
         role="listbox"
         aria-label={ariaLabel}
-        use:positionPanel={() => ({ getTrigger: () => containerRef, getOpen: () => open, align, autoPlace, gap: panelMetrics.panelGap })}
+        {@attach positionPanel(() => ({ getTrigger: () => containerRef, getOpen: () => open, align, autoPlace, gap: panelMetrics.panelGap }))}
         class={resolvedPanelClass}
         style={panelStyle}>
         {@render optionList()}
