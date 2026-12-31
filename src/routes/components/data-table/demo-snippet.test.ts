@@ -132,6 +132,9 @@ describe('buildDataTableSnippet', () => {
     )
     expect(source.indexOf("{ key: 'due'")).toBeLessThan(source.indexOf("{ key: 'updated'"))
     expect(source).toContain(
+      "{ key: 'notes', header: 'Notes', filterable: true, filterOptions: [], minWidth: '18rem', sticky: 'right', cell: notesCell }",
+    )
+    expect(source).toContain(
       "sortable: true, num: true, minWidth: '7rem', cellClass: 'text-right', cell: amountCell, sortValue: row => parseAmount(row.amount), filterable: true, filterRange: true, filterNumber: row => parseAmount(row.amount) }",
     )
     expect(source).toContain('<span class="text-slate-300">{row.due}</span>')
@@ -430,6 +433,8 @@ describe('buildDataTableSnippet', () => {
     for (const column of evaluated.columns) {
       if (expectedKeys.includes(column.key)) {
         expect(column.filterOptions).toEqual(collectFilterOptions(evaluated.rows, column))
+      } else if (column.key === 'notes') {
+        expect(column.filterOptions).toEqual([])
       } else {
         expect(column.filterOptions).toBeUndefined()
       }

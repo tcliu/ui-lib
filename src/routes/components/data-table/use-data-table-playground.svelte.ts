@@ -314,11 +314,19 @@ export function useDataTablePlayground(cells: DataTableCellSnippets) {
       minWidth: '7rem',
       cell: cells.amountCell,
     },
-    { key: 'notes', header: 'Notes', minWidth: '18rem', sticky: 'right', cell: cells.notesCell },
+    {
+      key: 'notes',
+      header: 'Notes',
+      filterable: true,
+      filterOptions: [],
+      minWidth: '18rem',
+      sticky: 'right',
+      cell: cells.notesCell,
+    },
   ]
   const columns = $derived<DataTableColumn<DemoRow>[]>(
     baseColumns.map(column =>
-      column.filterable && columnFilterHasOptions(column)
+      column.filterable && columnFilterHasOptions(column) && column.filterOptions === undefined
         ? { ...column, filterOptions: collectFilterOptions(pg.rows.value, column) }
         : column,
     ),

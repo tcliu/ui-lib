@@ -616,7 +616,14 @@
   const columnCount = $derived(columns.length + (selectable ? 1 : 0))
 
   const isFill = $derived(layout === 'fill')
-  const hasPinnedFooter = $derived(layout !== 'flow')
+  // Fill's footer sits outside the table scrollport, so it stays transparent
+  // and shows the enclosing dialog/page surface; only sticky pins over rows and
+  // needs its opaque backdrop.
+  const footerClass = $derived(
+    layout === 'flow'
+      ? 'shrink-0'
+      : `sticky bottom-0 z-10 shrink-0 pt-[var(--table-pager-gap)] pb-[var(--table-pager-gap)]${layout === 'sticky' ? ' bg-slate-950' : ''}`,
+  )
   // Split header/body mode: the docs variant's fill table keeps its header in a
   // fixed band outside the scrollport (FieldTable's body-only scrollport). The
   // data variant keeps the single-table sticky-header rendering for fill just
@@ -1277,9 +1284,7 @@
     <div
       bind:this={footerEl}
       data-table-pagination={layout}
-      class={hasPinnedFooter
-        ? 'sticky bottom-0 z-10 shrink-0 bg-slate-950 pt-[var(--table-pager-gap)] pb-[var(--table-pager-gap)]'
-        : 'shrink-0'}>
+      class={footerClass}>
       <Pagination
         total={resolvedPagination.total}
         pageSize={resolvedPagination.pageSize}

@@ -20,7 +20,6 @@
   import { tick, untrack } from 'svelte'
   import Button from './Button.svelte'
   import AutoComplete from './AutoComplete.svelte'
-  import ClearButton from './ClearButton.svelte'
   import DateRange from './DateRange.svelte'
   import NumberRange from './NumberRange.svelte'
   import TagInput from './TagInput.svelte'
@@ -30,7 +29,6 @@
   import { positionPanel } from '#lib/position-panel.svelte.js'
   import { DEFAULT_PANEL_CLASS } from './select-dropdown-styles'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
-  import { resolveClearMetrics, TEXT_INPUT_RATIOS } from './text-input-metrics'
   import type { SizeInput } from '#lib/size-scale.js'
   import { getI18nContext } from '#lib/i18n/store.svelte.js'
   import {
@@ -50,12 +48,9 @@
   // One column's filter, opened from a funnel trigger in its header: the panel
   // holds one of the four filter surfaces — a free-text AutoComplete (single
   // value), a TagInput whose tags are the selected values (multiple values, OR
-  // within the column), a NumberRange for numeric bounds, or a DateRange pair
-  // (with `time` for date-time bounds). The text and multi-value surfaces
-  // own their in-field clear, and the numeric NumberRange owns its trailing
-  // clear cross; the date range has no in-field clear, so the panel's trailing
-  // ClearButton owns clearing it while a bound is set. The trigger tints while
-  // the column is filtered.
+  // within the column), a NumberRange for numeric bounds, or a clearable
+  // DateRange pair (with `time` for date-time bounds). Every surface owns its
+  // clear control. The trigger tints while the column is filtered.
   interface Props {
     // Header text, used to label the trigger, the panel, and the clear action.
     column: string
@@ -129,10 +124,6 @@
   )
   const filterStyle = $derived(sizeVarStyle('filter', filterMetrics))
   const tagRatios = $derived({ gap: resolvedRatios.gap, clearGutter: resolvedRatios.clearGutter })
-  // The date-range clear sits in a fixed slot at its own size-derived box, so
-  // toggling the filter never mounts/unmounts the cross and re-centers the
-  // panel around a different width.
-  const clearMetrics = $derived(resolveClearMetrics(size, TEXT_INPUT_RATIOS.padX, TEXT_INPUT_RATIOS))
 
   const i18n = getI18nContext()
   const label = $derived(i18n.t('table.filterColumn', { column }))
@@ -385,6 +376,9 @@
               to={dateTo}
               onFrom={handleDateFrom}
               onTo={handleDateTo}
+              clearable
+              clearLabel={clearLabel}
+              onClear={handleClear}
               {size} />
           {:else if range}
             <NumberRange
@@ -431,16 +425,6 @@
               onInput={text => onInput(filterOptionValue(options, text))} />
           {/if}
         </div>
-        {#if dateRangeMode}
-          <span
-            data-filter-clear-slot
-            class="inline-flex shrink-0 items-center justify-center"
-            style={`width:${clearMetrics.box}px;height:${clearMetrics.box}px`}>
-            {#if active}
-              <ClearButton ariaLabel={clearLabel} {size} onClick={handleClear} />
-            {/if}
-          </span>
-        {/if}
       </div>
     </div>
   {/if}

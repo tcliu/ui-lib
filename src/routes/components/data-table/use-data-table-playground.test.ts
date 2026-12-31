@@ -51,6 +51,17 @@ describe('useDataTablePlayground', () => {
     )
   })
 
+  it('filters Notes by free-text substring without derived options', () => {
+    const notes = playground.visibleColumns.find(column => column.key === 'notes')
+    expect(notes?.filterable).toBe(true)
+    expect(notes?.filterOptions).toEqual([])
+    playground.handleFilter('notes', 'ledger')
+    flushSync()
+    const expected = DEFAULT_ROWS.filter(row => row.notes.toLowerCase().includes('ledger'))
+    expect(playground.rowTotal).toBe(expected.length)
+    expect(playground.pageRows.map(row => row.notes)).toEqual(expected.map(row => row.notes))
+  })
+
   it('resets the page on search and filter edits and narrows the rows', () => {
     playground.pg.page = 3
     playground.handleSearchInput()

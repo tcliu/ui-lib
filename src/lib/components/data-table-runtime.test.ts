@@ -604,7 +604,7 @@ describe('DataTable column filters', () => {
     }
   })
 
-  it('keeps the date-range clear slot mounted and width-stable as clear toggles', async () => {
+  it('uses the clearable DateRange control for date-range filters', async () => {
     const columns: DataTableColumn<Row>[] = [
       { key: 'updated', header: 'Updated', filterable: true, filterDateRange: true },
     ]
@@ -612,25 +612,22 @@ describe('DataTable column filters', () => {
     const panel = openPanel('Updated')
     await tick()
     flushSync()
-    const slot = panel.querySelector<HTMLElement>('[data-filter-clear-slot]')!
-    expect(slot).not.toBeNull()
-    const slotWidth = slot.style.width
-    expect(slotWidth).not.toBe('')
-    expect(slot.querySelector('button')).toBeNull()
-
     const fromInput = panel.querySelector<HTMLInputElement>('input[aria-label^="From"]')!
+    const rangeRoot = panel.querySelector<HTMLElement>('div.w-fit.max-w-full.min-w-0')!
+    expect(rangeRoot).not.toBeNull()
+    const rootStyle = rangeRoot.getAttribute('style')
+    expect(rootStyle).toContain('--clear-box')
+    expect(panel.querySelector('button[aria-label="Clear Updated"]')).toBeNull()
+
     typeInto(fromInput, '2026-02-01')
     await commitField(fromInput)
-    const activeSlot = panel.querySelector<HTMLElement>('[data-filter-clear-slot]')!
-    expect(activeSlot).toBe(slot)
-    expect(activeSlot.style.width).toBe(slotWidth)
-    expect(activeSlot.querySelector('button')).not.toBeNull()
+    const clearButton = panel.querySelector<HTMLButtonElement>('button[aria-label="Clear Updated"]')!
+    expect(clearButton).not.toBeNull()
 
-    activeSlot.querySelector<HTMLButtonElement>('button')!.click()
+    clearButton.click()
     flushSync()
-    expect(panel.querySelector('[data-filter-clear-slot]')).toBe(slot)
-    expect(slot.style.width).toBe(slotWidth)
-    expect(slot.querySelector('button')).toBeNull()
+    expect(panel.querySelector('button[aria-label="Clear Updated"]')).toBeNull()
+    expect(rangeRoot.getAttribute('style')).toBe(rootStyle)
   })
 
   it('closes only the calendar on Escape after it opens from the keyboard', async () => {
@@ -1046,6 +1043,17 @@ describe('DataTable sticky pagination', () => {
       expect(band.closest('[data-table-scroll]')).toBeNull()
       expect(band.querySelector('nav')).not.toBeNull()
     }
+  })
+
+  it('leaves the fill footer backgroundless while sticky keeps its backdrop', () => {
+    const pagination = { total: 30, pageSize: 10, currentPage: 1, onPageChange: vi.fn() }
+    mountTable({ pagination, layout: 'fill' })
+    const fillBand = target.querySelector('[data-table-pagination]') as HTMLElement
+    expect(fillBand.classList.contains('bg-slate-950')).toBe(false)
+
+    mountTable({ pagination, layout: 'sticky' })
+    const stickyBand = target.querySelector('[data-table-pagination]') as HTMLElement
+    expect(stickyBand.classList.contains('bg-slate-950')).toBe(true)
   })
 })
 

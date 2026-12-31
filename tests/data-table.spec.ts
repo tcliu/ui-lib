@@ -798,6 +798,29 @@ test('showcase: DataTable column filters open from the header and narrow the dem
   await filtersDialog.getByRole('button', { name: 'Close', exact: true }).click()
 })
 
+test('showcase: DataTable Notes column filters free text without suggestions', async ({ page }) => {
+  await page.goto('/components/data-table')
+  await page.waitForLoadState('networkidle')
+  const demo = showcaseDemo(page)
+
+  await demo.getByRole('button', { name: 'Filter Notes' }).click()
+  const panel = page.getByRole('group', { name: 'Filter Notes' })
+  await expect(panel).toBeVisible()
+  const input = panel.getByRole('combobox', { name: 'Filter Notes' })
+  await expect(input).toBeFocused()
+
+  await input.fill('ledger')
+  await expect(demo.getByRole('navigation').getByText('13 rows')).toBeVisible()
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  await expect(bodyRows(demo).first()).toContainText('Migrated from the legacy ledger')
+  for (const row of await bodyRows(demo).all()) {
+    await expect(row).toContainText('Migrated from the legacy ledger')
+  }
+
+  await panel.getByRole('button', { name: 'Clear Notes' }).click()
+  await expect(demo.getByRole('navigation').getByText('75 rows')).toBeVisible()
+})
+
 test('showcase: hiding a filtered column drops its filter from the demo rows', async ({ page }) => {
   await page.goto('/components/data-table')
   await page.waitForLoadState('networkidle')
@@ -1150,15 +1173,15 @@ test('showcase: DataTable date-time filter panel fits a phone viewport', async (
     expect(inputBox.x).toBeGreaterThanOrEqual(box.x - 1)
     expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(box.x + box.width + 1)
   }
-  const clearSlot = panel.locator('[data-filter-clear-slot]')
-  await expect(clearSlot).toBeVisible()
-  const slotBox = (await clearSlot.boundingBox())!
-  expect(slotBox.x + slotBox.width).toBeLessThanOrEqual(box.x + box.width + 1)
+  const clearButton = panel.getByRole('button', { name: 'Clear Updated' })
+  await expect(clearButton).toHaveCount(0)
 
   // Mounting the clear cross keeps the reserved slot and panel width stable.
   await fromInput.fill('2026-03-01 00:00:00')
   await fromInput.press('Enter')
-  await expect(panel.getByRole('button', { name: 'Clear Updated' })).toBeVisible()
+  await expect(clearButton).toBeVisible()
+  const clearBox = (await clearButton.boundingBox())!
+  expect(clearBox.x + clearBox.width).toBeLessThanOrEqual(box.x + box.width + 1)
   const afterBox = (await panel.boundingBox())!
   expect(afterBox.width).toBeCloseTo(box.width, 0)
   expect(afterBox.x).toBeGreaterThanOrEqual(7)
