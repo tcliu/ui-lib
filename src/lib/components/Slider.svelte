@@ -51,6 +51,10 @@
     // Base accessible name; single mode uses it directly, and multi-thumb mode
     // derives localized thumb labels from it.
     ariaLabel: string
+    // Accessible value text; single mode applies it to the native range and
+    // multi-thumb mode derives each thumb's text from the callback. Omitted
+    // falls back to the numeric value.
+    ariaValueText?: string | ((value: number, index: number) => string)
     // Formats a thumb value into the custom tooltip shown while the single
     // slider is hovered or dragged, or a multi thumb is hovered, focused, or
     // dragged; omitted renders no tooltip.
@@ -77,6 +81,7 @@
     disabled = false,
     readonly = false,
     ariaLabel,
+    ariaValueText,
     valueTooltip,
     className = '',
     onValuesChange,
@@ -140,6 +145,13 @@
       return `${ariaLabel} ${i18n.t('range.max')} ${i18n.t('number.slider')}`
     }
     return `${ariaLabel} ${i18n.t('number.slider')} ${index + 1}`
+  }
+
+  function valueText(value: number, index: number): string {
+    if (typeof ariaValueText === 'function') {
+      return ariaValueText(value, index)
+    }
+    return ariaValueText ?? String(value)
   }
 
   function handleSingleInput(event: Event) {
@@ -293,7 +305,7 @@
           aria-valuemin={index === 0 ? min : displayValues[index - 1]}
           aria-valuemax={index === displayValues.length - 1 ? max : displayValues[index + 1]}
           aria-valuenow={value}
-          aria-valuetext={String(value)}
+          aria-valuetext={valueText(value, index)}
           aria-readonly={readonly || undefined}
           aria-disabled={disabled || undefined}
           class="{SLIDER_THUMB_CHROME} h-[var(--slider-thumb)] w-[var(--slider-thumb)] touch-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 {interactive
@@ -322,6 +334,7 @@
     <input
       type="range"
       aria-label={ariaLabel}
+      aria-valuetext={valueText(singleValue, 0)}
       {min}
       {max}
       step={singleContinuous ? 'any' : resolvedStep}

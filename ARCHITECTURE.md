@@ -650,7 +650,9 @@ of building a parallel control.
   resolves the metrics; the root fills its container (`w-full`) and `className`
   appends caller layout. An optional `valueTooltip` formatter renders a custom
   shared-chrome tooltip while the single slider is hovered or dragged, or while
-  a multi thumb is hovered, focused, or dragged. Single mode
+  a multi thumb is hovered, focused, or dragged; an optional `ariaValueText`
+  string or formatter sets the native range or each thumb's `aria-valuetext`
+  (falling back to the numeric value). Single mode
   keeps the transparent native range over the visible bar and thumb for pointer
   and keyboard behavior; multi-thumb mode keeps every thumb inside the track.
   Disabled and read-only states dim and disable both modes.

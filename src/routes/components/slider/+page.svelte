@@ -99,6 +99,12 @@
       ...eye(pg.ariaLabel),
       sync: { kind: 'scopeText', scopeRef: 'sliderLabel' },
     }),
+    {
+      name: 'ariaValueText',
+      type: 'string | ((value: number, index: number) => string)',
+      defaultValue: '—',
+      note: 'Accessible value text for the native single-thumb range or each multi-thumb slider; omitted falls back to the numeric value.',
+    },
     textField({
       name: 'className',
       type: 'string?',

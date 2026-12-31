@@ -28,6 +28,9 @@ are recorded under Changed or Removed.
   negative-inset hit-area expansion, so decorative overhang cannot spill into
   scrollable ancestors; `Button` no longer carries `relative`, so callers can
   position it through `className`.
+- `Slider` gains `ariaValueText`, an optional string or per-thumb formatter
+  that sets `aria-valuetext` on the native single-thumb range or each
+  multi-thumb slider, falling back to the numeric value.
 - The DataTable showcase demo marks its ID column sortable and gives Notes a
   free-text substring filter without derived options.
 

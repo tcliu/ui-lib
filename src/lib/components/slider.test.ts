@@ -59,9 +59,17 @@ function track(): HTMLElement {
 describe('Slider single mode', () => {
   it('renders a native range with the shared track and thumb chrome', async () => {
     expect(resolveSliderRatios().trackArea).toBe(SLIDER_RATIOS.thumb)
-    await mountComponent(Slider, { min: 0, max: 100, step: 5, values: [40], ariaLabel: 'Volume' })
+    await mountComponent(Slider, {
+      min: 0,
+      max: 100,
+      step: 5,
+      values: [40],
+      ariaLabel: 'Volume',
+      ariaValueText: (value: number) => `${value}%`,
+    })
     const input = rangeInput()
     expect(input.getAttribute('aria-label')).toBe('Volume')
+    expect(input.getAttribute('aria-valuetext')).toBe('40%')
     expect(input.min).toBe('0')
     expect(input.max).toBe('100')
     expect(input.step).toBe('5')
