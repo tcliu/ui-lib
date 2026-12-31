@@ -607,4 +607,4 @@ npm test
 - A unit test lives beside its module (`foo.test.ts`, fixture `*.harness.svelte`); browser specs stay in root `tests/`, with no test-only directory in `src/`, `scripts/`, or `tools/`. `npm run check` enforces it (`tools/check-test-layout.mjs`); shared parity exempts tests and harnesses. Mechanism in `ARCHITECTURE.md`.
 - Unit specs rely on the root `vitest.setup.ts` for the shared jsdom polyfills; keep a local override only for a different result (`matches: true`) or a custom animation-frame collector.
 - Portaled overlays render under `document.body`, not the demo hook, so anchor those assertions page-wide; match exactly when one accessible name prefixes another (`~/.agents/references/testing.md`).
-- TypeScript rides dual installs: keep `typescript@~6` main (`svelte-check` peers only on 5/6) and `@typescript/native` checking via `--tsgo`; promoting to 7 breaks the gate.
+- TypeScript 7 is the primary `typescript`; register `@sveltejs/ts-content-mapper` in `tsconfig.json`'s `contentMappers` so `svelte-check` includes Svelte files. `svelte-check` runs TypeScript 7 directly (no `--tsgo` alias).

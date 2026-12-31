@@ -317,29 +317,35 @@ own scripts and server dependencies stay out of the published dependency set.
 src/lib/**                       canonical shared source
   └─ npm run package             tools/build-package.mjs
        svelte-package            #lib/* → relative; #lib/app-environment → shim
-       dist/                      compiled output; server-only + tests pruned
+       dist/src/                  compiled runtime + stylesheet; server-only + tests pruned
+       dist/types/                declarations (components as `*.d.svelte.ts`)
 ```
 
 - **The surface** — `svelte-package` compiles all of `src/lib`; the root
   `exports` exposes the shared directories plus the `app-environment` shim the
   compiled `BaseDialog` imports, `files: ["dist"]` limits the tarball, and
-  `npm run package` (`tools/build-package.mjs`) prunes `server/` and tests from
-  `dist/` after compiling, then runs `publint`. The tool also filters
-  `svelte-package`'s server-only guard warning, which fires for every `.server.`
-  file and every file under a `server/` directory before the prune can show they
-  never ship: the warning is dropped only when every path it lists is absent from
-  the pruned `dist/`, it names those paths, and it fails when one survives or when
-  any warning remains that it cannot prove moot. The alternative — the
-  `$app/server` guard import the warning suggests — would put a SvelteKit runtime
-  import into shared source that plain-`node` scripts import. The app-private
-  `app/` (state and showcase) lives outside `src/lib`.
+  `npm run package` (`tools/build-package.mjs`) prunes `src/server/`,
+  `types/server/`, and tests from `dist/` after compiling, then runs `publint`.
+  `@sveltejs/package` v4 splits the output into `dist/src/` runtime (with the
+  stylesheet at `dist/src/styles.css`) and `dist/types/` declarations; Svelte
+  component declarations are `*.d.svelte.ts` while rune module declarations stay
+  `*.svelte.d.ts`. The tool also filters `svelte-package`'s server-only guard
+  warning, which fires for every `.server.` file and every file under a `server/`
+  directory before the prune can show they never ship: the warning is dropped
+  only when every path it lists is absent from the pruned `dist/`, it names those
+  paths, and it fails when one survives or when any warning remains that it cannot
+  prove moot. The alternative — the `$app/server` guard import the warning
+  suggests — would put a SvelteKit runtime import into shared source that
+  plain-`node` scripts import. The app-private `app/` (state and showcase) lives
+  outside `src/lib`.
   The exports map is seven patterns: `.`, `./*`, `./components/use-*.svelte`,
   `./components/*.svelte`, `./icons/*.svelte`, `./styles.css`,
-  `./package.json`. The more specific `use-*` pattern outranks the directory
-  wildcard for a rune module under `components/`, resolving it to `.svelte.js`;
-  root, `actions/`, and `i18n/` rune modules ride the `./*` catch-all. A rune module
-  outside those shapes needs an explicit entry, and the package check catches
-  the miss because every shipped file must resolve.
+  `./package.json`. Runtime targets resolve under `dist/src/` and declaration
+  targets under `dist/types/`. The more specific `use-*` pattern outranks the
+  directory wildcard for a rune module under `components/`, resolving it to
+  `.svelte.js`; root, `actions/`, and `i18n/` rune modules ride the `./*`
+  catch-all. A rune module outside those shapes needs an explicit entry, and the
+  package check catches the miss because every shipped file must resolve.
 - **The manifest** — the root `package.json` carries the package identity,
   `exports` (patterns), `files`, `svelte`, `sideEffects: ["**/*.css"]`,
   `publishConfig`, `peerDependencies.svelte`, and the runtime dependencies. It is
@@ -362,7 +368,7 @@ src/lib/**                       canonical shared source
   a dependency because the theme package imports it at runtime. `svelte` and
   `tailwindcss` (v4) are required peers: the components are Svelte and the
   stylesheet imports Tailwind rather than shipping compiled CSS.
-- **The stylesheet** — `src/lib/styles.css` ships as `dist/styles.css` and
+- **The stylesheet** — `src/lib/styles.css` ships as `dist/src/styles.css` and
   carries `@source "./"`, which points the consumer's Tailwind at the package
   (Tailwind does not scan `node_modules`).
 - **The README, changelog and license** — npm packs the root `README.md`,
