@@ -438,7 +438,9 @@ describe('app-shell class-names JSON', () => {
 describe('app-shell snippet markup', () => {
   it('accepts free-form HTML children with any number of elements', () => {
     const markup = appShellChildrenMarkup('Hello')
-    expect(markup).toBe('<p class="p-4 text-sm text-slate-300">Hello</p>')
+    expect(markup).toBe(
+      '<p class="mx-auto w-full max-w-[var(--shell-content-max)] p-4 text-sm text-slate-300">Hello</p>',
+    )
     expect(parseAppShellChildren(markup)).toBe(markup)
     // Multiple, nested, and attributed elements are all reproduced verbatim.
     const nested = '<div class="grid gap-2"><p class="a">One</p><p class="b">Two</p></div>'

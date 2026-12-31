@@ -18,8 +18,9 @@ export const APP_SHELL_DEFAULT_WIDTH = 288
 export const APP_SHELL_RAIL_WIDTH = 64
 
 // Content width policy for the shell's main scrollport. `full` fills the pane
-// edge-to-edge; named size tokens cap and center the main column, from `md`
-// through `5xl` (3840px, 4K width). Horizontal padding belongs to the page.
+// edge-to-edge; named size tokens cap and center the content column (`mx-auto
+// w-full max-w-[var(--shell-content-max)]`), from `md` through `5xl` (3840px,
+// 4K width). Horizontal padding belongs to the page.
 export const APP_SHELL_CONTENT_WIDTHS = {
   md: '48rem',
   lg: '64rem',
@@ -33,6 +34,13 @@ export const APP_SHELL_CONTENT_WIDTHS = {
 export type AppShellContentWidth = keyof typeof APP_SHELL_CONTENT_WIDTHS
 export type AppShellContentLayout = 'full' | AppShellContentWidth
 export const APP_SHELL_DEFAULT_CONTENT: AppShellContentLayout = '3xl'
+
+// The resolved `--shell-content-max` value published on `<main>`. `full` emits
+// `none` so the content-column utilities leave the column unconstrained and
+// every width policy is consumed by the same rule.
+export function resolveShellContentMax(content: AppShellContentLayout): string {
+  return content === 'full' ? 'none' : APP_SHELL_CONTENT_WIDTHS[content]
+}
 
 // Container width (px) at or above which `auto` presentation docks the pane
 // beside the content; below it the drawer floats above the content. Matches

@@ -47,7 +47,7 @@ export const SHELL_PANE_LABEL = 'min-w-0 truncate @max-[8rem]:hidden'
 // The children/footer snippet markup the page renders and the row dialogs edit.
 // The wrapper classes are fixed (the static demo cannot reproduce arbitrary
 // attributes), so a dialog draft is valid only in this exact shape.
-export const SHELL_CHILDREN_CLASS = 'p-4 text-sm text-slate-300'
+export const SHELL_CHILDREN_CLASS = 'mx-auto w-full max-w-[var(--shell-content-max)] p-4 text-sm text-slate-300'
 export const SHELL_FOOTER_ROW_CLASS = 'flex min-w-0 flex-1 items-center justify-between gap-4'
 export const SHELL_FOOTER_TEXT_CLASS = 'text-xs text-slate-400'
 

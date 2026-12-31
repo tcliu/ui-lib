@@ -243,14 +243,17 @@ there; an undeclared read resolves to `undefined`.
   padding and band gap, the header's icon-to-title gap, and the title font — and
   the header snippet receives the step as `api.size` for its own controls (the
   drawer toggle's icon and box). The panes keep their own spacing and widths, so
-  the step never reaches pane content. The main scrollport carries the shell's
-  content width through one `content` enum: `full` fills it, and the named
-  `APP_SHELL_CONTENT_WIDTHS` steps (`md` 768px, `lg` 1024px, `xl` 1280px, `2xl`
-  1536px, `3xl` 1920px default, `4xl` 2560px, `5xl` 3840px 4K) cap and center
-  it. `<main>` publishes the mode as `data-shell-content` and carries the
-  resolved cap as `--shell-content-max`; horizontal padding stays with the
-  page/caller. Styling `<main>` directly leaves percentage heights, sticky
-  positioning, and internal scrollports untouched.
+  the step never reaches pane content. `<main>` stays full width so its own
+  scrollbar sits at the shell edge; the `content` enum publishes the content
+  column width as `--shell-content-max` on `<main>` and the mode as
+  `data-shell-content`: `full` resolves `--shell-content-max` to `none`, and
+  the named `APP_SHELL_CONTENT_WIDTHS` steps (`md` 768px, `lg` 1024px, `xl`
+  1280px, `2xl` 1536px, `3xl` 1920px default, `4xl` 2560px, `5xl` 3840px 4K)
+  cap and center a content-column wrapper (`mx-auto w-full
+  max-w-[var(--shell-content-max)]`). The wrapper goes inside the
+  page's scrollport so the cap never traps an inner scrollbar; horizontal
+  padding stays with the page/caller. Styling `<main>` directly leaves
+  percentage heights, sticky positioning, and internal scrollports untouched.
 - **App-owned values** — a shared module takes a shared default plus an
   app-supplied override (a configure call, or a data file the call site reads),
   so the module stays byte-identical across apps. A per-app literal inside
@@ -1444,9 +1447,10 @@ tip? }[]`: a column with one segment is a plain bar, several stack (each
   cases where the anchor sits elsewhere. Its `size` rides the shared axis: the
   portalled span carries `--tip-*` metrics (font `0.75`, line `1`, padding
   `0.5`/`0.25`, radius `0.25`, placement gap `0.5`), calibrated so `md` reproduces the original
-  `text-xs` box. The shipped `.st-tooltip` class reads those variables with those
-  same values as fallbacks, so a consumer applying the class without the
-  component is unchanged. A composite that owns a `size` forwards it to every
+  `text-xs` box. `Tooltip` and `Slider` style their hint boxes through the
+  shared `TOOLTIP_CHROME` utilities and `TOOLTIP_BOX_STYLE` metric declarations
+  in `tooltip-chrome.ts`; no component-specific rule lives in `styles.css`. A
+  composite that owns a `size` forwards it to every
   hint it renders (`Button`, `Chip`, `BarChart`, `StructureNode`, `DataTable`),
   so a `lg` control never shows an `md` hint.
 - **Dialogs** — `ConfirmDialog` routes its dismiss affordances to `onCancel` when
@@ -1588,7 +1592,7 @@ A page composes shared pieces from `src/app/showcase/`:
   `rowHistory` resolver to `FieldTable` for editable rows —
   so a converted page renders no header chrome or props table of its own. The
   showcase root passes `content="3xl"` (the 1920px default) to `AppShell`, so
-  every page fills the centered main column; `ShowcasePage` owns the
+  every page fills the centered content column; `ShowcasePage` owns the
   `px-4`/`sm:px-7` horizontal padding and reserves `pb-3` so a bottom-flush
   control keeps its frame inside the page. A forced-tabs page's Demo tab drops
   that bottom padding, so a stage filling the pane to the screen edge leaves

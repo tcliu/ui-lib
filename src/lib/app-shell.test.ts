@@ -14,6 +14,7 @@ import {
   loadPaneSize,
   resolveDrawerFloating,
   resolvePaneBodyWidth,
+  resolveShellContentMax,
   savePaneSize,
   shouldSuppressFloatingPane,
 } from './app-shell'
@@ -88,6 +89,13 @@ describe('APP_SHELL_CONTENT_WIDTHS', () => {
       '5xl': '240rem',
     })
     expect(APP_SHELL_DEFAULT_CONTENT).toBe('3xl')
+  })
+
+  it('resolves the content token to a CSS max-width, with full as none', () => {
+    expect(resolveShellContentMax('3xl')).toBe(APP_SHELL_CONTENT_WIDTHS['3xl'])
+    expect(resolveShellContentMax('lg')).toBe('64rem')
+    expect(resolveShellContentMax('5xl')).toBe('240rem')
+    expect(resolveShellContentMax('full')).toBe('none')
   })
 })
 

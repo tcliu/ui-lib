@@ -27,6 +27,7 @@
   } from './slider-ratios'
   import { stepMultiplier } from './step-multiplier'
   import { useSliderInteraction } from './use-slider-interaction.svelte'
+  import { TOOLTIP_BOX_STYLE, TOOLTIP_CHROME } from './tooltip-chrome'
 
   interface Props {
     // Domain bounds; the track spans `min`–`max`.
@@ -128,7 +129,7 @@
   })
 
   function tooltipStyle(ratio: number): string {
-    return `${sizeVarStyle('tip', tooltipMetrics)};position:absolute;left:calc(var(--slider-thumb) / 2 + (100% - var(--slider-thumb)) * ${ratio});bottom:calc(100% + var(--tip-gap));transform:translateX(-50%);opacity:1;`
+    return `${sizeVarStyle('tip', tooltipMetrics)};position:absolute;left:calc(var(--slider-thumb) / 2 + (100% - var(--slider-thumb)) * ${ratio});bottom:calc(100% + var(--tip-gap));transform:translateX(-50%);opacity:1;${TOOLTIP_BOX_STYLE}`
   }
 
   function thumbLabel(index: number): string {
@@ -309,7 +310,7 @@
       {/each}
     </div>
     {#if tooltipText}
-      <span role="tooltip" class="st-tooltip" style={tooltipStyle(tooltipRatio)}>{tooltipText}</span>
+      <span role="tooltip" class={TOOLTIP_CHROME} style={tooltipStyle(tooltipRatio)}>{tooltipText}</span>
     {/if}
   </div>
 {:else}
@@ -341,7 +342,7 @@
       class="{SLIDER_THUMB_CHROME} pointer-events-none h-[var(--slider-thumb)] w-[var(--slider-thumb)] peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-500 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-slate-900"
       style="left: calc(var(--slider-thumb) / 2 + (100% - var(--slider-thumb)) * {singleRatio})"></div>
     {#if tooltipText}
-      <span role="tooltip" class="st-tooltip" style={tooltipStyle(tooltipRatio)}>{tooltipText}</span>
+      <span role="tooltip" class={TOOLTIP_CHROME} style={tooltipStyle(tooltipRatio)}>{tooltipText}</span>
     {/if}
   </div>
 {/if}

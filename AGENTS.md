@@ -76,8 +76,11 @@ are in `ARCHITECTURE.md`.
 - `npm run check` proves shared parity: a change is complete once siblings are
   re-ported or a fork is declared in `shared-parity.json`; a renamed module must
   reach every consumer.
-- Keep shared scripts byte-identical: read per-app values from ungated app
-  files, never hardcode an app name or path.
+- Keep shared scripts byte-identical and free of component-specific changes:
+  read per-app values from ungated app files, never hardcode an app name or path.
+- Keep component-specific styling out of `src/lib/styles.css`: use
+  component-local styles or literal utilities so the shared stylesheet stays
+  surface-wide (tokens, resets, compatibility aliases).
 - Keep generic cross-project CLIs (worktree, dev-server, e2e runners) in
   `scripts/` as canonical shared copies; `tools/` holds repo-local gates and
   package tooling. Mechanism in `ARCHITECTURE.md`.
@@ -249,9 +252,10 @@ are in `ARCHITECTURE.md`.
 - `Buttons` takes `size` for the gap between its buttons (its only metric); a
   custom `className` replaces the row and drops the gap.
 - The `AppShell` aside carries no padding; left-pane content owns its spacing.
-- The root `AppShell` `content` defaults to `3xl` (1920px; `full` or `md`–`5xl`
-  up to 3840px centers the main column), page shells own `px-4`/`sm:px-7`, and
-  the showcase sets `content="3xl"` with `ShowcasePage` filling that column.
+- The root `AppShell` `content` defaults to `3xl` (1920px; `full` uncaps it,
+  `md`–`5xl` up to 3840px cap a `mx-auto w-full max-w-[var(--shell-content-max)]`
+  column while `<main>` stays full width); shells own `px-4`/`sm:px-7`, and
+  `ShowcasePage` fills that column.
 - The showcase chrome mirrors the consuming apps: the header keeps `flex-wrap`
   on the shared `p-3` band with its drawer toggle in the bordered `secondary`
   box, and the picker row and list share one `px-3` inset at every width.

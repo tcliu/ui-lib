@@ -8,10 +8,18 @@ is pre-1.x it uses semver's 0.x rule: the public API is not yet stable, so
 breaking component or export changes may ship in a patch or minor release and
 are recorded under Changed or Removed.
 
-## [0.5.1] - 2026-12-30
+## [0.5.1] - 2026-12-31
 
 ### Changed
 
+- `AppShell` keeps `<main>` full width so its scrollbar (and any page-owned
+  inner scrollport's scrollbar) sits at the shell edge, and publishes the
+  `content` width as `--shell-content-max` (`full` resolves to `none`); callers
+  apply `mx-auto w-full max-w-[var(--shell-content-max)]` to the non-scrolling
+  content column so the cap never traps a nested scrollport.
+- `Tooltip` and `Slider` share `TOOLTIP_CHROME` utilities and inline
+  `TOOLTIP_BOX_STYLE` metric declarations from `tooltip-chrome.ts`; the legacy
+  `.st-tooltip` component class is removed from the shared stylesheet.
 - `DataTable` derives its pagination band gap (`pagerGap`) from `shellGap`, so
   `pagerGap` is no longer a `TABLE_RATIOS` knob and a `shellGap` override moves
   the frame seam and pager band together.

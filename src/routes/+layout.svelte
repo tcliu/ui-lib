@@ -131,7 +131,9 @@
         </ul>
       </nav>
     {/snippet}
-    {@render children()}
+    <div class="mx-auto h-full w-full max-w-[var(--shell-content-max)]">
+      {@render children()}
+    </div>
   </AppShell>
 </div>
 

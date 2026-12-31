@@ -15,6 +15,7 @@
   import type { Snippet } from 'svelte'
   import type { SizeInput } from '#lib/size-scale.js'
   import { dimensionMetrics, sizeVarStyle } from './size-metrics'
+  import { TOOLTIP_BOX_STYLE, TOOLTIP_CHROME } from './tooltip-chrome'
 
   interface Props {
     children: Snippet
@@ -263,6 +264,6 @@
     bind:this={tooltipEl}
     {@attach portal}
     role="tooltip"
-    class={`st-tooltip ${extraClass}`}
-    style={`top:${top}px; left:${left}px; opacity:1; ${tipStyle}`}
+    class={`${TOOLTIP_CHROME} ${extraClass}`}
+    style={`top:${top}px; left:${left}px; opacity:1; ${tipStyle};${TOOLTIP_BOX_STYLE}`}
     >{@render children()}</span>{/if}

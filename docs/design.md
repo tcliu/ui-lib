@@ -39,11 +39,12 @@ The showcase is an `AppShell` two-pane view:
   (`aria-current="page"`).
 - **Right pane**: the selected component's showcase page, which fills the
   `AppShell` content column. The root shell's `content="3xl"` policy caps and
-  centers that column at 1920px, matching the consuming apps' content width,
-  while the showcase page owns the `px-4`/`sm:px-7` horizontal gutter, so large
-  screens use the width and small screens shrink automatically. The sections
-  carry their own scroll (the props body while stacked, the active tab's pane
-  while tabbed), never the page column itself.
+  centers that column at 1920px through `--shell-content-max` while `<main>`
+  stays full width, matching the consuming apps' content width, while the
+  showcase page owns the `px-4`/`sm:px-7` horizontal gutter, so large screens
+  use the width and small screens shrink automatically. The sections carry their
+  own scroll (the props body while stacked, the active tab's pane while tabbed),
+  never the page column itself.
 - **Component page**: a stacked page follows the title with a **Related** row of
   tag chips linking to components that share a browsing group (declared once in
   `SHOWCASE_COMPONENT_GROUPS`; relatedness is symmetric by construction); a

@@ -17,7 +17,7 @@
     shouldSuppressFloatingPane,
     combineNestingOverlay,
     APP_SHELL_DEFAULT_CONTENT,
-    APP_SHELL_CONTENT_WIDTHS,
+    resolveShellContentMax,
     type AppShellCollapseMode,
     type AppShellContentLayout,
     type AppShellDrawerMode,
@@ -76,8 +76,11 @@
     size?: SizeInput
     // Partial override of the shell chrome ratios; omitted keys keep defaults.
     ratios?: AppShellRatioOverrides
-    // Main column width: `full` fills the pane; a named size (`md`–`5xl`) caps
-    // and centers it (default `3xl` = 1920px, `5xl` = 3840px). Caller owns padding.
+    // Content column width policy published as `--shell-content-max`: `full`
+    // leaves the column unconstrained; a named size (`md`–`5xl`) caps and
+    // centers a `mx-auto w-full max-w-[var(--shell-content-max)]` column
+    // (`3xl` = 1920px default, `5xl` = 3840px). Horizontal padding stays with
+    // the caller.
     content?: AppShellContentLayout
     left?: AppShellPaneConfig
     right?: AppShellPaneConfig
@@ -113,7 +116,7 @@
   const resolvedRatios = $derived({ ...APP_SHELL_SIZE_RATIOS, ...ratios })
   const shellMetrics = $derived(dimensionMetrics(size, resolvedRatios))
   const shellStyle = $derived(sizeVarStyle('shell', shellMetrics))
-  const contentMaxWidth = $derived(content === 'full' ? undefined : APP_SHELL_CONTENT_WIDTHS[content])
+  const contentMaxWidth = $derived(resolveShellContentMax(content))
 
   const i18n = getI18nContext()
 
@@ -392,7 +395,7 @@
       tabindex="-1"
       inert={overlayOpen}
       data-shell-content={content}
-      style={contentMaxWidth === undefined ? undefined : `--shell-content-max: ${contentMaxWidth}`}
+      style={`--shell-content-max: ${contentMaxWidth}`}
       class={`min-h-0 min-w-0 flex-1 overflow-y-auto outline-none ${mainClass}`}>
       {@render children?.()}
     </main>
@@ -440,12 +443,9 @@
     }
   }
 
-  /* Content width: the main scrollport carries the cap and centering, so no
-     wrapper sits between the page and its percentage heights, sticky offsets,
-     or internal scrollports. Horizontal padding stays with the caller. */
-  main[data-shell-content]:not([data-shell-content='full']) {
-    width: 100%;
-    max-width: var(--shell-content-max);
-    margin-inline: auto;
-  }
+  /* The main scrollport stays full width so a page-owned scroll pane (or main
+     itself) keeps its scrollbar at the shell edge. `content` publishes the
+     resolved cap as `--shell-content-max`; callers apply `mx-auto w-full
+     max-w-[var(--shell-content-max)]` to the non-scrolling content column so
+     the cap never traps an inner scrollport. */
 </style>

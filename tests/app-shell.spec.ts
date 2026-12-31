@@ -59,12 +59,15 @@ test('showcase: the AppShell content Value edits the shared main column width', 
   await page.waitForLoadState('networkidle')
   const demo = showcaseDemo(page)
   const main = demo.getByRole('main')
+  const column = main.locator(':scope > p')
   const props = page.getByRole('region', { name: 'Props' })
 
   // The seeded demo uses the component default (3xl = 1920px) with the eye
-  // off; the token does not add horizontal padding.
+  // off; the main scrollport stays full width and only the content column
+  // carries the cap, with no horizontal padding from the token.
   await expect(main).toHaveAttribute('data-shell-content', '3xl')
-  expect(await main.evaluate(el => getComputedStyle(el).maxWidth)).toBe('1920px')
+  expect(await main.evaluate(el => getComputedStyle(el).maxWidth)).toBe('none')
+  expect(await column.evaluate(el => getComputedStyle(el).maxWidth)).toBe('1920px')
   expect(await main.evaluate(el => getComputedStyle(el).paddingLeft)).toBe('0px')
 
   await openShowcaseTab(page, 'Props')
@@ -72,7 +75,7 @@ test('showcase: the AppShell content Value edits the shared main column width', 
   await page.getByRole('option', { name: 'lg', exact: true }).click()
   await openShowcaseTab(page, 'Demo')
   await expect(main).toHaveAttribute('data-shell-content', 'lg')
-  expect(await main.evaluate(el => getComputedStyle(el).maxWidth)).toBe('1024px')
+  expect(await column.evaluate(el => getComputedStyle(el).maxWidth)).toBe('1024px')
   await openSnippet(page)
   expect(await editorContains(page, 'content="lg"')).toBe(true)
 
@@ -82,7 +85,7 @@ test('showcase: the AppShell content Value edits the shared main column width', 
   await props.getByRole('button', { name: 'Unapply content', exact: true }).click()
   await openShowcaseTab(page, 'Demo')
   await expect(main).toHaveAttribute('data-shell-content', '3xl')
-  expect(await main.evaluate(el => getComputedStyle(el).maxWidth)).toBe('1920px')
+  expect(await column.evaluate(el => getComputedStyle(el).maxWidth)).toBe('1920px')
   await openSnippet(page)
   expect(await editorContains(page, 'content=')).toBe(false)
   // Compiling an edited snippet that still omits content leaves the parked lg
@@ -90,13 +93,13 @@ test('showcase: the AppShell content Value edits the shared main column width', 
   await compileSnippet(page)
   await openShowcaseTab(page, 'Demo')
   await expect(main).toHaveAttribute('data-shell-content', '3xl')
-  expect(await main.evaluate(el => getComputedStyle(el).maxWidth)).toBe('1920px')
+  expect(await column.evaluate(el => getComputedStyle(el).maxWidth)).toBe('1920px')
   await openShowcaseTab(page, 'Props')
   await expect(props.getByRole('button', { name: 'Apply content', exact: true })).toBeVisible()
   await props.getByRole('button', { name: 'Apply content', exact: true }).click()
   await openShowcaseTab(page, 'Demo')
   await expect(main).toHaveAttribute('data-shell-content', 'lg')
-  expect(await main.evaluate(el => getComputedStyle(el).maxWidth)).toBe('1024px')
+  expect(await column.evaluate(el => getComputedStyle(el).maxWidth)).toBe('1024px')
 
   // Full drops the cap; the 4K step reaches 3840px.
   await openShowcaseTab(page, 'Props')
@@ -104,7 +107,7 @@ test('showcase: the AppShell content Value edits the shared main column width', 
   await page.getByRole('option', { name: 'full', exact: true }).click()
   await openShowcaseTab(page, 'Demo')
   await expect(main).toHaveAttribute('data-shell-content', 'full')
-  expect(await main.evaluate(el => getComputedStyle(el).maxWidth)).toBe('none')
+  expect(await column.evaluate(el => getComputedStyle(el).maxWidth)).toBe('none')
   await openSnippet(page)
   expect(await editorContains(page, 'content="full"')).toBe(true)
 
@@ -113,7 +116,7 @@ test('showcase: the AppShell content Value edits the shared main column width', 
   await page.getByRole('option', { name: '5xl', exact: true }).click()
   await openShowcaseTab(page, 'Demo')
   await expect(main).toHaveAttribute('data-shell-content', '5xl')
-  expect(await main.evaluate(el => getComputedStyle(el).maxWidth)).toBe('3840px')
+  expect(await column.evaluate(el => getComputedStyle(el).maxWidth)).toBe('3840px')
   await openSnippet(page)
   expect(await editorContains(page, 'content="5xl"')).toBe(true)
 
@@ -134,7 +137,7 @@ test('showcase: the AppShell content Value edits the shared main column width', 
   await headerReset(page).click()
   await openShowcaseTab(page, 'Demo')
   await expect(main).toHaveAttribute('data-shell-content', '3xl')
-  expect(await main.evaluate(el => getComputedStyle(el).maxWidth)).toBe('1920px')
+  expect(await column.evaluate(el => getComputedStyle(el).maxWidth)).toBe('1920px')
   await openShowcaseTab(page, 'Props')
   await expect(props.getByRole('button', { name: 'Apply content', exact: true })).toBeVisible()
   await expect(props.getByRole('button', { name: 'Apply motion', exact: true })).toBeVisible()

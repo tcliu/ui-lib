@@ -349,7 +349,7 @@
       name: 'content',
       type: "'full' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl'",
       defaultValue: "'3xl'",
-      note: 'Main column width: `full` spans the pane; size tokens center it at md 768px, lg 1024px, xl 1280px, 2xl 1536px, 3xl 1920px (default), 4xl 2560px, and 5xl 3840px. Horizontal padding stays with the caller.',
+      note: 'Content column width: `full` leaves the column unconstrained; size tokens cap and center a `mx-auto w-full max-w-[var(--shell-content-max)]` wrapper at md 768px, lg 1024px, xl 1280px, 2xl 1536px, 3xl 1920px (default), 4xl 2560px, and 5xl 3840px. Horizontal padding stays with the caller.',
       options: contentOptions,
       placeholder: '3xl',
       clearLabel: 'Clear content',
