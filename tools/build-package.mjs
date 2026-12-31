@@ -42,10 +42,14 @@ function guardPaths(warning) {
 
 /** Compiled artifacts a pruned source path would have produced. */
 function artifactsOf(sourcePath, shipped) {
-  // `server/card.ts` compiles to `server/card.js` and `server/card.d.ts`;
-  // `i18n.server.test.ts` to `i18n.server.test.js`. Match on the stem.
+  // `server/card.ts` compiles to `src/server/card.js` and
+  // `types/server/card.d.ts`; `i18n.server.test.ts` to
+  // `src/i18n.server.test.js`. Match on the source-relative stem.
   const stem = sourcePath.replace(/\.[^./]+$/, '')
-  return shipped.filter(file => file.startsWith(`${stem}.`))
+  return shipped.filter(file => {
+    const rel = file.replace(/^(?:src|types)\//, '')
+    return rel.startsWith(`${stem}.`)
+  })
 }
 
 /**
@@ -99,7 +103,9 @@ function walk(dir) {
 
 /** Remove the compiled artifacts that never ship from `outDir`. */
 export function prune(outDir) {
-  rmSync(join(outDir, PRUNED_DIR), { recursive: true, force: true })
+  for (const surface of ['src', 'types']) {
+    rmSync(join(outDir, surface, PRUNED_DIR), { recursive: true, force: true })
+  }
   for (const abs of walk(outDir)) {
     if (PRUNED_NAME_RE.test(basename(abs))) unlinkSync(abs)
   }

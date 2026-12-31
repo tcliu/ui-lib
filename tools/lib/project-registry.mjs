@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -55,11 +56,31 @@ function readRegistry() {
   })
 }
 
-/** The registered consumers, minus this canonical checkout and non-apps. */
-export function projectPaths() {
+/** The repository's shared Git directory, so linked worktrees recognize each other. */
+function gitCommonDir(dir) {
+  try {
+    return resolve(
+      dir,
+      execFileSync('git', ['-C', dir, 'rev-parse', '--git-common-dir'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim(),
+    )
+  } catch {
+    return null
+  }
+}
+
+/** The registered consumers, minus this repository's checkouts and non-apps. */
+export function projectPaths(root = ROOT) {
   const entries = readRegistry()
   if (entries === null) return []
-  return entries.filter(
-    entry => resolve(entry.path) !== resolve(ROOT) && existsSync(join(entry.path, 'src', 'lib')),
-  )
+  const selfRepo = gitCommonDir(root)
+  return entries.filter(entry => {
+    const entryPath = resolve(entry.path)
+    if (entryPath === resolve(root)) return false
+    // A linked worktree is still the canonical project, never a consumer of itself.
+    if (selfRepo && gitCommonDir(entryPath) === selfRepo) return false
+    return existsSync(join(entryPath, 'src', 'lib'))
+  })
 }

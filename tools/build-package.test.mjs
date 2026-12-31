@@ -21,7 +21,7 @@ const compiled = 'src/lib -> dist\n'
 describe('filterWarnings', () => {
   it('drops the guard warning once its files are pruned', () => {
     const output = `${compiled}${WARNINGS_HEADER}\n${guard(['server/card.ts', 'i18n.server.test.ts'])}\n`
-    const result = filterWarnings(output, ['index.js', 'components/Button.svelte'])
+    const result = filterWarnings(output, ['src/index.js', 'src/components/Button.svelte'])
 
     expect(result.text).toBe(compiled)
     expect(result.pruned).toEqual(['server/card.ts', 'i18n.server.test.ts'])
@@ -31,14 +31,24 @@ describe('filterWarnings', () => {
 
   it('keeps the guard warning when a listed file still has an artifact', () => {
     const output = `${compiled}${WARNINGS_HEADER}\n${guard(['server/card.ts', 'i18n.server.test.ts'])}\n`
-    const result = filterWarnings(output, ['i18n.server.js', 'server/card.js'])
+    const result = filterWarnings(output, ['src/i18n.server.js', 'src/server/card.js'])
 
     // `i18n.server.test.ts` was pruned, `server/card.ts` was not: the warning
     // stays whole and the surviving artifact is named.
     expect(result.text).toContain('The following server-only files')
     expect(result.text).toContain('- server/card.ts')
     expect(result.pruned).toEqual([])
-    expect(result.leaked).toEqual(['server/card.js'])
+    expect(result.leaked).toEqual(['src/server/card.js'])
+  })
+
+  it('keeps the guard warning when a declaration artifact survives', () => {
+    const output = `${compiled}${WARNINGS_HEADER}\n${guard(['server/card.ts'])}\n`
+    const result = filterWarnings(output, ['types/server/card.d.ts'])
+
+    expect(result.text).toContain('The following server-only files')
+    expect(result.text).toContain('- server/card.ts')
+    expect(result.pruned).toEqual([])
+    expect(result.leaked).toEqual(['types/server/card.d.ts'])
   })
 
   it('keeps unrelated warnings beside a dropped guard warning', () => {
@@ -62,13 +72,16 @@ describe('prune', () => {
   it('drops the server directory and every test or harness artifact', () => {
     const out = mkdtempSync(join(tmpdir(), 'build-package-prune-'))
     for (const file of [
-      'index.js',
-      'components/Button.svelte',
-      'server/card.js',
-      'server/card.d.ts',
-      'i18n.server.test.js',
-      'nested/deep/fixture.harness.svelte',
-      'latest.testing.js',
+      'src/index.js',
+      'src/components/Button.svelte',
+      'src/server/card.js',
+      'types/server/card.d.ts',
+      'types/components/Button.d.svelte.ts',
+      'src/i18n.server.test.js',
+      'types/i18n.server.test.d.ts',
+      'src/nested/deep/fixture.harness.svelte',
+      'types/nested/deep/fixture.harness.d.svelte.ts',
+      'src/latest.testing.js',
     ]) {
       mkdirSync(dirname(join(out, file)), { recursive: true })
       writeFileSync(join(out, file), '')
@@ -76,9 +89,21 @@ describe('prune', () => {
 
     prune(out)
 
-    const remaining = ['index.js', 'components/Button.svelte', 'latest.testing.js']
+    const remaining = [
+      'src/index.js',
+      'src/components/Button.svelte',
+      'types/components/Button.d.svelte.ts',
+      'src/latest.testing.js',
+    ]
     for (const file of remaining) expect(existsSync(join(out, file))).toBe(true)
-    for (const file of ['server/card.js', 'i18n.server.test.js', 'nested/deep/fixture.harness.svelte']) {
+    for (const file of [
+      'src/server/card.js',
+      'types/server/card.d.ts',
+      'src/i18n.server.test.js',
+      'types/i18n.server.test.d.ts',
+      'src/nested/deep/fixture.harness.svelte',
+      'types/nested/deep/fixture.harness.d.svelte.ts',
+    ]) {
       expect(existsSync(join(out, file))).toBe(false)
     }
   })

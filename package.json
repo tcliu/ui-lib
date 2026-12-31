@@ -13,45 +13,45 @@
   ],
   "type": "module",
   "engines": {
-    "node": "^22.23.0 || ^24.22.0 || ^26.12.0"
+    "node": "^24.22.0 || ^26.12.0"
   },
   "imports": {
     "#lib/*": "./src/lib/*",
     "#showcase/*": "./src/app/showcase/*",
     "#appLib/*": "./src/app/*"
   },
-  "svelte": "./dist/index.js",
+  "svelte": "./dist/src/index.js",
   "sideEffects": [
     "**/*.css"
   ],
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "svelte": "./dist/index.js",
-      "default": "./dist/index.js"
+      "types": "./dist/types/index.d.ts",
+      "svelte": "./dist/src/index.js",
+      "default": "./dist/src/index.js"
     },
     "./*": {
-      "types": "./dist/*.d.ts",
-      "svelte": "./dist/*.js",
-      "default": "./dist/*.js"
+      "types": "./dist/types/*.d.ts",
+      "svelte": "./dist/src/*.js",
+      "default": "./dist/src/*.js"
     },
     "./components/use-*.svelte": {
-      "types": "./dist/components/use-*.svelte.d.ts",
-      "svelte": "./dist/components/use-*.svelte.js",
-      "default": "./dist/components/use-*.svelte.js"
+      "types": "./dist/types/components/use-*.svelte.d.ts",
+      "svelte": "./dist/src/components/use-*.svelte.js",
+      "default": "./dist/src/components/use-*.svelte.js"
     },
     "./components/*.svelte": {
-      "types": "./dist/components/*.svelte.d.ts",
-      "svelte": "./dist/components/*.svelte",
-      "default": "./dist/components/*.svelte"
+      "types": "./dist/types/components/*.d.svelte.ts",
+      "svelte": "./dist/src/components/*.svelte",
+      "default": "./dist/src/components/*.svelte"
     },
     "./icons/*.svelte": {
-      "types": "./dist/icons/*.svelte.d.ts",
-      "svelte": "./dist/icons/*.svelte",
-      "default": "./dist/icons/*.svelte"
+      "types": "./dist/types/icons/*.d.svelte.ts",
+      "svelte": "./dist/src/icons/*.svelte",
+      "default": "./dist/src/icons/*.svelte"
     },
     "./package.json": "./package.json",
-    "./styles.css": "./dist/styles.css"
+    "./styles.css": "./dist/src/styles.css"
   },
   "files": [
     "dist",
@@ -62,7 +62,7 @@
     "build": "svelte-kit sync && vite build",
     "check": "npm run check:local && npm run check:siblings",
     "check:icons": "vitest run src/lib/icons/icon-viewbox.test.ts",
-    "check:local": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --tsgo && npm run check:icons && node tools/check-test-layout.mjs && node tools/check-showcase-props.mjs && node tools/check-ratio-overrides.mjs && node tools/check-size-literals.mjs && node tools/check-markup-text.mjs && node tools/check-theme-coverage.mjs && node tools/check-parse.mjs",
+    "check:local": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && npm run check:icons && node tools/check-test-layout.mjs && node tools/check-showcase-props.mjs && node tools/check-ratio-overrides.mjs && node tools/check-size-literals.mjs && node tools/check-markup-text.mjs && node tools/check-theme-coverage.mjs && node tools/check-parse.mjs",
     "check:siblings": "node tools/check-shared-parity.mjs --strict",
     "test": "vitest run --passWithNoTests",
     "test:coverage": "vitest run --coverage --passWithNoTests",
@@ -165,11 +165,11 @@
     "@sveltejs/adapter-cloudflare": "^10.0.1",
     "@sveltejs/adapter-vercel": "^7.0.5",
     "@sveltejs/kit": "^3.4.0",
-    "@sveltejs/package": "^3.0.3",
+    "@sveltejs/package": "^4.0.1",
+    "@sveltejs/ts-content-mapper": "^0.2.2",
     "@sveltejs/vite-plugin-svelte": "^7.1.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.6",
-    "@typescript/native": "npm:typescript@^7.0.2",
     "@uiw/codemirror-theme-github": "^4.25.12",
     "@vitest/coverage-v8": "^5.1.1",
     "better-sqlite3": "^13.2.0",
@@ -182,7 +182,7 @@
     "svelte": "^5.59.1",
     "svelte-check": "^4.7.8",
     "tailwindcss": "^4.3.5",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.1",
     "yaml": "^2.9.1"

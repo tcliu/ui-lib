@@ -17,7 +17,7 @@ import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import ts from 'typescript'
+import { API, ModuleKind, ModuleResolutionKind, ScriptTarget } from 'typescript/sync'
 
 import { echoCommand } from '../scripts/_run.mjs'
 
@@ -59,6 +59,8 @@ if (!existsSync(OUT)) {
 try {
   const shipped = walk(OUT)
   const rel = abs => relative(OUT, abs).split(/[\\/]/).join('/')
+  const runtime = shipped.filter(abs => rel(abs).startsWith('src/'))
+  const runtimeFile = abs => rel(abs).slice('src/'.length)
 
   check('the package carries files', shipped.length > 0, `${shipped.length} files`)
 
@@ -91,10 +93,10 @@ try {
     join(RESOLVE_DIR, 'package.json'),
     `${JSON.stringify({ name: 'exports-resolve', private: true, type: 'module' })}\n`,
   )
-  const resolvable = shipped
-    .filter(abs => !abs.endsWith('.d.ts'))
-    .map(rel)
-    .map(file => ({ file, specifier: `${PACKAGE_NAME}/${file.endsWith('.js') ? file.slice(0, -3) : file}` }))
+  const resolvable = runtime.map(abs => {
+    const file = runtimeFile(abs)
+    return { file, specifier: `${PACKAGE_NAME}/${file.endsWith('.js') ? file.slice(0, -3) : file}` }
+  })
   await writeFile(
     join(RESOLVE_DIR, 'resolve.mjs'),
     `import { existsSync } from 'node:fs'\nimport { fileURLToPath } from 'node:url'\n\nconst entries = ${JSON.stringify(resolvable)}\nconst failures = []\nfor (const { specifier, file } of entries) {\n  try {\n    const resolved = fileURLToPath(import.meta.resolve(specifier)).split(${JSON.stringify(sep)}).join('/')\n    if (!resolved.endsWith(\`/\${file}\`)) failures.push(\`\${specifier} -> \${resolved}\`)\n    else if (!existsSync(resolved)) failures.push(\`\${specifier}: target missing (\${resolved})\`)\n  } catch (error) {\n    failures.push(\`\${specifier}: \${error.code ?? error.message}\`)\n  }\n}\nif (failures.length > 0) {\n  console.error(failures.join('\\n'))\n  process.exit(1)\n}\n`,
@@ -114,29 +116,34 @@ try {
   // Node resolves the runtime target; a TypeScript consumer resolves the `types`
   // condition instead, so a mistyped declaration pattern would still pass the
   // check above and break every consumer's typecheck.
-  const TYPE_OPTIONS = {
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    module: ts.ModuleKind.ESNext,
-    target: ts.ScriptTarget.ESNext,
-    strict: true,
-    skipLibCheck: true,
-  }
-  const typeProbe = join(RESOLVE_DIR, 'types-probe.ts')
-  await writeFile(typeProbe, '')
-  const unresolvedTypes = resolvable
-    .filter(({ file }) => file.endsWith('.js') || file.endsWith('.svelte'))
-    .flatMap(({ file, specifier }) => {
-      const expected = file.endsWith('.js') ? `${file.slice(0, -3)}.d.ts` : `${file}.d.ts`
-      const resolved = ts.resolveModuleName(specifier, typeProbe, TYPE_OPTIONS, ts.sys).resolvedModule
-      const target = resolved?.resolvedFileName.split(sep).join('/')
-      return target?.endsWith(`/${expected}`) ? [] : [`${specifier} -> ${target ?? 'unresolved'}`]
+  const typeApi = new API()
+  try {
+    const typeResolver = typeApi.createModuleResolver({
+      moduleResolution: ModuleResolutionKind.Bundler,
+      module: ModuleKind.ESNext,
+      target: ScriptTarget.ESNext,
+      strict: true,
+      skipLibCheck: true,
     })
-  check(
-    'every module resolves to its type declaration',
-    unresolvedTypes.length === 0,
-    unresolvedTypes.slice(0, 5).join(', '),
-  )
-
+    const unresolvedTypes = resolvable
+      .filter(({ file }) => file.endsWith('.js') || file.endsWith('.svelte'))
+      .flatMap(({ file, specifier }) => {
+        const expected = file.endsWith('.svelte')
+          ? `${file.slice(0, -'.svelte'.length)}.d.svelte.ts`
+          : `${file.slice(0, -3)}.d.ts`
+        const resolved = typeResolver.resolveModuleName(specifier, RESOLVE_DIR).resolvedModule
+        const target = resolved?.resolvedFileName.split(sep).join('/')
+        return target?.endsWith(`/${expected}`) ? [] : [`${specifier} -> ${target ?? 'unresolved'}`]
+      })
+    typeResolver.dispose()
+    check(
+      'every module resolves to its type declaration',
+      unresolvedTypes.length === 0,
+      unresolvedTypes.slice(0, 5).join(', '),
+    )
+  } finally {
+    typeApi.close()
+  }
   // A relative import that no longer resolves is invisible to the consumer build
   // when its module is not in the component graph. `svelte-package` keeps the
   // specifier it was given, so an extensionless import may omit the compiled
@@ -160,10 +167,10 @@ try {
   check('every relative import resolves', unresolved.length === 0, unresolved.slice(0, 5).join(', '))
 
   const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
-  check('the stylesheet ships', existsSync(join(OUT, 'styles.css')))
+  check('the stylesheet ships', existsSync(join(OUT, 'src', 'styles.css')))
   check(
     'the stylesheet points Tailwind at the package',
-    readFileSync(join(OUT, 'styles.css'), 'utf8').includes('@source "./"'),
+    readFileSync(join(OUT, 'src', 'styles.css'), 'utf8').includes('@source "./"'),
   )
   check('the stylesheet keeps its side effect', manifest.sideEffects?.includes?.('**/*.css') === true)
 
@@ -254,7 +261,9 @@ try {
       return spawnSync('npx', ['vite', 'build'], { cwd: CONSUMER, encoding: 'utf8' })
     }
 
-    const modules = shipped.filter(abs => rel(abs).endsWith('.svelte')).map(abs => rel(abs).replace(/\.svelte$/, ''))
+    const modules = runtime
+      .filter(abs => runtimeFile(abs).endsWith('.svelte'))
+      .map(abs => runtimeFile(abs).slice(0, -'.svelte'.length))
     const editorModule = /(^|\/)components\/(Lazy)?CodeEditor$/
     const withoutEditor = modules.filter(name => !editorModule.test(name))
 

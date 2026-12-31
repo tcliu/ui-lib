@@ -25,16 +25,13 @@ beforeEach(() => {
   if (typeof Element.prototype.scrollIntoView !== 'function') {
     Element.prototype.scrollIntoView = () => {}
   }
-  // jsdom implements no pointer capture at all, so a resize handle or a
-  // drag-to-close sheet throws on the capture call. A spec that needs a held
-  // capture keeps its own `hasPointerCapture: () => true`.
-  if (typeof Element.prototype.setPointerCapture !== 'function') {
-    Element.prototype.setPointerCapture = () => {}
-    Element.prototype.releasePointerCapture = () => {}
-  }
-  if (typeof Element.prototype.hasPointerCapture !== 'function') {
-    Element.prototype.hasPointerCapture = () => false
-  }
+  // jsdom's pointer capture requires an active pointer that synthetic test
+  // events never register, so a resize handle or drag sheet throws on capture.
+  // Replace it with the baseline no-op; a spec needing a held capture keeps
+  // its own `hasPointerCapture: () => true` override.
+  Element.prototype.setPointerCapture = () => {}
+  Element.prototype.releasePointerCapture = () => {}
+  Element.prototype.hasPointerCapture = () => false
   if (typeof globalThis.requestAnimationFrame !== 'function') {
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 0))
     vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id))
