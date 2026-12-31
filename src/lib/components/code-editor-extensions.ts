@@ -94,8 +94,7 @@ export function colorThemeExtensions(theme: string, metrics: EditorMetrics = edi
         userSelect: 'none',
       },
       '&.cm-focused': {
-        outline: `2px solid ${dark ? 'var(--cm-focus, rgb(34 211 238))' : 'var(--cm-focus, rgb(8 145 178))'}`,
-        outlineOffset: '-2px',
+        outline: 'none',
       },
     }),
   ]

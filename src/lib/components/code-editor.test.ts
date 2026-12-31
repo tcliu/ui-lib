@@ -45,13 +45,10 @@ describe('CodeEditor textbox role', () => {
     expect(wrapper?.hasAttribute('aria-label')).toBe(false)
   })
 
-  it('draws a visible focus outline on the focused editor', async () => {
+  it('keeps the original borderless focus treatment on the editor', async () => {
     await render()
     const editor = target.querySelector('.cm-editor') as HTMLElement
     editor.classList.add('cm-focused')
-    const style = getComputedStyle(editor)
-    expect(style.outlineStyle).toBe('solid')
-    expect(style.outlineWidth).toBe('2px')
-    expect(style.outlineOffset).toBe('-2px')
+    expect(getComputedStyle(editor).outlineStyle).toBe('none')
   })
 })
