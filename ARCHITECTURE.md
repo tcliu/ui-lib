@@ -249,8 +249,9 @@ there; an undeclared read resolves to `undefined`.
   `data-shell-content`: `full` resolves `--shell-content-max` to `none`, and
   the named `APP_SHELL_CONTENT_WIDTHS` steps (`md` 768px, `lg` 1024px, `xl`
   1280px, `2xl` 1536px, `3xl` 1920px default, `4xl` 2560px, `5xl` 3840px 4K)
-  cap and center a content-column wrapper (`mx-auto w-full
-  max-w-[var(--shell-content-max)]`). The wrapper goes inside the
+  cap and center a content-column wrapper via the exported
+  `APP_SHELL_CONTENT_CLASS` recipe (`mx-auto w-full
+  max-w-[var(--shell-content-max)] px-4 sm:px-7`). The wrapper goes inside the
   page's scrollport so the cap never traps an inner scrollbar; horizontal
   padding stays with the page/caller. Styling `<main>` directly leaves
   percentage heights, sticky positioning, and internal scrollports untouched.
@@ -1216,7 +1217,9 @@ transform>` fit stands between the artwork and the grid and
   footer to the enclosing scrollport bottom as a sticky band with shell-gap
   padding above and below the pager), or `fill` (bounded flex parent, fixed header,
   body-only scroll, and the footer after the body or at the available bottom
-  when rows overflow). The data variant's fill keeps the single-table
+  when rows overflow). The fill footer keeps no background so the enclosing
+  dialog or page surface shows through; the sticky footer keeps its opaque
+  `slate-950` backdrop where it pins over the table. The data variant's fill keeps the single-table
   sticky-header rendering so its auto-layout column widths match flow and
   sticky; only the docs variant (FieldTable) splits its header into a fixed band
   outside the body scrollport. The data table's last row keeps its own bottom
@@ -1261,7 +1264,7 @@ transform>` fit stands between the artwork and the grid and
   `{ min?, max? }`, matched inclusively against the finite numeric cell
   (missing/non-numeric cells never match an active range), and blank is `{}`.
   A column marked `filterDateRange` (with an optional `filterDate` accessor)
-  `DateRange` plus an outside clear; its value is
+  `DateRange clearable`; its value is
   `{ from?, to? }` of ISO `YYYY-MM-DD` days, inclusive and compared
   lexicographically against the cell's leading calendar-valid ISO day (missing,
   malformed, or out-of-range cells/bounds never match). A column marked
@@ -1592,8 +1595,8 @@ A page composes shared pieces from `src/app/showcase/`:
   `rowHistory` resolver to `FieldTable` for editable rows —
   so a converted page renders no header chrome or props table of its own. The
   showcase root passes `content="3xl"` (the 1920px default) to `AppShell`, so
-  every page fills the centered content column; `ShowcasePage` owns the
-  `px-4`/`sm:px-7` horizontal padding and reserves `pb-3` so a bottom-flush
+  every page fills the `APP_SHELL_CONTENT_CLASS` content column (cap plus the
+  `px-4`/`sm:px-7` gutter); `ShowcasePage` reserves `pb-3` so a bottom-flush
   control keeps its frame inside the page. A forced-tabs page's Demo tab drops
   that bottom padding, so a stage filling the pane to the screen edge leaves
   only the pager's own `pt`/`pb` gap below the pagination (matching its top

@@ -40,11 +40,11 @@ The showcase is an `AppShell` two-pane view:
 - **Right pane**: the selected component's showcase page, which fills the
   `AppShell` content column. The root shell's `content="3xl"` policy caps and
   centers that column at 1920px through `--shell-content-max` while `<main>`
-  stays full width, matching the consuming apps' content width, while the
-  showcase page owns the `px-4`/`sm:px-7` horizontal gutter, so large screens
-  use the width and small screens shrink automatically. The sections carry their
-  own scroll (the props body while stacked, the active tab's pane while tabbed),
-  never the page column itself.
+  stays full width, matching the consuming apps' content width; the wrapper
+  applies the shared `APP_SHELL_CONTENT_CLASS` (`px-4`/`sm:px-7` gutter), so
+  large screens use the width and small screens shrink automatically. The
+  sections carry their own scroll (the props body while stacked, the active
+  tab's pane while tabbed), never the page column itself.
 - **Component page**: a stacked page follows the title with a **Related** row of
   tag chips linking to components that share a browsing group (declared once in
   `SHOWCASE_COMPONENT_GROUPS`; relatedness is symmetric by construction); a
@@ -211,7 +211,7 @@ case-insensitively, and its clear control resets the selection. A numeric table
 column's filter opens that range panel and narrows rows to values inside the
 inclusive bounds; an empty end is open-ended, the range's clear cross resets
 both ends, and the column carries the same filtered badge as other filtered
-columns. A date column's filter opens a date range panel with from/to fields
+columns. A date column's filter opens a clearable date range panel with from/to fields
 and calendars; its inclusive ISO day bounds narrow the rows, malformed cells or
 bounds never match, its clear button resets both ends, and it carries the same
 filtered badge. A date-time column's filter uses the same panel with

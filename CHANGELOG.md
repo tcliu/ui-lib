@@ -14,9 +14,10 @@ are recorded under Changed or Removed.
 
 - `AppShell` keeps `<main>` full width so its scrollbar (and any page-owned
   inner scrollport's scrollbar) sits at the shell edge, and publishes the
-  `content` width as `--shell-content-max` (`full` resolves to `none`); callers
-  apply `mx-auto w-full max-w-[var(--shell-content-max)]` to the non-scrolling
-  content column so the cap never traps a nested scrollport.
+  `content` width as `--shell-content-max` (`full` resolves to `none`) and
+  exports `APP_SHELL_CONTENT_CLASS` (`mx-auto w-full
+  max-w-[var(--shell-content-max)] px-4 sm:px-7`); callers apply it to the
+  non-scrolling content column so the cap never traps a nested scrollport.
 - `Tooltip` and `Slider` share `TOOLTIP_CHROME` utilities and inline
   `TOOLTIP_BOX_STYLE` metric declarations from `tooltip-chrome.ts`; the legacy
   `.st-tooltip` component class is removed from the shared stylesheet.
@@ -27,12 +28,19 @@ are recorded under Changed or Removed.
   negative-inset hit-area expansion, so decorative overhang cannot spill into
   scrollable ancestors; `Button` no longer carries `relative`, so callers can
   position it through `className`.
-- The DataTable showcase demo marks its ID column sortable.
+- The DataTable showcase demo marks its ID column sortable and gives Notes a
+  free-text substring filter without derived options.
 
 ### Fixed
 
 - `BaseDialog`'s close button stays pinned in the panel's top-right corner and
   renders its glyph at the trimmed `0.8` scale beside the title.
+- `DataTable`'s fill-layout pagination band is backgroundless so the enclosing
+  dialog or page surface shows through; the sticky layout keeps its opaque
+  backdrop where it pins over the table.
+- `DataTable` date-range column filters use `DateRange`'s clearable control, so
+  all date and date-time filters share the same clear affordance and reserved
+  slot width.
 
 ## [0.5.0] - 2026-12-29
 

@@ -253,9 +253,9 @@ are in `ARCHITECTURE.md`.
   custom `className` replaces the row and drops the gap.
 - The `AppShell` aside carries no padding; left-pane content owns its spacing.
 - The root `AppShell` `content` defaults to `3xl` (1920px; `full` uncaps it,
-  `md`–`5xl` up to 3840px cap a `mx-auto w-full max-w-[var(--shell-content-max)]`
-  column while `<main>` stays full width); shells own `px-4`/`sm:px-7`, and
-  `ShowcasePage` fills that column.
+  `md`–`5xl` up to 3840px cap `APP_SHELL_CONTENT_CLASS`, which pairs
+  `--shell-content-max` with `px-4 sm:px-7`); `<main>` stays full width and
+  `ShowcasePage` fills the column.
 - The showcase chrome mirrors the consuming apps: the header keeps `flex-wrap`
   on the shared `p-3` band with its drawer toggle in the bordered `secondary`
   box, and the picker row and list share one `px-3` inset at every width.
