@@ -96,7 +96,7 @@
   let pgClassName = $state(staged(''))
   // The content width stays at the component default (3xl = 1920px), so its
   // eye starts off and the cleared form renders the current demo.
-  let pgContent = $state(staged(APP_SHELL_DEFAULT_CONTENT))
+  let pgContent = $state(staged<string>(APP_SHELL_DEFAULT_CONTENT))
   // Extra region classes as a plain-data object behind a JSON dialog; an empty
   // map is the component default, so the eye starts off.
   let pgClassNames = $state(staged<AppShellClassNamesJson>({}))
@@ -502,7 +502,7 @@
 </script>
 
 {#snippet headerContent(api: AppShellHeaderApi)}
-  {@const toggleLabel = api.open ? i18n.t('appShell.hidePane') : i18n.t('appShell.showPane')}
+  {const toggleLabel = $derived(api.open ? i18n.t('appShell.hidePane') : i18n.t('appShell.showPane'))}
   <div class="flex flex-none items-center gap-[var(--shell-title-gap)]">
     <Button
       variant="secondary"

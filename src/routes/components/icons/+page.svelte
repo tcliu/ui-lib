@@ -179,8 +179,8 @@
   <div
     class="grid grid-cols-4 gap-3 text-xs text-slate-400 sm:grid-cols-8 [&>span]:flex [&>span]:flex-col [&>span]:items-center [&>span]:gap-1">
     {#each ICON_ENTRIES as entry (iconLabel(entry))}
-      {@const Icon = ICON_COMPONENTS[entry.name]}
-      {@const variantProps = variantFor(entry.name, demoVariant)}
+      {const Icon = $derived(ICON_COMPONENTS[entry.name])}
+      {const variantProps = $derived(variantFor(entry.name, demoVariant))}
       <span>
         <Icon size={demoSize} scale={demoScale} className={galleryClass} {...variantProps} />{iconLabel(entry)}
       </span>{' '}

@@ -115,7 +115,7 @@
       <nav class="min-h-0 flex-1 overflow-y-auto px-3 pb-3" tabindex="-1" aria-label={i18n.t('showcase.components')}>
         <ul class="flex flex-col gap-1">
           {#each filteredComponents as component (component.slug)}
-            {@const active = currentPath === `/components/${component.slug}`}
+            {const active = $derived(currentPath === `/components/${component.slug}`)}
             <li>
               <a
                 href={`/components/${component.slug}`}

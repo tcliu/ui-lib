@@ -194,7 +194,7 @@
       bind:filters={
         () => (playground.pg.filters.on ? playground.pg.filters.value : undefined),
         value => {
-          if (playground.pg.filters.on) playground.pg.filters.value = value
+          if (playground.pg.filters.on && value) playground.pg.filters.value = value
         }
       }
       onFilter={playground.pg.filters.on ? handleFilter : undefined}

@@ -45,7 +45,7 @@
     <PaletteIcon />
   {/snippet}
   {#snippet item(option: ThemeOption, _state: MenuItemState)}
-    {@const OptionIcon = THEME_ICONS[option.value]}
+    {const OptionIcon = $derived(THEME_ICONS[option.value])}
     <span class="flex min-w-0 items-center gap-2">
       <OptionIcon className="shrink-0" />
       <span>{option.label}</span>
